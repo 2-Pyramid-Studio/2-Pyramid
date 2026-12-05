@@ -58,11 +58,17 @@
     //! | `items=a,b` + `nbt.CustomModelData=N` + `texture=T` | `items/<a>.json` 与 `<b>.json` 各并一条 `range_dispatch(property = custom_model_data)` 阈值 `N` → 生成的 `cit` 模型（外层 `condition(has_component)` 守卫） | 否（46 即可） |
     //! | `enchantments=` / `enchantmentIDs=` + `enchantmentLevels=N` | `condition(component, predicate=enchantments)`，`value:[{enchantments: [...], levels}]`（**附魔名永远是数组**，长度 1 也是） | **是** |
     //! | 同上但没写 `enchantmentLevels=` | 同上但 `levels` 整个省略（=「有这附魔就行，任何等级」） | **是** |
+    //! | `damage=0` / `damage=0-10`（绝对值/绝对区间） | `condition(component, predicate=minecraft:damage)`，`value:{"damage":N}` 或 `{"damage":{"min":0,"max":10}}`；**百分比与 damageMask 跳过** | **是** |
     //! | `hand=main\|off` | `select(display_context)` 的 `cases[].when` 用**数组**列出该手对应的渲染上下文 | 否 |
     //! | `model=M`（`M` 是包内模型 json） | 把该 json **复制**到 `models/cit/<相对路径>.json` 并把其中 `textures` 的相对引用改写成搬好的 `cit/...` 贴图 | 否 |
     //! | `texture=T` | 生成 `models/cit/<相对路径>.json`（`parent` 按贴图名后缀选 handheld/generated），贴图搬到 `textures/cit/<相对路径>.png` | 否 |
-    //! | `matchItems=bow` + `texture.bow_pulling_*` | 按**原版弓的定义**重建 `using_item` → `range_dispatch(use_duration)` 链条，叶子换成 CIT 模型 | 否 |
-    //! | `type=enchantment\|armor\|elytra` / `items=` 空 / 没有 CMD 也没有其它条件 / `nbt.*`（非 CMD）/ `damage=` / `damageMask=` / `stackSize=` / `components.*` / 数字附魔 id / 只有 `enchantmentLevels` 没有附魔名 / `model.<状态>=` / 弩的多状态贴图 | **跳过**（记 note，写清是哪一条拦下的、为什么） | — |
+    //! | `matchItems=bow` + `texture.bow_*` | 按**原版弓的定义**重建 `using_item` → `range_dispatch(use_duration)` 链条，叶子换成 CIT 模型 | 否 |
+    //! | `matchItems=crossbow` + `texture.crossbow_*` | 按**原版弩的定义**重建 `using_item` / `charge_type` / `crossbow/pull` 链条；仅 46（1.21.4）与 64+（1.21.7-1.21.8 起）有官方 jar 模板，55/63 跳过 | 否 |
+    //! | `type=enchantment\|armor\|elytra` / `items=` 空 / 没有 CMD 也没有其它条件 / `nbt.*`（非 CMD）/ `damage=` 百分比 / `damageMask=` / 其他 `damage` 断档列表 / `stackSize=` / `components.*` / 数字附魔 id / 只有 `enchantmentLevels` 没有附魔名 / `model.<状态>=` | **跳过**（记 note，写清是哪一条拦下的、为什么） | — |
+    //!
+    //! 伤害条件与附魔条件共用 `minecraft:component` 的 55 门槛；`damage` predicate 用的是
+    //! **当前已损失耐久**，和 OptiFine 的 `damage=` 语义一一对应。百分比依赖每个物品的最大
+    //! 耐久，跨物品无法静态展开；`damageMask` 是按位掩码，目标侧没有对应。
     //!
     //! ## 为什么以前写「附魔转不了」，现在能转了（这条是**改了结论**，不是改了措辞）
     //!
@@ -197,10 +203,32 @@
         "_dagger", "_spear", "_hammer", "_scythe", "_bow", "_crossbow", "_trident",
     ];
 
-    /// **弓的四个状态**（原版 `models/item/` 里的模型名）。
-    ///
-    /// 只有弓进了这张表，原因写在 [`state_chain`] 上。
+    /// 弓的四个状态；弩的状态在 [`CROSSBOW_STATES`]，两套链的版本边界见
+    /// [`crossbow_chain_supported`]。
     const BOW_STATES: [&str; 4] = ["bow", "bow_pulling_0", "bow_pulling_1", "bow_pulling_2"];
+
+    /// **弩的六个状态**（原版 `models/item/` 里的模型名）。
+    const CROSSBOW_STATES: [&str; 6] = [
+        "crossbow",
+        "crossbow_pulling_0",
+        "crossbow_pulling_1",
+        "crossbow_pulling_2",
+        "crossbow_arrow",
+        "crossbow_firework",
+    ];
+
+    /// 弩的官方状态链**结构**在哪个目标格式上换过。
+    ///
+    /// * 46（1.21.4）：`condition(using_item) → range_dispatch(crossbow/pull)`，
+    ///   `on_false → select(charge_type)`。
+    /// * 64（1.21.7-1.21.8）起：反过来，`select(charge_type)` 在最外层，
+    ///   `fallback → condition(using_item) → range_dispatch(crossbow/pull)`。
+    ///
+    /// 63（1.21.6）没有本机 jar，**不猜**；55（1.21.5）同理。只对 46 和 64+
+    /// 这两个有官方 jar 逐字节确认的档位生成，其它档位继续如实跳过。
+    fn crossbow_chain_supported(target: u32) -> bool {
+        target == 46 || target >= 64
+    }
 
     // ---------------------------------------------------------------------
     // 解析结果的数据模型
@@ -259,6 +287,66 @@
         }
     }
 
+    /// `damage=` 解析出的**一个连续伤害值区间**。
+    ///
+    /// OptiFine 的值域是 0–65535；目标侧 `minecraft:damage` data component predicate 的
+    /// `damage` 同样是「当前已损失耐久」，因此**绝对值/绝对区间可以一一对应**。
+    /// 百分比（`damage=0-50%`）依赖物品最大耐久，跨物品无法静态展开，解析阶段直接拒绝。
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct DamageRange {
+        min: Option<u32>,
+        max: Option<u32>,
+    }
+
+    impl DamageRange {
+        /// 目标 predicate 里的 `damage` 字段：精确值写成整数，区间写成 `{min,max}`。
+        ///
+        /// 形状依据真实 1.21.11 包（heypixel skywars）：精确值写 `"damage": 463`，
+        /// 区间写 `"damage": {"min": 0}` / `{"damage": {"max": 10}}`。
+        fn to_json(self) -> serde_json::Value {
+            match (self.min, self.max) {
+                (Some(min), Some(max)) if min == max => serde_json::Value::from(min),
+                _ => {
+                    let mut map = serde_json::Map::new();
+                    if let Some(min) = self.min {
+                        map.insert("min".to_string(), serde_json::Value::from(min));
+                    }
+                    if let Some(max) = self.max {
+                        map.insert("max".to_string(), serde_json::Value::from(max));
+                    }
+                    serde_json::Value::Object(map)
+                }
+            }
+        }
+
+        fn describe(self) -> String {
+            match (self.min, self.max) {
+                (Some(min), Some(max)) if min == max => format!("{min}"),
+                (Some(min), Some(max)) => format!("{min}-{max}"),
+                (Some(min), None) => format!("{min}-"),
+                (None, Some(max)) => format!("-{max}"),
+                (None, None) => "任意".to_string(),
+            }
+        }
+
+        /// 从已生成的 `{"damage": ...}` 反解（幂等去重要用）。
+        fn from_predicate_value(value: &serde_json::Value) -> Option<Self> {
+            let damage = value.get("damage")?;
+            if let Some(exact) = damage.as_u64() {
+                return Some(DamageRange {
+                    min: Some(exact as u32),
+                    max: Some(exact as u32),
+                });
+            }
+            let object = damage.as_object()?;
+            let read = |key: &str| object.get(key).and_then(|v| v.as_u64()).map(|v| v as u32);
+            Some(DamageRange {
+                min: read("min"),
+                max: read("max"),
+            })
+        }
+    }
+
     /// `hand=any|main|off`。
     ///
     /// 目标侧**没有**「手」这个 property（`minecraft:main_hand` 读的是玩家的主手设置，
@@ -306,6 +394,8 @@
         },
         /// `hand=`。
         Hand(Hand),
+        /// `damage=`：绝对值/绝对区间。
+        Damage(DamageRange),
     }
 
     /// 一条 CIT 规则里本任务用得上的字段。
@@ -324,6 +414,8 @@
         enchantments: Vec<String>,
         /// `enchantmentLevels=`。
         levels: Option<LevelRange>,
+        /// `damage=`（绝对值/绝对区间；百分比与 damageMask 在解析时拒绝）。
+        damage: Option<DamageRange>,
         /// `hand=`。
         hand: Hand,
         /// `weight=`（只影响排序，不影响语义）。
@@ -345,12 +437,15 @@
                     levels: self.levels,
                 });
             }
+            if let Some(damage) = self.damage {
+                conds.push(Cond::Damage(damage));
+            }
             conds
         }
 
         /// 这条规则有没有「只能用 `component` 条件表达」的依赖（决定 46–54 要不要整条跳过）。
         fn needs_component_condition(&self) -> bool {
-            !self.enchantments.is_empty()
+            !self.enchantments.is_empty() || self.damage.is_some()
         }
     }
 
@@ -495,6 +590,86 @@
         Ok(Some(merged))
     }
 
+    /// `damage=` → 一个连续伤害值区间；`Err` = 这一段无法用目标侧表达。
+    ///
+    /// OptiFine 的写法与 `enchantmentLevels` 一样是「列表」：`0`、`0-10`、`3-`。
+    /// **百分比不支持**：`damage=0-50%` 的绝对值取决于每个物品的最大耐久，而 CIT 的
+    /// 一条规则可能挂到多个不同耐久的物品上，静态展开必然错。目标侧 `minecraft:damage`
+    /// predicate 只有绝对值，没有百分比语义，所以百分比如实跳过。
+    ///
+    /// 目标 predicate 的 `damage` 是 `IntRange`：连续并集可以一一对应；断档
+    /// （`0 2 4`）必须跳过，不能放宽成 `0-4`。
+    fn parse_damage(raw: &str) -> Result<Option<DamageRange>, String> {
+        let mut ranges: Vec<DamageRange> = Vec::new();
+        for token in parse_list(raw) {
+            if token.ends_with('%') {
+                return Err(format!(
+                    "damage=`{token}`（百分比要按每个物品的最大耐久展开，无法静态表达）"
+                ));
+            }
+            let parse = |text: &str| -> Result<u32, String> {
+                let value = text
+                    .trim()
+                    .parse::<u32>()
+                    .map_err(|_| format!("damage= 里的 `{token}` 不是整数"))?;
+                if value > 65535 {
+                    return Err(format!("damage= 里的 `{token}` 超出 0–65535"));
+                }
+                Ok(value)
+            };
+            let range = match token.split_once('-') {
+                Some((low, high)) => {
+                    let min = if low.trim().is_empty() {
+                        None
+                    } else {
+                        Some(parse(low)?)
+                    };
+                    let max = if high.trim().is_empty() {
+                        None
+                    } else {
+                        Some(parse(high)?)
+                    };
+                    if let (Some(min), Some(max)) = (min, max) {
+                        if min > max {
+                            return Err(format!("damage= 里的 `{token}` 区间上下限颠倒"));
+                        }
+                    }
+                    DamageRange { min, max }
+                }
+                None => {
+                    let value = parse(&token)?;
+                    DamageRange {
+                        min: Some(value),
+                        max: Some(value),
+                    }
+                }
+            };
+            ranges.push(range);
+        }
+        if ranges.is_empty() {
+            return Ok(None);
+        }
+        ranges.sort_by_key(|range| range.min.unwrap_or(0));
+        let mut merged = ranges[0];
+        for next in ranges.iter().skip(1) {
+            let next_min = next.min.unwrap_or(0);
+            let touches = match merged.max {
+                None => true,
+                Some(max) => next_min <= max.saturating_add(1),
+            };
+            if !touches {
+                return Err(
+                    "damage= 是断开的列表（并集不连续），单个 {min,max} 表达不了".to_string(),
+                );
+            }
+            merged.max = match (merged.max, next.max) {
+                (_, None) | (None, _) => None,
+                (Some(a), Some(b)) => Some(a.max(b)),
+            };
+        }
+        Ok(Some(merged))
+    }
+
     /// `hand=any|main|off`。
     fn parse_hand(raw: &str) -> Result<Hand, String> {
         match raw.trim().to_ascii_lowercase().as_str() {
@@ -567,6 +742,20 @@
             levels = None;
         }
 
+        // ---- 伤害条件（1.21.5+ 的 component predicate，见文件头的边界说明） ----
+        //
+        // `damageMask=` 先判：它会在比较前对 damage 做按位掩码，目标侧没有等价物；
+        // 有 mask 时整条 damage 条件都不能如实表达，直接把 mask 记进 unsupported。
+        let mut damage = None;
+        if properties.contains_key("damagemask") {
+            unsupported.push("damageMask=".to_string());
+        } else if let Some(raw) = properties.get("damage") {
+            match parse_damage(raw) {
+                Ok(parsed) => damage = parsed,
+                Err(reason) => unsupported.push(reason),
+            }
+        }
+
         let hand = match properties.get("hand") {
             Some(raw) => match parse_hand(raw) {
                 Ok(hand) => hand,
@@ -584,15 +773,10 @@
             .unwrap_or(0);
 
         // ---- 明确不可表达的条件 ----
-        // `damage=` 单独说：目标侧确实有 `range_dispatch(property: minecraft:damage)`，
-        // 但它的语义是「取**最大的 ≤ 值的阈值**」——只有「≥ 某值」这一半。
-        // OptiFine 的 `damage=` 是**精确值/区间的列表**（`damage=50%` 是「正好一半耐久」，
-        // `damage=0-50%` 是闭区间），要表达区间上限就得把「后续整条链」复制一份塞进
-        // 阈值分支里，规则一多就指数膨胀。放宽成「≥」会让满耐久的剑也换皮，
-        // 所以这里如实跳过。`damageMask=`（按位掩码取药水子类型）更是没有对应。
+        // `damage=` / `damageMask=` 已经在上面单独处理：
+        // 绝对值/绝对区间可落到 `condition(component, predicate=minecraft:damage)`，
+        // 百分比和 mask 不能。
         for blocked in [
-            "damage",
-            "damagemask",
             "stacksize",
             "biome",
             "weather",
@@ -665,6 +849,7 @@
             custom_model_data,
             enchantments,
             levels,
+            damage,
             hand,
             weight,
             unsupported,
@@ -960,25 +1145,15 @@
         serde_json::json!({ "type": "minecraft:model", "model": reference })
     }
 
-    /// **弓的状态链**，逐字段照抄官方 1.21.4 / 1.21.10 / 26.2 的 `items/bow.json`
-    /// （三个 jar 的弓定义**逐字节同构**，所以这张模板跨版本安全）：
+    /// **弓/弩的状态链**，逐字段照抄官方 `items/bow.json` / `items/crossbow.json`。
     ///
-    /// ```text
-    /// condition(using_item)
-    ///   ├─ on_true  → range_dispatch(use_duration, scale 0.05)
-    ///   │               ├─ 0.65 → bow_pulling_1
-    ///   │               ├─ 0.90 → bow_pulling_2
-    ///   │               └─ fallback → bow_pulling_0
-    ///   └─ on_false → bow
-    /// ```
+    /// 弓：1.21.4 / 1.21.10 / 26.2 三个 jar 的弓定义**逐字节同构**，所以这张模板跨版本安全。
     ///
-    /// **为什么只有弓进了这张表**：弩的链路在 46 与 69 之间**改过结构**——
-    /// 1.21.4 是 `condition(using_item) → select(charge_type)`（拉弦时绕过 charge_type），
-    /// 1.21.9+ 反过来是 `select(charge_type) → condition(using_item)`（本机 1.21.4 /
-    /// 1.21.9 / 1.21.10 / 26.2 四个 jar 实测）。55–68 这几档没有 jar 可查，
-    /// 按错的模板重建会让整张弩的渲染走偏，所以弩的 `texture.crossbow_*` 一律如实跳过。
+    /// 弩：46 与 64+ 是两套结构（见 [`crossbow_chain_supported`]）。55 / 63 没有本机 jar，
+    /// 不猜；`target` 不支持时返回 `None`，调用方必须如实跳过。
     fn state_chain(
         item: &str,
+        target: u32,
         model: &dyn Fn(&str) -> serde_json::Value,
     ) -> Option<serde_json::Value> {
         match item {
@@ -997,6 +1172,51 @@
                 },
                 "on_false": model("bow"),
             })),
+            "crossbow" if crossbow_chain_supported(target) => {
+                let pull = serde_json::json!({
+                    "type": "minecraft:range_dispatch",
+                    "property": "minecraft:crossbow/pull",
+                    "entries": [
+                        { "threshold": 0.58, "model": model("crossbow_pulling_1") },
+                        { "threshold": 1.0, "model": model("crossbow_pulling_2") },
+                    ],
+                    "fallback": model("crossbow_pulling_0"),
+                });
+                let using = serde_json::json!({
+                    "type": "minecraft:condition",
+                    "property": "minecraft:using_item",
+                    "on_true": pull,
+                    "on_false": model("crossbow"),
+                });
+                if target == 46 {
+                    // 1.21.4：using_item 在外，charge_type 在 on_false。
+                    Some(serde_json::json!({
+                        "type": "minecraft:condition",
+                        "property": "minecraft:using_item",
+                        "on_true": pull,
+                        "on_false": {
+                            "type": "minecraft:select",
+                            "property": "minecraft:charge_type",
+                            "cases": [
+                                { "when": "arrow", "model": model("crossbow_arrow") },
+                                { "when": "rocket", "model": model("crossbow_firework") },
+                            ],
+                            "fallback": model("crossbow"),
+                        },
+                    }))
+                } else {
+                    // 64+（1.21.7-1.21.8 / 1.21.9+ / 26.x）：charge_type 在外。
+                    Some(serde_json::json!({
+                        "type": "minecraft:select",
+                        "property": "minecraft:charge_type",
+                        "cases": [
+                            { "when": "arrow", "model": model("crossbow_arrow") },
+                            { "when": "rocket", "model": model("crossbow_firework") },
+                        ],
+                        "fallback": using,
+                    }))
+                }
+            }
             _ => None,
         }
     }
@@ -1012,8 +1232,8 @@
     /// 那张定义（客户端不会把包里的定义与原版的合并）。若默认分支写成
     /// `{"type":"model","model":"minecraft:item/bow"}`，未附魔的弓会永远停在静态贴图上，
     /// **拉弦动画整段消失**。所以对有已知状态链的物品，默认分支用**原版那张链**。
-    fn default_base(item: &str) -> serde_json::Value {
-        if let Some(chain) = state_chain(item, &vanilla_state_model) {
+    fn default_base(item: &str, target: u32) -> serde_json::Value {
+        if let Some(chain) = state_chain(item, target, &vanilla_state_model) {
             return chain;
         }
         leaf(&format!("minecraft:item/{item}"))
@@ -1068,6 +1288,14 @@
                     "on_false": on_false,
                 })
             }
+            Cond::Damage(damage) => serde_json::json!({
+                "type": "minecraft:condition",
+                "property": "minecraft:component",
+                "predicate": "minecraft:damage",
+                "value": { "damage": damage.to_json() },
+                "on_true": on_true,
+                "on_false": on_false,
+            }),
             Cond::Hand(hand) => serde_json::json!({
                 "type": "minecraft:select",
                 "property": "minecraft:display_context",
@@ -1115,6 +1343,11 @@
         )
     }
 
+    /// `damage` 条件的幂等指纹（独立前缀，避免与附魔指纹撞车）。
+    fn damage_fingerprint(range: DamageRange, leaf: &serde_json::Value) -> String {
+        format!("damage|{}|{}", range.describe(), subtree_model_refs(leaf))
+    }
+
     /// 子树里出现的全部模型引用（排序去重后拼起来）。
     fn subtree_model_refs(node: &serde_json::Value) -> String {
         fn walk(node: &serde_json::Value, out: &mut Vec<String>) {
@@ -1142,8 +1375,8 @@
         refs.join(",")
     }
 
-    /// 已有定义树里的全部附魔条件指纹。
-    fn existing_enchant_fingerprints(root: &serde_json::Value) -> BTreeSet<String> {
+    /// 已有定义树里的全部 `component` 条件指纹（附魔 + 伤害）。
+    fn existing_component_fingerprints(root: &serde_json::Value) -> BTreeSet<String> {
         fn walk(node: &serde_json::Value, out: &mut BTreeSet<String>) {
             match node {
                 serde_json::Value::Object(map) => {
@@ -1174,6 +1407,17 @@
                             ids.sort();
                             let on_true = map.get("on_true").cloned().unwrap_or_default();
                             out.insert(enchant_fingerprint(&ids, levels, &on_true));
+                        }
+                    }
+                    if map.get("property").and_then(|p| p.as_str()) == Some("minecraft:component")
+                        && map.get("predicate").and_then(|p| p.as_str())
+                            == Some("minecraft:damage")
+                    {
+                        if let Some(range) =
+                            map.get("value").and_then(DamageRange::from_predicate_value)
+                        {
+                            let on_true = map.get("on_true").cloned().unwrap_or_default();
+                            out.insert(damage_fingerprint(range, &on_true));
                         }
                     }
                     for value in map.values() {
@@ -1209,7 +1453,7 @@
         reference: String,
         describe: String,
         source: String,
-        /// 幂等指纹（只有附魔条件才有）。
+        /// 幂等指纹（附魔/伤害这类 `component` 条件才有）。
         fingerprint: Option<String>,
     }
 
@@ -1286,6 +1530,7 @@
     /// 把收集到的规则并进某个物品的定义。返回 (新定义, 实际并进去的条数, notes)。
     fn merge_into_definition(
         item: &str,
+        target: u32,
         existing: Option<serde_json::Value>,
         plan: &mut ItemPlan,
     ) -> Option<(serde_json::Value, usize, Vec<String>)> {
@@ -1294,7 +1539,7 @@
             Some(value) => value,
             // 物品定义还不存在（比如作者只想用 CIT，没写过 `models/item/`）：
             // 造一个语义上等价于原版默认外观的定义。
-            None => serde_json::json!({ "model": default_base(item) }),
+            None => serde_json::json!({ "model": default_base(item, target) }),
         };
         let mut base = definition.get("model")?.clone();
         let mut applied = 0usize;
@@ -1376,7 +1621,7 @@
         let entries: Vec<NodeEntry> = plan.nodes.drain(..).collect();
         for entry in entries.into_iter().rev() {
             if let Some(fingerprint) = &entry.fingerprint {
-                if existing_enchant_fingerprints(&base).contains(fingerprint) {
+                if existing_component_fingerprints(&base).contains(fingerprint) {
                     continue; // 第二遍跑：这条已经在了
                 }
             }
@@ -1468,6 +1713,7 @@
     fn build_leaf(
         tx: &mut Tx<'_>,
         rule: &CitRule,
+        target: u32,
         cit_stem: &str,
         path: &str,
         notes: &mut Vec<String>,
@@ -1504,14 +1750,26 @@
         // （实测第一版就是这样，31 个模型里多出一个没人引用的弩模型）。
         // 跳过必须是**零副作用**的。
         if !rule.state_textures.is_empty() {
-            let chain_ok = rule.items.len() == 1 && rule.items[0] == "bow";
+            let item_kind = if rule.items.len() == 1 {
+                rule.items[0].as_str()
+            } else {
+                ""
+            };
+            let chain_ok = matches!(item_kind, "bow")
+                || (item_kind == "crossbow" && crossbow_chain_supported(target));
             if !chain_ok {
-                notes.push(format!(
-                    "跳过 {path}：`texture.<状态>=` 多状态贴图只支持弓（实测 1.21.4 / 1.21.10 / 26.2 \
-                     三个官方 jar 的 items/bow.json 逐字节同构）；`{}` 的状态链没有可对照的官方模板\
-                     （弩的链路在 46 与 69 之间改过结构），不硬凑",
-                    rule.items.join(",")
-                ));
+                let reason = if item_kind == "crossbow" {
+                    format!(
+                        "弩的状态链只对 1.21.4（46）和 1.21.7-1.21.8+（64+）有官方 jar 可逐字节对照，\
+                         本次目标格式 {target} 不在已确认区间"
+                    )
+                } else {
+                    format!(
+                        "`{}` 没有可对照的官方状态链（只支持弓、弩）",
+                        rule.items.join(",")
+                    )
+                };
+                notes.push(format!("跳过 {path}：`texture.<状态>=` 多状态贴图；{reason}；不硬凑"));
                 return Ok(None);
             }
         }
@@ -1530,22 +1788,28 @@
         };
         let generic_ref = emit_model_for_texture(tx, &generic_path, cit_stem, &generic, "")?;
 
-        // ---- ④ 多状态贴图（目前只有弓） ----
+        // ---- ④ 多状态贴图（弓 / 弩） ----
         if rule.state_textures.is_empty() {
             return Ok(Some((leaf(&generic_ref), generic_ref)));
         }
 
-        // **`texture.bow_standby` 是旧写法里的静态状态名**（OptiFine 文档原文：
-        // 「the vanilla bow has four possible textures … bow_standby, bow_pulling_0…」），
-        // 也就是本模板里的 `bow` 那一格。
+        // `texture.bow_standby` / `texture.crossbow_standby` 是旧写法里的静态状态名
+        // （OptiFine 文档原文：the vanilla bow has four possible textures … bow_standby…），
+        // 也就是模板里的 `bow` / `crossbow` 那一格。
+        let item_kind = &rule.items[0];
+        let (states, static_state, static_key): (&[&str], &str, &str) = if item_kind == "bow" {
+            (&BOW_STATES, "bow", "bow_standby")
+        } else {
+            (&CROSSBOW_STATES, "crossbow", "crossbow_standby")
+        };
         let mut by_state: BTreeMap<String, String> = BTreeMap::new();
-        for state in BOW_STATES {
-            let raw = if state == "bow" {
+        for state in states {
+            let raw = if *state == static_state {
                 rule.state_textures
-                    .get("bow_standby")
+                    .get(static_key)
                     .or_else(|| rule.texture.as_ref())
             } else {
-                rule.state_textures.get(state)
+                rule.state_textures.get(*state)
             };
             match raw {
                 Some(raw) if raw != &generic => match resolve_texture(tx, directory, raw)? {
@@ -1568,10 +1832,10 @@
                 }
             }
         }
-        let chain = state_chain("bow", &|state| {
+        let chain = state_chain(item_kind, target, &|state| {
             leaf(by_state.get(state).map(String::as_str).unwrap_or(&generic_ref))
         })
-        .expect("bow 一定有状态链");
+        .expect("状态链已在前面检查过可行性");
         Ok(Some((chain, generic_ref)))
     }
 
@@ -1634,13 +1898,13 @@
                 ));
                 continue;
             }
-            // 附魔条件需要 `minecraft:component`（1.21.5+）。目标更低时**整条**跳过：
-            // 只保留 CMD 那半会把「CMD=7 **且** 锋利 5」放宽成「CMD=7」，正是
+            // 附魔 / 伤害条件需要 `minecraft:component`（1.21.5+）。目标更低时**整条**跳过：
+            // 只保留 CMD 那半会把「CMD=7 **且** 锋利 5 / 伤害区间」放宽成「CMD=7」，正是
             // 文件头反复强调不能做的那种放宽。
             if rule.needs_component_condition() && !component_ok {
                 outcome.skipped += 1;
                 outcome.notes.push(format!(
-                    "跳过 {path}：附魔条件需要 `minecraft:component` 这个 condition property，\
+                    "跳过 {path}：附魔/伤害条件需要 `minecraft:component` 这个 condition property，\
                      它是 1.21.5（pack_format 55）才引入的，本次目标格式 {target} 表达不了"
                 ));
                 continue;
@@ -1673,7 +1937,7 @@
             }
 
             let Some((leaf_model, reference)) =
-                build_leaf(tx, rule, &cit_stem, path, &mut outcome.notes)?
+                build_leaf(tx, rule, target, &cit_stem, path, &mut outcome.notes)?
             else {
                 outcome.skipped += 1;
                 continue;
@@ -1689,6 +1953,7 @@
                             .map(LevelRange::describe)
                             .unwrap_or_else(|| "任意等级".to_string())
                     ),
+                    Cond::Damage(damage) => format!("伤害 {}", damage.describe()),
                     Cond::Hand(hand) => format!("手 {}", hand.describe()),
                 })
                 .collect::<Vec<_>>()
@@ -1705,11 +1970,12 @@
                     });
                 }
                 if !conds.is_empty() {
-                    // 附魔指纹：只有附魔条件参与去重（`hand` 那层是 select，重复风险低）。
+                    // 组件条件指纹：附魔/伤害参与去重（`hand` 那层是 select，重复风险低）。
                     let fingerprint = conds.iter().find_map(|cond| match cond {
                         Cond::Enchant { ids, levels } => {
                             Some(enchant_fingerprint(ids, *levels, &leaf_model))
                         }
+                        Cond::Damage(damage) => Some(damage_fingerprint(*damage, &leaf_model)),
                         Cond::Hand(_) => None,
                     });
                     plan.nodes.push(NodeEntry {
@@ -1743,7 +2009,7 @@
                 None => None,
             };
             let Some((definition, applied, notes)) =
-                merge_into_definition(&item, existing, &mut plan)
+                merge_into_definition(&item, target, existing, &mut plan)
             else {
                 continue;
             };
@@ -2544,6 +2810,196 @@
         }
 
         // -----------------------------------------------------------------
+        // 伤害条件（1.21.5+ 的 component predicate）
+        // -----------------------------------------------------------------
+
+        /// `damage=` 绝对值 → `condition(component, predicate=minecraft:damage)`。
+        ///
+        /// 形状来自真实 1.21.11 包（heypixel skywars）：精确值写成整数，
+        /// 而不是 `{min,max}`。
+        #[test]
+        fn exact_damage_becomes_a_component_condition() {
+            let mut p = pack(
+                55,
+                vec![
+                    (
+                        &format!("{CIT_DIR}/worn.properties"),
+                        "type=item\nitems=diamond_sword\ndamage=7\ntexture=worn.png\n",
+                    ),
+                    (&format!("{CIT_DIR}/worn.png"), "png"),
+                ],
+            );
+            let outcome = run_on(&mut p);
+            assert_eq!(outcome.changed, 1, "{:?}", outcome.notes);
+            let def = p
+                .view()
+                .json("assets/minecraft/items/diamond_sword.json")
+                .expect("定义");
+            let root = &def["model"];
+            assert_eq!(root["type"], "minecraft:condition");
+            assert_eq!(root["property"], "minecraft:component");
+            assert_eq!(root["predicate"], "minecraft:damage");
+            assert_eq!(root["value"]["damage"], 7, "精确值要写成整数：{def}");
+            assert_eq!(root["on_true"]["model"], "minecraft:cit/ruby/worn");
+            assert_eq!(root["on_false"]["model"], "minecraft:item/diamond_sword");
+        }
+
+        /// `damage=0-10` → `{"damage":{"min":0,"max":10}}`。
+        #[test]
+        fn damage_range_uses_min_and_max() {
+            let mut p = pack(
+                55,
+                vec![
+                    (
+                        &format!("{CIT_DIR}/worn.properties"),
+                        "type=item\nitems=diamond_sword\ndamage=0-10\ntexture=worn.png\n",
+                    ),
+                    (&format!("{CIT_DIR}/worn.png"), "png"),
+                ],
+            );
+            let outcome = run_on(&mut p);
+            assert_eq!(outcome.changed, 1, "{:?}", outcome.notes);
+            let def = p
+                .view()
+                .json("assets/minecraft/items/diamond_sword.json")
+                .expect("定义");
+            assert_eq!(def["model"]["value"]["damage"]["min"], 0);
+            assert_eq!(def["model"]["value"]["damage"]["max"], 10);
+        }
+
+        /// 百分比依赖每个物品的最大耐久，不能静态展开 → 整条跳过，绝不猜。
+        #[test]
+        fn percentage_damage_is_skipped() {
+            let mut p = pack(
+                55,
+                vec![
+                    (
+                        &format!("{CIT_DIR}/percent.properties"),
+                        "type=item\nitems=diamond_sword\ndamage=0-50%\ntexture=p.png\n",
+                    ),
+                    (&format!("{CIT_DIR}/p.png"), "png"),
+                ],
+            );
+            let outcome = run_on(&mut p);
+            assert_eq!(outcome.changed, 0);
+            assert_eq!(outcome.skipped, 1);
+            let joined = outcome.notes.join(" ");
+            assert!(joined.contains("damage=") && joined.contains("百分比"), "{joined}");
+            assert!(p.view().resolve("assets/minecraft/items/diamond_sword.json").is_none());
+        }
+
+        /// `damageMask=` 会在比较前改变 damage，目标侧没有按位掩码 → 跳过。
+        #[test]
+        fn damage_mask_is_skipped() {
+            let mut p = pack(
+                55,
+                vec![
+                    (
+                        &format!("{CIT_DIR}/mask.properties"),
+                        "type=item\nitems=potion\ndamage=3\ndamageMask=15\ntexture=m.png\n",
+                    ),
+                    (&format!("{CIT_DIR}/m.png"), "png"),
+                ],
+            );
+            let outcome = run_on(&mut p);
+            assert_eq!(outcome.changed, 0);
+            assert_eq!(outcome.skipped, 1);
+            assert!(outcome.notes.join(" ").contains("damageMask="));
+        }
+
+        /// 断档的伤害列表不能放宽成一个大区间。
+        #[test]
+        fn disjoint_damage_list_is_skipped() {
+            assert!(parse_damage("0 2 4").is_err());
+            assert_eq!(
+                parse_damage("0-10 11-20").expect("连续区间可合并"),
+                Some(DamageRange {
+                    min: Some(0),
+                    max: Some(20)
+                })
+            );
+        }
+
+        /// 目标 46–54：伤害条件和附魔一样要 `component`，必须整条跳过并说明原因。
+        #[test]
+        fn damage_rules_are_skipped_below_format_55() {
+            let mut p = pack(
+                46,
+                vec![
+                    (
+                        &format!("{CIT_DIR}/worn.properties"),
+                        "type=item\nitems=diamond_sword\ndamage=7\ntexture=worn.png\n",
+                    ),
+                    (&format!("{CIT_DIR}/worn.png"), "png"),
+                ],
+            );
+            let outcome = run_on(&mut p);
+            assert_eq!(outcome.changed, 0);
+            assert_eq!(outcome.skipped, 1);
+            let joined = outcome.notes.join(" ");
+            assert!(joined.contains("55") && joined.contains("1.21.5"), "{joined}");
+            assert!(p.view().resolve("assets/minecraft/items/diamond_sword.json").is_none());
+        }
+
+        /// 伤害规则跑第二遍不重复嵌套（组件条件指纹包含 damage）。
+        #[test]
+        fn second_run_does_not_duplicate_damage_condition() {
+            let mut p = pack(
+                55,
+                vec![
+                    (
+                        &format!("{CIT_DIR}/worn.properties"),
+                        "type=item\nitems=diamond_sword\ndamage=7\ntexture=worn.png\n",
+                    ),
+                    (&format!("{CIT_DIR}/worn.png"), "png"),
+                ],
+            );
+            assert_eq!(run_on(&mut p).changed, 1);
+            let second = run_on(&mut p);
+            assert_eq!(second.changed, 0, "第二遍不该再改：{:?}", second.notes);
+            let def = p
+                .view()
+                .json("assets/minecraft/items/diamond_sword.json")
+                .expect("定义");
+            assert_eq!(def["model"]["predicate"], "minecraft:damage");
+            assert_eq!(def["model"]["on_true"]["model"], "minecraft:cit/ruby/worn");
+        }
+
+        /// 附魔 + 伤害同时存在：两层 condition 都要出现，且叶子只命中一次。
+        #[test]
+        fn enchantment_and_damage_are_both_required() {
+            let mut p = pack(
+                55,
+                vec![
+                    (
+                        &format!("{CIT_DIR}/both.properties"),
+                        "type=item\nitems=diamond_sword\nenchantments=sharpness\n\
+                         enchantmentLevels=5\ndamage=0-10\ntexture=both.png\n",
+                    ),
+                    (&format!("{CIT_DIR}/both.png"), "png"),
+                ],
+            );
+            let outcome = run_on(&mut p);
+            assert_eq!(outcome.changed, 1, "{:?}", outcome.notes);
+            let def = p
+                .view()
+                .json("assets/minecraft/items/diamond_sword.json")
+                .expect("定义");
+            // 外层是附魔，on_true 里是伤害；两者都命中才到叶子。
+            assert_eq!(def["model"]["predicate"], "minecraft:enchantments");
+            assert_eq!(
+                def["model"]["on_true"]["predicate"],
+                "minecraft:damage",
+                "{def}"
+            );
+            assert_eq!(def["model"]["on_true"]["on_true"]["model"], "minecraft:cit/ruby/both");
+            assert_eq!(
+                def["model"]["on_true"]["on_false"]["model"],
+                "minecraft:item/diamond_sword"
+            );
+        }
+
+        // -----------------------------------------------------------------
         // `model=` 的解析（验证包里 6 条规则靠它）
         // -----------------------------------------------------------------
 
@@ -2717,7 +3173,7 @@
             }
         }
 
-        /// 弩的多状态贴图 → 跳过（链路在 46 与 69 之间改过结构，不硬凑）。
+        /// 弩的多状态贴图 → 目标 55（1.21.5）跳过：该档没有本机 jar，链路不猜。
         #[test]
         fn crossbow_state_textures_are_skipped() {
             let mut p = pack(
@@ -2751,5 +3207,107 @@
                     .is_none(),
                 "跳过的规则不该留下没人引用的贴图"
             );
+        }
+
+        /// 弩在 1.21.4（46）是**旧结构**：using_item 在外，charge_type 在 on_false。
+        ///
+        /// 模板来自本机官方 `1.21.4.jar` 的 `items/crossbow.json`。
+        #[test]
+        fn crossbow_states_rebuild_the_1214_chain() {
+            let mut p = pack(
+                46,
+                vec![
+                    (
+                        "assets/minecraft/optifine/cit/crossbow/q3.properties",
+                        "type=item\nmatchItems=crossbow\ntexture=q3\nnbt.CustomModelData=7\n\
+                         texture.crossbow_standby=q3\ntexture.crossbow_pulling_0=q30\n\
+                         texture.crossbow_pulling_1=q31\ntexture.crossbow_pulling_2=q32\n\
+                         texture.crossbow_arrow=q33\ntexture.crossbow_firework=q34\n",
+                    ),
+                    ("assets/minecraft/optifine/cit/crossbow/q3.png", "png"),
+                    ("assets/minecraft/optifine/cit/crossbow/q30.png", "p0"),
+                    ("assets/minecraft/optifine/cit/crossbow/q31.png", "p1"),
+                    ("assets/minecraft/optifine/cit/crossbow/q32.png", "p2"),
+                    ("assets/minecraft/optifine/cit/crossbow/q33.png", "arrow"),
+                    ("assets/minecraft/optifine/cit/crossbow/q34.png", "firework"),
+                ],
+            );
+            let outcome = run_on(&mut p);
+            assert_eq!(outcome.changed, 1, "{:?}", outcome.notes);
+            let def = p.view().json("assets/minecraft/items/crossbow.json").expect("定义");
+            let chain = &def["model"]["on_true"]["entries"][0]["model"];
+            assert_eq!(chain["type"], "minecraft:condition");
+            assert_eq!(chain["property"], "minecraft:using_item");
+            assert_eq!(chain["on_true"]["property"], "minecraft:crossbow/pull");
+            assert_eq!(chain["on_true"]["entries"][0]["threshold"], 0.58);
+            assert_eq!(chain["on_true"]["entries"][1]["threshold"], 1.0);
+            assert_eq!(chain["on_false"]["property"], "minecraft:charge_type");
+            assert_eq!(chain["on_false"]["cases"][0]["when"], "arrow");
+            assert_eq!(chain["on_false"]["cases"][1]["when"], "rocket");
+            // CMD 不命中时仍然是完整原版弩链（否则未命中的弩会失去拉弦/填弹动画）。
+            let default = &def["model"]["on_false"];
+            assert_eq!(default["type"], "minecraft:condition");
+            assert_eq!(default["property"], "minecraft:using_item");
+            assert_eq!(default["on_false"]["property"], "minecraft:charge_type");
+        }
+
+        /// 弩在 1.21.7-1.21.8+（64+）是**新结构**：charge_type 在外，
+        /// using_item 在 fallback 里。模板来自本机 `1.21.8.jar` / `1.21.9.jar` / `26.2.jar`。
+        #[test]
+        fn crossbow_states_rebuild_the_modern_chain() {
+            let mut p = pack(
+                64,
+                vec![
+                    (
+                        "assets/minecraft/optifine/cit/crossbow/q3.properties",
+                        "type=item\nmatchItems=crossbow\ntexture=q3\nnbt.CustomModelData=7\n\
+                         texture.crossbow_standby=q3\ntexture.crossbow_pulling_0=q30\n\
+                         texture.crossbow_pulling_1=q31\ntexture.crossbow_pulling_2=q32\n\
+                         texture.crossbow_arrow=q33\ntexture.crossbow_firework=q34\n",
+                    ),
+                    ("assets/minecraft/optifine/cit/crossbow/q3.png", "png"),
+                    ("assets/minecraft/optifine/cit/crossbow/q30.png", "p0"),
+                    ("assets/minecraft/optifine/cit/crossbow/q31.png", "p1"),
+                    ("assets/minecraft/optifine/cit/crossbow/q32.png", "p2"),
+                    ("assets/minecraft/optifine/cit/crossbow/q33.png", "arrow"),
+                    ("assets/minecraft/optifine/cit/crossbow/q34.png", "firework"),
+                ],
+            );
+            let outcome = run_on(&mut p);
+            assert_eq!(outcome.changed, 1, "{:?}", outcome.notes);
+            let def = p.view().json("assets/minecraft/items/crossbow.json").expect("定义");
+            let chain = &def["model"]["on_true"]["entries"][0]["model"];
+            assert_eq!(chain["type"], "minecraft:select");
+            assert_eq!(chain["property"], "minecraft:charge_type");
+            assert_eq!(chain["cases"][0]["when"], "arrow");
+            assert_eq!(chain["cases"][1]["when"], "rocket");
+            assert_eq!(chain["fallback"]["type"], "minecraft:condition");
+            assert_eq!(chain["fallback"]["property"], "minecraft:using_item");
+            assert_eq!(
+                chain["fallback"]["on_true"]["property"],
+                "minecraft:crossbow/pull"
+            );
+            // 六个状态各自的 CIT 模型都要生成出来。
+            for suffix in [
+                "",
+                "_crossbow_pulling_0",
+                "_crossbow_pulling_1",
+                "_crossbow_pulling_2",
+                "_crossbow_arrow",
+                "_crossbow_firework",
+            ] {
+                assert!(
+                    p.view()
+                        .resolve(&format!(
+                            "assets/minecraft/models/cit/crossbow/q3{suffix}.json"
+                        ))
+                        .is_some(),
+                    "缺模型 q3{suffix}.json"
+                );
+            }
+            // 不命中时同样是完整原版新链。
+            let default = &def["model"]["on_false"];
+            assert_eq!(default["property"], "minecraft:charge_type");
+            assert_eq!(default["fallback"]["property"], "minecraft:using_item");
         }
     }
