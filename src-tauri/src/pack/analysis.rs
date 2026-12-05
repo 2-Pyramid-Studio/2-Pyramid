@@ -4,7 +4,8 @@
 //! 本模块不修改任何文件、不参与转换，只回答几个问题：
 //!
 //!   1. 这个包是单版本，还是**分层**（官方 `overlays`）？
-//!   2. 它是否声明了 `supported_formats` 区间（"一份内容适用多版本"）？
+//!   2. 它是否声明了格式区间（`supported_formats`，或 1.21.9+ 的
+//!      `min_format` / `max_format`）——"一份内容适用多版本"？
 //!   3. 是否存在**非标准的版本折叠目录**（如 `textures/item/1.20/…`、
 //!      `assets_1_21/…`）——第三方多版本包的常见做法？
 //!   4. 一个压缩包里是不是塞了**多个包根**（多合一打包）？
@@ -28,7 +29,7 @@ pub enum PackShape {
     SingleVersion,
     /// 官方分层：`overlays.entries[]` 指向若干覆盖层目录。
     OverlayLayers,
-    /// 声明了 `supported_formats` 区间（同内容适用多版本）。
+    /// 声明了格式区间（`supported_formats` 或 1.21.9+ 的 `min_format`/`max_format`）。
     FormatRange,
     /// 非标准版本折叠目录（目录名含版本号）。
     FoldingDirectories,
@@ -74,9 +75,10 @@ pub struct PackAnalysis {
     pub source: String,
     /// 命中的形态（按判定顺序）。
     pub shapes: Vec<PackShape>,
-    /// `pack.pack_format`（若有）。
+    /// `pack.pack_format`；新格式包（1.21.9+）回落到 `min_format`。
     pub pack_format: Option<u32>,
-    /// `supported_formats` 原文（数字或区间），用于人工核对。
+    /// `supported_formats` 原文；若包用的是 `min_format`/`max_format`，
+    /// 这里会记成 `min_format=75, max_format=6767` 供人工核对。
     pub supported_formats: Option<String>,
     /// 包根在压缩包内的前缀（嵌套目录时为 `xxx/`，根目录为 `""`）。
     pub root_prefix: String,
@@ -376,7 +378,8 @@ where
 
     if supported_formats.is_some() && overlay_entries.is_empty() {
         warnings.push(
-            "包声明 supported_formats 区间但只有一份内容：转换后需按目标版本改写/清除该声明"
+            "包声明了 supported_formats / min_format-max_format 格式区间但只有一份内容：\
+             转换后需按目标版本改写/清除该声明"
                 .to_string(),
         );
     }
@@ -401,7 +404,30 @@ where
     })
 }
 
+/// 读 `pack_format` / `min_format` / `max_format` 的单个格式号。
+///
+/// 兼容三种写法：`34`、`"34"`、`[34, 0]`（1.21.9+ 的 `[major, minor]`）。
+/// 数组只取 major：分析器展示的是「基础层格式」，minor 不参与层选择。
+fn format_value(value: &serde_json::Value) -> Option<u32> {
+    if let Some(n) = value.as_u64() {
+        return u32::try_from(n).ok();
+    }
+    if let Some(s) = value.as_str() {
+        return s.trim().parse::<u32>().ok();
+    }
+    value
+        .as_array()
+        .and_then(|list| list.first())
+        .and_then(|first| first.as_u64())
+        .and_then(|n| u32::try_from(n).ok())
+}
+
 /// 解析 pack.mcmeta：返回 (pack_format, supported_formats 原文, overlays 条目)。
+///
+/// 1.21.9+ 的新格式包不再写 `pack.pack_format`，而是写
+/// `pack.min_format` / `pack.max_format`（数字或 `[major, minor]` 数组）。
+/// 分析器把 `min_format` 当作基础层格式，并把它和 `max_format` 一起记进
+/// `supported_formats`，否则这类包在分析页会显示成「格式未知」。
 fn parse_meta(
     content: &str,
     warnings: &mut Vec<String>,
@@ -414,28 +440,41 @@ fn parse_meta(
         }
     };
 
-    let pack_format = data
-        .get("pack")
+    let pack = data.get("pack");
+    let pack_format = pack
         .and_then(|p| p.get("pack_format"))
-        .and_then(|v| {
-            v.as_u64()
-                .map(|n| n as u32)
-                .or_else(|| v.as_str().and_then(|s| s.trim().parse::<u32>().ok()))
-        });
+        .and_then(format_value);
+    let min_format = pack
+        .and_then(|p| p.get("min_format"))
+        .and_then(format_value);
+    let max_format = pack
+        .and_then(|p| p.get("max_format"))
+        .and_then(format_value);
+    // 新字段包没有 `pack_format`：用 min_format 作为基础层格式。max_format 可能是
+    // 作者写的远期上界（例如 6767），不能当“当前格式”，只用于区间提示。
+    let pack_format = pack_format.or(min_format);
 
-    let supported_formats = data
-        .get("pack")
+    let supported_formats = pack
         .and_then(|p| p.get("supported_formats"))
         .map(|v| {
             if let Some(arr) = v.as_array() {
-                let nums: Vec<String> = arr
-                    .iter()
-                    .map(|x| x.to_string())
-                    .collect();
+                let nums: Vec<String> = arr.iter().map(|x| x.to_string()).collect();
                 format!("[{}]", nums.join(","))
             } else {
                 v.to_string()
             }
+        })
+        .or_else(|| {
+            if min_format.is_none() && max_format.is_none() {
+                return None;
+            }
+            let min = min_format
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "?".to_string());
+            let max = max_format
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "?".to_string());
+            Some(format!("min_format={min}, max_format={max}"))
         });
 
     let mut overlays: Vec<(String, Vec<u32>)> = Vec::new();
@@ -563,6 +602,54 @@ mod tests {
         assert!(a.shapes.contains(&PackShape::FormatRange));
         assert_eq!(a.supported_formats.as_deref(), Some("[15,34]"));
         assert!(a.warnings.iter().any(|w| w.contains("supported_formats")));
+    }
+
+    #[test]
+    fn detects_new_min_max_format_fields() {
+        let (_d, zip_path) = temp_zip("minmax.zip");
+        write_zip(
+            &zip_path,
+            &[
+                (
+                    "pack.mcmeta",
+                    r#"{"pack":{"description":"x","min_format":75,"max_format":6767}}"#,
+                ),
+                ("assets/minecraft/textures/item/apple.png", "x"),
+            ],
+        );
+        let a = analyze_zip(&zip_path).expect("analyze");
+        assert_eq!(a.pack_format, Some(75), "min_format 应当成为基础层格式");
+        assert!(a.shapes.contains(&PackShape::FormatRange));
+        assert_eq!(
+            a.supported_formats.as_deref(),
+            Some("min_format=75, max_format=6767")
+        );
+        assert!(
+            a.warnings.iter().any(|w| w.contains("格式区间")),
+            "新字段也要提示改写区间：{:?}",
+            a.warnings
+        );
+    }
+
+    #[test]
+    fn detects_array_min_max_format_fields() {
+        let (_d, zip_path) = temp_zip("minmax-array.zip");
+        write_zip(
+            &zip_path,
+            &[
+                (
+                    "pack.mcmeta",
+                    r#"{"pack":{"min_format":[97,0],"max_format":[97,1]}}"#,
+                ),
+                ("assets/minecraft/textures/item/apple.png", "x"),
+            ],
+        );
+        let a = analyze_zip(&zip_path).expect("analyze");
+        assert_eq!(a.pack_format, Some(97), "数组形式取 major");
+        assert_eq!(
+            a.supported_formats.as_deref(),
+            Some("min_format=97, max_format=97")
+        );
     }
 
     #[test]
