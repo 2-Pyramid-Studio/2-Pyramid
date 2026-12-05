@@ -218,11 +218,14 @@ condition(property = has_component, component = minecraft:custom_model_data)
 | `items=a,b` + `nbt.CustomModelData=N` + `texture=T` | ✅ `select(custom_model_data)` 的 `when: N` 分支 | ✅（同） |
 | `enchantments=` / `enchantmentIDs=` + `enchantmentLevels=N` | ✅ `condition(component, predicate=enchantments)`，`levels:{min:N,max:N}` | ❌ 跳过 + note「需要 1.21.5+ / 55」 |
 | 同上但**没写** `enchantmentLevels=` | ✅ 同上，`levels` 整个省略（=任意等级） | ❌ 同上 |
+| `damage=0` / `damage=0-10`（绝对值/绝对区间） | ✅ `condition(component, predicate=minecraft:damage)`，`value:{"damage":N}` 或 `{"damage":{"min":0,"max":10}}` | ❌ 跳过 + note「需要 1.21.5+ / 55」 |
+| `damage=` 百分比 / `damageMask=` / 断档 damage 列表 | ❌ 跳过 + note（百分比依赖每个物品最大耐久；mask 无对应；断档无法用单个区间表示） | ❌ 同上 |
 | `hand=main\|off` | ✅ `select(display_context)`，`when` 用数组 | ✅（同，46 就有这个 property） |
 | `model=M`（包内模型 json） | ✅ 复制到 `models/cit/`，改写 `textures` 里的相对引用 | ✅（同） |
 | `texture=T` / 同名 PNG | ✅ 生成 `models/cit/<相对路径>.json` + 搬贴图 | ✅（同） |
 | `matchItems=bow` + `texture.bow_pulling_*` | ✅ 按原版弓的链重建 `using_item` → `range_dispatch(use_duration)` | ✅（同） |
-| `type≠item` / `items=` 空 / 无 CMD 也无条件 / `nbt.*`（非 CMD）/ `damage=` / `damageMask=` / `stackSize=` / `components.*` / 数字附魔 id / 只有 `enchantmentLevels` 没有附魔名 / `model.<状态>=` / `model=` 与 `texture.<状态>=` 同时出现 / 弩的多状态贴图 | ❌ 跳过 + note | ❌ 跳过 + note |
+| `matchItems=crossbow` + `texture.crossbow_*` | ✅ 按原版弩的链重建 `using_item` / `charge_type` / `crossbow/pull`；46 与 64+ 有官方 jar 模板，55/63 跳过 | ✅（同；但 55/63 也跳过，因为该两档没有本机 jar 可核对） |
+| `type≠item` / `items=` 空 / 无 CMD 也无条件 / `nbt.*`（非 CMD）/ `stackSize=` / `components.*` / 数字附魔 id / 只有 `enchantmentLevels` 没有附魔名 / `model.<状态>=` / `model=` 与 `texture.<状态>=` 同时出现 | ❌ 跳过 + note | ❌ 跳过 + note |
 
 优先级按 OptiFine 官方文档原文：`weight` 降序、路径升序，**最外层 = 最高优先级**。
 
@@ -480,7 +483,7 @@ let target = tx.view().mcmeta().ok().and_then(|m| m.effective_format())...
 2. **非 `minecraft` 命名空间的物品定义**：只处理 `assets/minecraft/models/item/*.json`。
    第三方命名空间（`assets/myns/models/item/x.json`）没有对应的**官方**定义可参照，
    凭空造一个 `assets/myns/items/x.json` 属于发明行为，不做。
-3. **CIT 中未列入 4.1 表的条件**：`damage=` / `damageMask=` / `stackSize=` / `components.*`、非 `CustomModelData` 的 `nbt.*`、数字附魔 id 等：跳过（理由见第 4 节）。
+3. **CIT 中未列入 4.1 表的条件**：`damage=` 百分比、`damageMask=`、`stackSize=`、`components.*`、非 `CustomModelData` 的 `nbt.*`、数字附魔 id 等：跳过（理由见第 4 节）。
 4. **不生成模型几何**（`parent`/`textures` 链）：`models/item/*` 一律不动。
 5. **不收录 `minecraft:special` 定义**：外观无法被物品定义改写。
 

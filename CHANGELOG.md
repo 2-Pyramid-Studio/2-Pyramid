@@ -1,3 +1,14 @@
+## [Unreleased]
+
+### Added
+
+- **CIT 伤害条件**：`generate_cit_item_definitions` 现在把 `damage=0` / `damage=0-10` 这类**绝对值/绝对区间**转成 1.21.5+（`pack_format` 55）的 `condition(component, predicate=minecraft:damage)`，精确值写 `"damage":N`，区间写 `{"min":0,"max":10}`；与 `enchantments` 共用 `minecraft:component` 的 55 门槛。百分比（依赖每个物品最大耐久）、`damageMask`（按位掩码）、断档列表（无法用单个区间表达）仍跳过并记 note。幂等指纹扩到 damage 条件，重跑不重复嵌套。
+- **CIT 弩多状态贴图**：`texture.crossbow_standby` / `texture.crossbow_pulling_0..2` / `texture.crossbow_arrow` / `texture.crossbow_firework` 现在会按原版弩链重建——1.21.4（46）是 `using_item` 在外的旧结构，1.21.7-1.21.8+（64+）是 `charge_type` 在外的结构；55 / 63 两档没有本机官方 jar 可逐字节核对，继续跳过。模板取自本机 1.21.4 / 1.21.8 / 1.21.9 / 26.2 的 `items/crossbow.json`。
+
+### Fixed
+
+- **包分析器支持新格式字段**：`--analyze` / 分析页此前只读 `pack.pack_format` / `supported_formats`，遇到 1.21.9+ 的 `min_format` / `max_format`（数字或 `[major, minor]` 数组）会显示格式未知；现在基础层格式回落到 `min_format`，并把 `min_format` / `max_format` 记入 `supported_formats` 供人工核对，同时触发格式区间提示。
+
 ## [2.204.0] - 2026-11-22（BUILD 22040）
 
 ### Added
