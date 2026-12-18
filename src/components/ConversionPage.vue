@@ -179,6 +179,34 @@
           </div>
 
           <!--
+            可选内容生成：升级时是否按已有贴图近似生成目标版本新增内容。
+            Architect 阶段的 generate_* 生成任务都在这个开关下；它不删除任何东西，
+            关闭只是不生成、让目标版本原版资源补齐，因此不标破坏性徽标。
+            物品定义迁移与 CIT 各有独立开关，不受本项控制。
+          -->
+          <div class="option-row">
+            <div class="option-info">
+              <div class="option-title">
+                {{ t('conversion.contentGenLabel') }}
+                <span
+                  class="help-icon"
+                  :title="t('conversion.contentGenHelp')"
+                  :aria-label="t('conversion.contentGenLabel')"
+                >?</span>
+              </div>
+              <p class="option-hint">{{ t('conversion.contentGenHint') }}</p>
+            </div>
+            <label class="switch">
+              <input
+                type="checkbox"
+                v-model="generateContent"
+                :aria-label="t('conversion.contentGenLabel')"
+              />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <!--
             1.21.4+ 物品定义的两条输入路径 + CIT 删除。
 
             为什么排在这里：shaders 三项保持原来的相对位置不动（它们是上一轮
@@ -506,6 +534,14 @@ const adaptShaders = ref(localStorage.getItem('conversion.adaptShaders') !== 'fa
  */
 const deleteShaders = ref(localStorage.getItem('conversion.deleteShaders') === 'true');
 /**
+ * 可选内容生成（默认开）：Architect 的 `generate_*` 近似贴图 / UI 生成任务。
+ * 关闭只跳过这些生成器；物品定义迁移、CIT 与结构转换不受影响。
+ * 与其它转换偏好一样写配置 + localStorage 双写。
+ */
+const generateContent = ref(
+  localStorage.getItem('conversion.generateContent') !== 'false',
+);
+/**
  * 1.21.4+ 物品定义 / CIT 三个开关（默认：物品定义升级开、CIT 转换关、删除关）。
  *
  * 三项都写配置文件（见 `AppConfig` 的字段注释）：它们是**产物形态**的选择，
@@ -731,6 +767,13 @@ const loadOutputSettings = async () => {
     if (typeof cfg?.delete_cit === 'boolean' && cfg.delete_cit !== deleteCit.value) {
       deleteCit.value = cfg.delete_cit;
     }
+    // 内容生成开关同一套规则：配置是真源，缓存只是首帧快照。
+    if (
+      typeof cfg?.generate_content === 'boolean'
+      && cfg.generate_content !== generateContent.value
+    ) {
+      generateContent.value = cfg.generate_content;
+    }
     // 2pyr-gen 元数据开关同一套规则：配置是真源，缓存只是首帧快照。
     if (
       typeof cfg?.write_gen_metadata === 'boolean'
@@ -823,6 +866,13 @@ onMounted(async () => {
     localStorage.setItem('conversion.deleteCit', String(v));
     invoke('update_config', { patch: { deleteCit: v } }).catch((e) => {
       console.warn('[conversion] 保存 delete_cit 失败', e);
+    });
+  });
+  // 内容生成：默认开，关闭必须在后端真的不派发任务，所以走配置双写。
+  watch(generateContent, (v) => {
+    localStorage.setItem('conversion.generateContent', String(v));
+    invoke('update_config', { patch: { generateContent: v } }).catch((e) => {
+      console.warn('[conversion] 保存 generate_content 失败', e);
     });
   });
   // 2pyr-gen 元数据：默认开，关上就必须真的不写——它是"往用户包里写文件"，
@@ -1021,6 +1071,8 @@ const startConversion = async () => {
       convertItemDefinitions: convertItemDefinitions.value,
       convertCit: convertCit.value,
       deleteCit: deleteCit.value,
+      // 内容生成：默认 true（后端 `unwrap_or(true)`），显式传当前开关状态。
+      generateContent: generateContent.value,
       // 2pyr-gen 元数据：默认 true（后端 `unwrap_or(true)`），显式传当前开关状态。
       writeGenMetadata: writeGenMetadata.value,
       // 输出形态：zip（默认）/ folder。缺省/旧后端会按 zip 处理（参数可选）。
@@ -1406,7 +1458,7 @@ const exportLogsToFile = async () => {
   text-align: left;
   /* **必须 flex-shrink: 0。**
      `.stage-panel` 是 flex 列容器且 `overflow-y: auto`，子项默认 `flex-shrink: 1`。
-     「② 目标」这一屏加了六个开关后内容高度超过舞台，版本选择器作为唯一没设
+     「② 目标」这一屏加了多个开关后内容高度超过舞台，版本选择器作为唯一没设
      shrink 的子项被**纵向压扁**——两行文字里的第二行（版本区间）被裁掉半截，
      看上去就是「被挤压」。`.stage-head` 与 `.option-list` 早就各自设了
      `flex-shrink: 0`，唯独这里漏了：它当初是这一屏唯一的子项，压不压看不出来。 */

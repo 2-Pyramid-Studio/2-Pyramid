@@ -1,5 +1,5 @@
 //! 无界面转换 CLI：
-//! `2-pyramid.exe --convert <路径> [--to <版本>] [--out <目录>] [--report <file.json>] [--folder] [--delete-shaders] [--no-item-definitions] [--cit] [--delete-cit] [--no-gen-metadata]`
+//! `2-pyramid.exe --convert <路径> [--to <版本>] [--out <目录>] [--report <file.json>] [--folder] [--delete-shaders] [--no-item-definitions] [--cit] [--delete-cit] [--no-content-gen] [--no-gen-metadata]`
 //!
 //! 另有 `2-pyramid.exe --versions`（列出全部目标标签 + pack_format，供脚本枚举）。
 //!
@@ -26,8 +26,11 @@
 //!   但默认关之后它不再改变任何行为（仅为旧脚本兼容保留，不报错）；
 //! * `--delete-cit`：跳过 CIT 转换并把两棵源目录整个删掉（**优先于** `--cit`）。
 //!
+//! `--no-content-gen`：不派发 Architect 阶段的近似内容生成任务（`generate_*` 贴图 / UI）。
+//! **默认生成**（与 GUI 一致）；物品定义与 CIT 各有自己的开关，不受本项影响。
+//!
 //! `--no-gen-metadata`：不在产物根写 `2pyr-gen.json`。**默认写**（与 GUI 一致）：
-//! 文件记录本次转换的版本/BUILD、源与目标格式、六个开关和 UTC 时间戳，不含任何
+//! 文件记录本次转换的版本/BUILD、源与目标格式、七个开关和 UTC 时间戳，不含任何
 //! 路径或用户名；Minecraft 不读取它。字段与关闭方式同时披露在 `legal/EULA.md`
 //! 与 `legal/PRIVACY.md`（中英各一份）——改行为要同步那四份。
 
@@ -183,7 +186,7 @@ pub fn run_convert(args: &[String], idx: usize) -> i32 {
         Some(v) => v.clone(),
         None => {
             eprintln!(
-                "用法: 2-pyramid.exe --convert <资源包.zip | 目录> [--to <版本|pack_format>] [--out <目录>] [--report <报告.json>] [--folder] [--fast] [--delete-shaders] [--no-item-definitions] [--cit] [--delete-cit] [--no-gen-metadata]\n       2-pyramid.exe --versions"
+                "用法: 2-pyramid.exe --convert <资源包.zip | 目录> [--to <版本|pack_format>] [--out <目录>] [--report <报告.json>] [--folder] [--fast] [--delete-shaders] [--no-item-definitions] [--cit] [--delete-cit] [--no-content-gen] [--no-gen-metadata]\n       2-pyramid.exe --versions"
             );
             return 2;
         }
@@ -197,8 +200,8 @@ pub fn run_convert(args: &[String], idx: usize) -> i32 {
                 return 2;
             }
         },
-        // 未指定时默认最新 Java 26.3（format 97）
-        None => 97,
+        // 未指定时默认最新 Java 26.4-26.4.1（format 104）
+        None => 104,
     };
 
     // §9.138：可选处理项。**默认全开**（产物完整）。
@@ -222,6 +225,8 @@ pub fn run_convert(args: &[String], idx: usize) -> i32 {
     // 新脚本请用 `--cit` 表达"我要开"。
     let _legacy_no_cit_ignored = args.iter().any(|a| a == "--no-cit");
     let delete_cit = args.iter().any(|a| a == "--delete-cit");
+    // 内容生成默认开（与 GUI 一致）；`--no-content-gen` 关闭 Architect 的近似生成任务。
+    let generate_content = !args.iter().any(|a| a == "--no-content-gen");
     // 2pyr-gen 元数据：与 GUI 默认一致（默认写），`--no-gen-metadata` 关闭。
     // 关闭后产物里不会出现 `2pyr-gen.json`；文件内容与披露见 `legal/EULA.md`。
     let write_gen_metadata = !args.iter().any(|a| a == "--no-gen-metadata");
@@ -274,9 +279,10 @@ pub fn run_convert(args: &[String], idx: usize) -> i32 {
         "写入"
     };
     println!(
-        "    2pyr-gen 元数据：{}（CIT 转换：{}）",
+        "    2pyr-gen 元数据：{}（CIT 转换：{}，内容生成：{}）",
         gen_meta_banner,
-        if convert_cit { "开" } else { "关" }
+        if convert_cit { "开" } else { "关" },
+        if generate_content { "开" } else { "关" }
     );
     println!();
 
@@ -316,6 +322,7 @@ pub fn run_convert(args: &[String], idx: usize) -> i32 {
             convert_item_definitions,
             convert_cit,
             delete_cit,
+            generate_content,
             write_gen_metadata,
             // `--folder` → 目录产物（Java 目标；Bedrock 会明确报错）。
             folder_output,

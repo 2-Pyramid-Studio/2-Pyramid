@@ -303,8 +303,8 @@
         /// **全新目标格式的 fail-safe**：若未来新增了一个 Java 目标 format 而数据表尚未
         /// 重新生成，`is_target_missing` 会对任何路径都返回 `false`（查不到 = 当作"目标有
         /// 原生替代"），从而把旧原版 JSON 全删掉——这是 fail-open，方向错了。调用方在
-        /// 删除前必须先问这个方法；没有该档数据时**保守不删**并记 warn/note。当前 23 个
-        /// Java 目标格式（4–97）全部有键，此分支只在数据过期时触发。
+        /// 删除前必须先问这个方法；没有该档数据时**保守不删**并记 warn/note。当前 24 个
+        /// Java 目标格式（4–104）全部有键，此分支只在数据过期时触发。
         pub(crate) fn has_target_data(&self, target: u32) -> bool {
             self.target_missing.contains_key(&target)
         }
@@ -644,11 +644,11 @@
         // 数据表解析
         // ══════════════════════════════════════════════════════════════════
 
-        /// **正式数据表（真实数据，1MB / 27 jar）必须可解析且 schema 形状正确**；
+        /// **正式数据表（真实数据，1MB / 28 jar）必须可解析且 schema 形状正确**；
         /// 合成表按 group/kind 正确合并。
         ///
         /// 真实数据契约（task-11）：`legacy["2"|"3"][kind][包根相对路径] = [sha256...]`；
-        /// `target_missing[fmt] = {"models":[...], "blockstates":[...]}`（23 个目标档位）。
+        /// `target_missing[fmt] = {"models":[...], "blockstates":[...]}`（24 个目标档位）。
         #[test]
         fn tables_parse_embedded_and_synthetic_schema() {
             let embedded = Tables::from_json_str(EMBEDDED_TABLES).expect("正式表可解析");

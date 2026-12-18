@@ -31,18 +31,19 @@
         }
     }
 
-    /// 旧 `reverse_generate_tricky_trials_breeze`：删除 1.21 旋风系生成物（36 个路径），
+    /// 旧 `reverse_generate_tricky_trials_breeze`：删除 1.21 旋风系生成物（34 个路径），
     /// 每个路径**连同 `.png.mcmeta` 附属**各登记一次（旧实现逐条如此）。
+    ///
+    /// 风弹（`wind_charge` 物品与投掷物贴图）已从正向生成中移除，这里同步不再删除它们，
+    /// 避免降级时误删作者自己的同名贴图。
     pub mod breeze {
         use super::*;
 
-        const TARGETS: [&str; 36] = [
+        const TARGETS: [&str; 34] = [
             "assets/minecraft/textures/item/breeze_rod.png",
-            "assets/minecraft/textures/item/wind_charge.png",
             "assets/minecraft/textures/item/trial_key.png",
             "assets/minecraft/textures/item/ominous_trial_key.png",
             "assets/minecraft/textures/item/breeze_spawn_egg.png",
-            "assets/minecraft/textures/entity/projectiles/wind_charge.png",
             "assets/minecraft/textures/mob_effect/wind_charged.png",
             "assets/minecraft/textures/block/copper_bulb.png",
             "assets/minecraft/textures/block/copper_bulb_lit.png",

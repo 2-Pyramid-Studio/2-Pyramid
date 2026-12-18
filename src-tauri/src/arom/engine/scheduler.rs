@@ -784,12 +784,20 @@ mod tests {
     #[test]
     fn core_segments_are_registered() {
         let maps = ConversionMaps::new();
-        for key in [(1, 2), (5, 6), (6, 7), (7, 8), (88, 97), (97, 1000)] {
+        for key in [(1, 2), (5, 6), (6, 7), (7, 8), (88, 97), (97, 104), (97, 1000), (104, 1000)] {
             assert!(maps.forward.contains_key(&key), "forward 缺少区间 {:?}", key);
         }
-        for key in [(7, 6), (6, 5), (97, 88), (1000, 97)] {
+        for key in [(7, 6), (6, 5), (97, 88), (104, 97), (1000, 97), (1000, 104)] {
             assert!(maps.reverse.contains_key(&key), "reverse 缺少区间 {:?}", key);
         }
+        assert!(
+            has(&maps.forward, (97, 104), "adapt_java_shaders"),
+            "26.3 → 26.4 必须走着色器适配"
+        );
+        assert!(
+            has(&maps.reverse, (104, 97), "adapt_java_shaders"),
+            "26.4 → 26.3 也必须走着色器适配"
+        );
     }
 
     /// **1.21.4+ 物品模型定义的两个任务必须挂在正确的版本边上**。

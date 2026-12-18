@@ -105,6 +105,8 @@
             }
         };
 
+        // 风弹（`item/wind_charge.png` 与 `entity/projectiles/wind_charge.png`）曾由 snowball
+        // 近似生成；按产品要求已删除，**不要恢复**。`wind_charged` 是状态效果图标，仍保留。
         // ── 第 1 批：好做 ──
         emit(
             recolor_skip_existing(
@@ -115,34 +117,6 @@
                     h: 185.0,
                     b: -22.0,
                     s: -18.0,
-                },
-            )?,
-            &mut outcome,
-        );
-        emit(
-            recolor_skip_existing(
-                tx,
-                &format!("{ITEM}snowball.png"),
-                &format!("{ITEM}wind_charge.png"),
-                &Tint::Force {
-                    hue: 222.0,
-                    sat: 0.14,
-                    v_min: 0.55,
-                    v_max: 0.95,
-                },
-            )?,
-            &mut outcome,
-        );
-        emit(
-            recolor_skip_existing(
-                tx,
-                &format!("{ENTITY}snowball.png"),
-                &format!("{ENTITY}projectiles/wind_charge.png"),
-                &Tint::Force {
-                    hue: 222.0,
-                    sat: 0.14,
-                    v_min: 0.5,
-                    v_max: 0.95,
                 },
             )?,
             &mut outcome,

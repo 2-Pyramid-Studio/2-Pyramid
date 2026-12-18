@@ -2,8 +2,15 @@
 
 ### Added
 
+- **Java 26.4 / 26.4.1 目标（pack_format 104）**：版本选择器与 CLI 新增合并目标 `26.4-26.4.1`（`--to 26.4` / `26.4.1` 均可解析到 104）。两份官方客户端 jar 的 `version.json` 都自报 `resource_major: 104, resource_minor: 0`，因此 `pack.mcmeta` 写 `min_format: [104,0]` / `max_format: [104,0]`。转换图新增 `(97 → 104)` 与反向边，边任务为 `adapt_java_shaders`；着色器表按 26.4 资源更新：`blit_depth` → `blit_depth_bounds`、`screenquad` → `screentriangle`，白名单新增 `blit_clouds` / `sky_occluder` 并保留 `integrate_depth` / `oit_depth_bounds_cull`。Bedrock 中间态同步从 97 升到 104（新增 `(104 → 1000)` / `(1000 → 104)`），CLI 默认目标也改为 104。
+- **可选内容生成**：新增转换开关「内容生成（可选）」（配置 `generate_content`，默认开；CLI `--no-content-gen`）。关闭后在计划阶段过滤 Architect 的全部 `generate_*` 内容生成器（`generate_item_definitions` 与 `generate_cit_item_definitions` 各有独立开关，不受影响）；开关随配置备份/迁移，并写入 `2pyr-gen.json` 的第七个选项（EULA / PRIVACY 中英四份同步披露）。
+- **参考数据覆盖 104**：`tools/gen-mc-reference.py` 的 target 矩阵新增 `104: "26.4.1"`，`legacy-defaults.json` 重新生成（28 个官方 jar / 24 个目标档位；`target_missing[104]` 为 799 models / 96 blockstates），`--check` 通过。
 - **CIT 伤害条件**：`generate_cit_item_definitions` 现在把 `damage=0` / `damage=0-10` 这类**绝对值/绝对区间**转成 1.21.5+（`pack_format` 55）的 `condition(component, predicate=minecraft:damage)`，精确值写 `"damage":N`，区间写 `{"min":0,"max":10}`；与 `enchantments` 共用 `minecraft:component` 的 55 门槛。百分比（依赖每个物品最大耐久）、`damageMask`（按位掩码）、断档列表（无法用单个区间表达）仍跳过并记 note。幂等指纹扩到 damage 条件，重跑不重复嵌套。
 - **CIT 弩多状态贴图**：`texture.crossbow_standby` / `texture.crossbow_pulling_0..2` / `texture.crossbow_arrow` / `texture.crossbow_firework` 现在会按原版弩链重建——1.21.4（46）是 `using_item` 在外的旧结构，1.21.7-1.21.8+（64+）是 `charge_type` 在外的结构；55 / 63 两档没有本机官方 jar 可逐字节核对，继续跳过。模板取自本机 1.21.4 / 1.21.8 / 1.21.9 / 26.2 的 `items/crossbow.json`。
+
+### Changed
+
+- **不再生成风弹（wind charge）贴图**：`generate_tricky_trials_breeze` 移除 `textures/item/wind_charge.png` 与 `textures/entity/projectiles/wind_charge.png` 两项；反向任务同步不再删除这两个路径，避免降级时误删作者自己的同名贴图。`wind_charged` 状态效果图标仍按原逻辑生成。
 
 ### Fixed
 

@@ -380,7 +380,7 @@
         // 2) core JSON：补齐（<63）/ mat 升级（≥7）/ 剥 uniforms（≥63）
         if tx.has_prefix(&format!("{SHADERS}/core"))? {
             if target_pack_format < FMT_GLOBALS_INCLUDE {
-                ensure_core_json(tx, &mut changed)?;
+                ensure_core_json(tx, target_pack_format, &mut changed)?;
             }
             if target_pack_format >= FMT_MODERN_JSON {
                 rewrite_json_matrix_types(tx, &mut changed)?;
@@ -497,7 +497,9 @@
             } else {
                 continue;
             };
-            if allow.contains(&stem.as_str()) || SHARED_VERTEX_STEMS.contains(&stem.as_str()) {
+            if allow.contains(&stem.as_str())
+                || shared_vertex_stems(target).contains(&stem.as_str())
+            {
                 continue;
             }
             tx.remove(&entry.path)?;
@@ -508,7 +510,7 @@
 
     /// 旧 `ensure_core_json`：成对 `vsh+fsh` 且缺 JSON 时补最小定义（共享顶点程序与
     /// `position_color` 除外）。
-    fn ensure_core_json(tx: &mut Tx<'_>, changed: &mut usize) -> Result<(), AromError> {
+    fn ensure_core_json(tx: &mut Tx<'_>, target: u32, changed: &mut usize) -> Result<(), AromError> {
         let core = format!("{SHADERS}/core");
         for entry in tx.list(&core)? {
             if entry.is_dir {
@@ -522,7 +524,7 @@
                 .trim_end_matches(".vsh")
                 .trim_end_matches(".fsh")
                 .to_string();
-            if SHARED_VERTEX_STEMS.contains(&stem.as_str()) || stem == "position_color" {
+            if shared_vertex_stems(target).contains(&stem.as_str()) || stem == "position_color" {
                 continue;
             }
             if !tx.exists(&format!("{core}/{stem}.vsh")) || !tx.exists(&format!("{core}/{stem}.fsh")) {
@@ -613,9 +615,23 @@
     pub const FMT_GLOBALS_INCLUDE: u32 = 63;
     pub const FMT_ENTITY_BLOCK: u32 = 84;
     pub const FMT_INCLUDE_DIRECTIVE: u32 = 97;
+    /// 26.4 / 26.4.1（pack_format 104）：`screenquad` → `screentriangle`，
+    /// `blit_depth` → `blit_depth_bounds`，并新增 `sky_occluder` / `blit_clouds`。
+    pub const FMT_SCREENTRIANGLE: u32 = 104;
 
     /// 共享顶点程序（不得按 stem 补 JSON；可能无同名 json）。
+    /// 26.4 起原版把共享顶点程序 `screenquad` 换成了 `screentriangle`。
     pub const SHARED_VERTEX_STEMS: &[&str] = &["screenquad", "animate_sprite"];
+    pub const SHARED_VERTEX_STEMS_26_4: &[&str] = &["screentriangle", "animate_sprite"];
+
+    /// 目标版本对应的共享顶点程序集合（见 [`SHARED_VERTEX_STEMS`]）。
+    pub fn shared_vertex_stems(target: u32) -> &'static [&'static str] {
+        if target >= FMT_SCREENTRIANGLE {
+            SHARED_VERTEX_STEMS_26_4
+        } else {
+            SHARED_VERTEX_STEMS
+        }
+    }
 
     /// 旧 `modern_core_allowlist`：目标版本仍存在的核心程序 stem。
     pub fn modern_core_allowlist(target: u32) -> Vec<&'static str> {
@@ -656,13 +672,22 @@
             "terrain",
             "text",
         ];
-        set.extend_from_slice(SHARED_VERTEX_STEMS);
+        set.extend_from_slice(shared_vertex_stems(target));
         if target >= FMT_ENTITY_BLOCK {
             set.push("block");
         }
         if target >= FMT_INCLUDE_DIRECTIVE {
             set.push("clouds");
             set.push("world_border");
+            if target >= FMT_SCREENTRIANGLE {
+                // 26.4 新增 / 替换的核心程序；旧 `blit_depth` 与 `screenquad` 已不在目标版本。
+                set.retain(|stem| *stem != "blit_depth");
+                set.push("blit_clouds");
+                set.push("blit_depth_bounds");
+                set.push("integrate_depth");
+                set.push("oit_depth_bounds_cull");
+                set.push("sky_occluder");
+            }
         } else {
             set.push("rendertype_clouds");
             set.push("rendertype_world_border");
@@ -825,6 +850,10 @@
             map.push(("rendertype_clouds", "clouds"));
             map.push(("rendertype_world_border", "world_border"));
         }
+        if target >= FMT_SCREENTRIANGLE {
+            map.push(("blit_depth", "blit_depth_bounds"));
+            map.push(("screenquad", "screentriangle"));
+        }
         map
     }
 
@@ -953,4 +982,44 @@
             }
         }
         format!("{}{}", &src[..start], &src[end..])
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// **26.4（format 104）的核心程序表**：新增 `screentriangle` / `blit_depth_bounds` /
+        /// `sky_occluder` / `blit_clouds`，移除 `screenquad` / `blit_depth`；26.3 的表保持原样。
+        #[test]
+        fn core_tables_track_26_4_shader_renames() {
+            let allow_104 = modern_core_allowlist(FMT_SCREENTRIANGLE);
+            for stem in [
+                "screentriangle",
+                "blit_depth_bounds",
+                "sky_occluder",
+                "blit_clouds",
+                "integrate_depth",
+                "oit_depth_bounds_cull",
+            ] {
+                assert!(allow_104.contains(&stem), "104 的白名单必须保留 {stem}");
+            }
+            assert!(!allow_104.contains(&"screenquad"), "104 已无 screenquad");
+            assert!(!allow_104.contains(&"blit_depth"), "104 已无 blit_depth");
+
+            let allow_97 = modern_core_allowlist(FMT_INCLUDE_DIRECTIVE);
+            assert!(allow_97.contains(&"screenquad"), "26.3 仍需保留 screenquad");
+            assert!(allow_97.contains(&"blit_depth"), "26.3 仍需保留 blit_depth");
+            assert!(!allow_97.contains(&"screentriangle"));
+
+            assert_eq!(shared_vertex_stems(97), &["screenquad", "animate_sprite"]);
+            assert_eq!(shared_vertex_stems(104), &["screentriangle", "animate_sprite"]);
+
+            let renames = core_rename_table(104);
+            assert!(renames.contains(&("blit_depth", "blit_depth_bounds")));
+            assert!(renames.contains(&("screenquad", "screentriangle")));
+            assert!(
+                !core_rename_table(97).contains(&("blit_depth", "blit_depth_bounds")),
+                "26.3 不该改名 blit_depth"
+            );
+        }
     }

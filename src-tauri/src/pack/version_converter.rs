@@ -10,7 +10,7 @@ use walkdir::WalkDir;
 use crate::pack::io::{extract_resource_pack, repack_resource_pack};
 use crate::{log_info, log_warn};
 
-const PACK_FORMAT_LABELS: [&str; 27] = [
+const PACK_FORMAT_LABELS: [&str; 28] = [
     "Java 1.6-1.8",
     "Java 1.9-1.10",
     "Java 1.11-1.12",
@@ -37,6 +37,7 @@ const PACK_FORMAT_LABELS: [&str; 27] = [
     "Java 26.1-26.1.2",
     "Java 26.2",
     "Java 26.3",
+    "Java 26.4-26.4.1",
     "Bedrock Latest",
 ];
 
@@ -68,6 +69,7 @@ fn pack_format_label(pack_format: u32) -> &'static str {
         84 => "Java 26.1-26.1.2",
         88 => "Java 26.2",
         97 => "Java 26.3",
+        104 => "Java 26.4-26.4.1",
         1000 => "Bedrock Latest",
         _ => "Unknown",
     }
@@ -83,9 +85,9 @@ pub fn pack_format_label_for_output(pack_format: u32) -> &'static str {
 ///
 /// ## 为什么判据必须是"对外目标格式"，而不能是 `target_version`
 ///
-/// Bedrock 目标（1000）在管线内部先转成 Java 26.3（97）再跑 j2b；如果拿
-/// `MixedRunOptions::target_version` 来判断，Bedrock 目标看到的会是 **97**，
-/// 与真正的 Java 26.3 目标**完全无法区分**——于是 `.mcpack` 产物根里会多出一个
+/// Bedrock 目标（1000）在管线内部先转成 Java 26.4-26.4.1（104）再跑 j2b；如果拿
+/// `MixedRunOptions::target_version` 来判断，Bedrock 目标看到的会是 **104**，
+/// 与真正的 Java 26.4-26.4.1 目标**完全无法区分**——于是 `.mcpack` 产物根里会多出一个
 /// Java 工具生成的 JSON。判据只能放在知道"用户到底选了哪个目标"的这一层。
 ///
 /// ## 为什么 Bedrock 不写
@@ -127,12 +129,13 @@ const TARGET_LABELS: &[(&str, u32)] = &[
     ("26.1-26.1.2", 84),
     ("26.2", 88),
     ("26.3", 97),
+    ("26.4-26.4.1", 104),
 ];
 
 /// 把命令行/脚本书写的目标版本解析成 pack_format。
 ///
 /// 接受：纯数字（`34`）、标签（`1.21-1.21.1`）、短版本（`1.21`）、
-/// `26.3`、`bedrock` / `bedrock latest`（→ 1000）。大小写与空格不敏感。
+/// `26.3`、`26.4` / `26.4.1`、`bedrock` / `bedrock latest`（→ 1000）。大小写与空格不敏感。
 pub fn resolve_target_format(spec: &str) -> Result<u32, String> {
     let raw = spec.trim();
     if raw.is_empty() {
@@ -148,6 +151,10 @@ pub fn resolve_target_format(spec: &str) -> Result<u32, String> {
     if s.starts_with("bedrock") {
         return Ok(1000);
     }
+    // 合并标签是 `26.4-26.4.1`，两个短版本不能只靠前缀匹配（`"26.4.1"` 不是它的前缀）。
+    if s == "26.4" || s == "26.4.1" {
+        return Ok(104);
+    }
     // 1) 完整标签精确匹配
     for (label, fmt) in TARGET_LABELS {
         if s == *label {
@@ -161,7 +168,7 @@ pub fn resolve_target_format(spec: &str) -> Result<u32, String> {
         }
     }
     Err(format!(
-        "未知目标版本：{}（可用：pack_format 数字如 34、版本如 1.21.4 / 26.3、bedrock）",
+        "未知目标版本：{}（可用：pack_format 数字如 34、版本如 1.21.4 / 26.3 / 26.4、bedrock）",
         spec
     ))
 }
@@ -335,7 +342,7 @@ fn read_pack_format(pack_meta_path: &Path) -> Result<u32, String> {
     // ② **现代 bundle 字段**：`min_format` / `max_format`（数组 `[主, 次]`）。
     //
     // §9.127：26.x 的 `pack.mcmeta` **不再写 `pack_format`**，
-    // 而 `bedrock_convert::write_pack_mcmeta` 正是这种写法（`{min_format:[97,0], max_format:[97,1]}`）。
+    // 而 `bedrock_convert::write_pack_mcmeta` 正是这种写法（如 `{min_format:[97,0], max_format:[97,1]}`）。
     // 修这里之前，本函数对这类文件**一律回落成 1** ⇒ b2j 明明把树转成了 format 97，
     // 紧接着的复核却把它读回 1（实测日志：`OKAY java [pack.mcmeta format=97]` 之后一行就是
     // `detected pack_format: 1`），随后管线按 "1 → 97" 跑成一次**多余的升级转换**。
@@ -382,7 +389,8 @@ fn normalize_description(value: &Value) -> String {
 }
 
 /// 游戏识别用的资源包版本 major.minor。
-/// 26.3 官方 Resource Pack 为 **97.1**（只写 97 / [97,0] 会显示不兼容）。
+/// 26.3 官方 Resource Pack 为 **97.1**（只写 97 / [97,0] 会显示不兼容）；
+/// 26.4 / 26.4.1 的 `version.json` 自报 `resource_minor: 0`，因此写 `[104, 0]`。
 fn pack_format_major_minor(target: u32) -> (u32, u32) {
     match target {
         97 => (97, 1), // Java 26.3 Wilderness Bound
@@ -794,10 +802,11 @@ pub fn process_extracted_dir_only(
 }
 
 pub fn convert_resource_pack(file_path: &str, target_version: u32) -> Result<String, String> {
-    // 单包兼容入口不暴露 shaders 删除与物品定义 / CIT / 元数据 / folder 输出开关，
+    // 单包兼容入口不暴露 shaders 删除与物品定义 / CIT / 内容生成 / 元数据 / folder 输出开关，
     // 一律走**默认值**：`delete_shaders = false`、`convert_item_definitions = true`、
     // `convert_cit = false`（A1 止血之后的新默认）、`delete_cit = false`、
-    // `write_gen_metadata = true`（与 GUI 一致）、`folder_output = false`（输出 zip）。
+    // `generate_content = true`、`write_gen_metadata = true`（与 GUI 一致）、
+    // `folder_output = false`（输出 zip）。
     process_zip(
         file_path,
         target_version,
@@ -811,6 +820,7 @@ pub fn convert_resource_pack(file_path: &str, target_version: u32) -> Result<Str
         true,
         false,
         false,
+        true,
         true,
         false,
     )
@@ -880,6 +890,7 @@ pub fn process_zip(
     convert_item_definitions: bool,
     convert_cit: bool,
     delete_cit: bool,
+    generate_content: bool,
     write_gen_metadata: bool,
     folder_output: bool,
 ) -> Result<String, String> {
@@ -898,6 +909,7 @@ pub fn process_zip(
         convert_item_definitions,
         convert_cit,
         delete_cit,
+        generate_content,
         write_gen_metadata,
         folder_output,
     )
@@ -936,7 +948,7 @@ pub fn process_zip(
 ///
 /// **`write_gen_metadata`**：是否在产物根目录写 `2pyr-gen.json`（本次转换的参数记录，
 /// 默认 true，见 [`crate::gen_metadata`]）。只在 **Java 目标**写——Bedrock 目标的产物
-/// 是 `.mcpack` 结构，而它在内部还要经过 Java 26.3 中间态（`target_version=97`），
+/// 是 `.mcpack` 结构，而它在内部还要经过 Java 26.4-26.4.1 中间态（`target_version=104`），
 /// 因此"是不是 Bedrock 目标"必须用**对外目标格式**判断，且只能在这一层判断；判定
 /// 由 [`should_write_gen_metadata`] 单独负责并有单测。写入点在 `run_native` 的 tail
 /// （与 `pack.mcmeta` 改写同一处），因此 Zip / Dir 两种输出天然都覆盖。
@@ -966,6 +978,7 @@ pub fn process_zip_timed(
     convert_item_definitions: bool,
     convert_cit: bool,
     delete_cit: bool,
+    generate_content: bool,
     write_gen_metadata: bool,
     folder_output: bool,
 ) -> Result<(String, ConversionTiming), String> {
@@ -985,8 +998,8 @@ pub fn process_zip_timed(
                 .to_string(),
         );
     }
-    // Bedrock 中间态统一到最新 Java 26.3（pack_format 97），再经边 (97→1000) 重组
-    let java_target = if is_bedrock_target { 97 } else { pack_format2 };
+    // Bedrock 中间态统一到最新 Java 26.4-26.4.1（pack_format 104），再经边 (104→1000) 重组
+    let java_target = if is_bedrock_target { 104 } else { pack_format2 };
 
     // ── 计时：总时间（含 IO） / 纯转换时间（引擎） / IO 分解 ──────────
     // total = extract(IO) + engine(纯转换) + repack(IO)
@@ -1029,9 +1042,9 @@ pub fn process_zip_timed(
     let staged_input: Option<tempfile::TempDir>;
     if crate::bedrock_convert::is_bedrock_resource_pack(temp_dir.path()) {
         log_info!("detected Bedrock resource pack source; running b2j first");
-        // b2j 产出 Java 26.3（97）树
-        run_bedrock_edge_task(temp_dir.path(), 1000, 97, "Converted Pack")?;
-        source_version = 97;
+        // b2j 产出 Java 26.4-26.4.1（104）树
+        run_bedrock_edge_task(temp_dir.path(), 1000, 104, "Converted Pack")?;
+        source_version = 104;
         let pack_meta_path = temp_dir.path().join("pack.mcmeta");
         if pack_meta_path.exists() {
             if let Ok(v) = read_pack_format(&pack_meta_path) {
@@ -1108,7 +1121,7 @@ pub fn process_zip_timed(
     }
 
     if is_bedrock_target {
-        log_info!("bedrock target: convert to Java 26.3 (format 97) first, then j2b");
+        log_info!("bedrock target: convert to Java 26.4-26.4.1 (format 104) first, then j2b");
     }
 
     // 预检阶段结束：基岩探测 / 结构规整 / 结构分析 / 源格式读取
@@ -1145,7 +1158,7 @@ pub fn process_zip_timed(
     // `output`（物化目录）**2.30s** + `pack`（重打包）**0.41s**——整包被写了两遍。
     //
     // 那趟物化**只为 Bedrock 目标而存在**：只有它需要在管线之后、以**目录**形态
-    // 继续跑 `run_bedrock_edge_task(temp_dir, 97, 1000, …)`。Java 目标在管线之后
+    // 继续跑 `run_bedrock_edge_task(temp_dir, 104, 1000, …)`。Java 目标在管线之后
     // 只剩下两次幂等动作（`pack.mcmeta` 的复核与重打包），`pack.mcmeta` 本就由
     // 管线内的 `tail` 写好，因此物化那棵树没有任何读者。
     //
@@ -1196,6 +1209,7 @@ pub fn process_zip_timed(
         mopts.convert_item_definitions = convert_item_definitions;
         mopts.convert_cit = convert_cit;
         mopts.delete_cit = delete_cit;
+        mopts.generate_content = generate_content;
         // **2pyr-gen：构造在转换开始时，落盘在 `run_native` 的 tail。**
         //
         // 时间戳语义是"这次转换何时发起"（与产物落盘最多差一条管线的时长）。
@@ -1217,6 +1231,7 @@ pub fn process_zip_timed(
                     convert_item_definitions,
                     convert_cit,
                     delete_cit,
+                    generate_content,
                 },
             ))
         } else {
@@ -1284,8 +1299,8 @@ pub fn process_zip_timed(
             .and_then(|s| s.to_str())
             .unwrap_or("resource_pack");
         let pack_name = strip_version_prefix(base_name);
-        // 26.3 → Bedrock
-        run_bedrock_edge_task(temp_dir.path(), 97, 1000, &pack_name)?;
+        // 26.4-26.4.1 → Bedrock
+        run_bedrock_edge_task(temp_dir.path(), 104, 1000, &pack_name)?;
     }
     let post_elapsed = post_start.elapsed();
 
@@ -1424,6 +1439,10 @@ mod tests {
         assert_eq!(resolve_target_format("1.20").unwrap(), 15);
         assert_eq!(resolve_target_format("26.1").unwrap(), 84);
         assert_eq!(resolve_target_format("26.3").unwrap(), 97);
+        // 26.4 / 26.4.1 共用资源格式 104（合并标签 + 两个短版本都可解析）
+        assert_eq!(resolve_target_format("26.4").unwrap(), 104);
+        assert_eq!(resolve_target_format("26.4.1").unwrap(), 104);
+        assert_eq!(resolve_target_format("26.4-26.4.1").unwrap(), 104);
         // 基岩
         assert_eq!(resolve_target_format("bedrock").unwrap(), 1000);
         assert_eq!(resolve_target_format("Bedrock Latest").unwrap(), 1000);
@@ -1537,6 +1556,7 @@ mod tests {
             true,   // convert_item_definitions：默认开
             false,  // convert_cit：A1 之后默认关（夹具没有 CIT 文件，取值不影响断言）
             false,  // delete_cit：默认关
+            true,   // generate_content：默认开
             true,   // write_gen_metadata：默认开（产物多一个 2pyr-gen.json，本用例不数条目）
             false,  // folder_output：本用例验证 zip 输出
         )
@@ -1595,7 +1615,7 @@ mod tests {
 
     /// **`should_write_gen_metadata` 的判据**：Java 目标才写，Bedrock 目标（1000）不写。
     ///
-    /// 判据必须是"对外目标格式"：Bedrock 内部会先转 Java 26.3（97），拿
+    /// 判据必须是"对外目标格式"：Bedrock 内部会先转 Java 26.4-26.4.1（104），拿
     /// `MixedRunOptions::target_version` 判断会把它误当成 Java 97（见函数注释）。
     #[test]
     fn gen_metadata_is_only_written_for_java_targets() {
@@ -1612,7 +1632,7 @@ mod tests {
     /// 1. **开**：产物 zip 根目录有 `2pyr-gen.json`，UTF-8、2 空格缩进、可被
     ///    `serde_json` 解析；
     /// 2. **字段与值**：generator / 版本 / BUILD / 源与目标格式 / 目标标签 /
-    ///    六个开关 / UTC RFC3339 秒级时间，全部符合与 Lead 对齐的契约；
+    ///    七个开关 / UTC RFC3339 秒级时间，全部符合与 Lead 对齐的契约；
     /// 3. **不含个人信息**：文本里没有本机临时路径、没有用户名（这个文件会随包
     ///    二次分发，任何本机信息都是泄漏）；
     /// 4. **关**：产物里没有这个文件，且**除它之外的条目集合完全一致**——开关只
@@ -1642,6 +1662,7 @@ mod tests {
                 true,  // convert_item_definitions
                 false, // convert_cit：A1 之后默认关
                 false, // delete_cit
+                true,  // generate_content：默认开
                 write_gen_metadata,
                 false, // folder_output：本用例验证 zip 输出
             )
@@ -1719,6 +1740,7 @@ mod tests {
         assert_eq!(opts["convert_item_definitions"], true);
         assert_eq!(opts["convert_cit"], false);
         assert_eq!(opts["delete_cit"], false);
+        assert_eq!(opts["generate_content"], true);
 
         // 时间：UTC、RFC3339、秒级
         let ts = v["generated_at"].as_str().expect("generated_at 必须是字符串");
@@ -1960,6 +1982,22 @@ mod tests {
         assert_eq!(out["pack"]["description"], "我的整合包");
     }
 
+    /// **26.4 / 26.4.1 的 pack.mcmeta**：官方 jar 自报 `104.0`，因此 min/max 都写
+    /// `[104,0]`；写出去后必须能被读取函数读回 104（否则管线会按错误版本重跑）。
+    #[test]
+    fn target_26_4_pack_mcmeta_is_104_0_and_reads_back() {
+        let dir = tempdir().expect("tempdir");
+        let path = dir.path().join("pack.mcmeta");
+        fs::write(&path, r#"{"pack":{"pack_format":97,"description":"x"}}"#).expect("write");
+        write_pack_format(&path, 104).expect("write_pack_format 104");
+        let text = fs::read_to_string(&path).expect("read");
+        let v: Value = serde_json::from_str(&text).expect("parse");
+        assert_eq!(v["pack"]["min_format"], json!([104, 0]), "{text}");
+        assert_eq!(v["pack"]["max_format"], json!([104, 0]), "{text}");
+        assert!(v["pack"].get("pack_format").is_none(), "26.x 不写 pack_format");
+        assert_eq!(read_pack_format(&path).expect("read_pack_format"), 104);
+    }
+
     /// 非 26.x 分支：只改 pack 字段，其他顶层内容原样保留
     #[test]
     fn test_write_pack_format_legacy_keeps_other_keys() {
@@ -2063,6 +2101,7 @@ mod tests {
             true,  // convert_item_definitions
             false, // convert_cit
             false, // delete_cit
+            true,  // generate_content
             write_gen_metadata,
             folder_output,
         )
@@ -2238,7 +2277,7 @@ mod tests {
         assert_eq!(
             versions.len(),
             TARGET_LABELS.len() + 1,
-            "26 个 Java 区间 + Bedrock"
+            "27 个 Java 区间 + Bedrock"
         );
         assert_eq!(versions.last(), Some(&("Bedrock Latest", 1000)));
         // 每个 spec 都必须能被 resolve_target_format 解析回同一个 format

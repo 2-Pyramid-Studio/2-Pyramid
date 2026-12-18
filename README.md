@@ -26,7 +26,7 @@
 
 ## 中文
 
-**2-Pyramid** 是一款 Windows 桌面端的 Minecraft 资源包版本转换器，覆盖从 1.6 到最新 26.3 的 Java 目标版本区间，支持任意两个版本之间相互转换，并支持 **Java ↔ Bedrock（基岩）** 结构互转（实验性）。
+**2-Pyramid** 是一款 Windows 桌面端的 Minecraft 资源包版本转换器，覆盖从 1.6 到最新 26.4-26.4.1 的 Java 目标版本区间，支持任意两个版本之间相互转换，并支持 **Java ↔ Bedrock（基岩）** 结构互转（实验性）。
 
 > **「相互转换」的边界**：绝大部分资源是双向的，但有四项**只做正向、降级时不还原** —— GUI 图集切分（`cut_gui`）、马匹界面（`fix_horse_ui`）、叠加图标（`overlay_icons`）、副手槽（`fix_ui_sub_hand`）。它们的反向任务在代码里是显式空操作（`natives/reverse/reverse_trivial.rs` 的 `noop_pilot!`），因为**无法从产物反推原状**。跨 1.20.2 边界降级的包，这几处会保留新版形态。
 >
@@ -34,10 +34,10 @@
 
 ### ✨ 特性
 
-- **广覆盖** — 26 个 Java 目标版本区间，六个时代（Classic / Modern / Caves & Cliffs / Trails & Tales / Tricky Trials / Bundles of Bravery）
+- **广覆盖** — 27 个 Java 目标版本区间，六个时代（Classic / Modern / Caves & Cliffs / Trails & Tales / Tricky Trials / Bundles of Bravery）
 - **Java ↔ Bedrock（实验性）**
-  - **j2b**：任意 Java 包 → 先转到最新 **Java 26.3（pack_format 97）** → 结构重组 → `.mcpack`
-  - **b2j**：检测 `.mcpack` / 基岩 zip → 先落到 Java 26.3 树 → 再转到所选 Java 目标 → `.zip`
+  - **j2b**：任意 Java 包 → 先转到最新 **Java 26.4-26.4.1（pack_format 104）** → 结构重组 → `.mcpack`
+  - **b2j**：检测 `.mcpack` / 基岩 zip → 先落到 Java 26.4-26.4.1 树 → 再转到所选 Java 目标 → `.zip`
   - 贴图别名对齐 vanilla Bedrock（药水瓶、床、桶、木板/原木、盔甲层等）
   - 生成 `gui/icons.png` HUD 图集、`textures_list.json`、容器界面扁平化与 POT 适配
   - 平台独有内容按方向剥离（不互转 Java model ↔ Bedrock geometry）
@@ -53,6 +53,7 @@
 - **动态贴图转换** — 老版 `{"animation": {}}` 的 `.png.mcmeta` 自动按贴图尺寸推导帧数，改写为高版本 `frametime` + `interpolate` 格式
 - **纹理自检** — 转换时自动修复两类常见坏图：**内容是 JPEG 却命名为 `.png`** 的贴图会被解码并重编码为真 PNG（正常 PNG 逐字节不动）；1.6–1.8 旧包升 1.9+ 时清理**大面积、触边、alpha=1–2 的假透明背景**，避免物品侧面沿假矩形生成。转换页「图层修复」开关也获得真实实现（恢复历史 9 条像素规则；默认关，开启才改写像素）。
 - **旧原版模型自动让位** — 1.9–1.12（`pack_format` 2/3）旧包升级到 1.13+ 时，包里**未经修改的旧原版** `models/**`、`blockstates/**` 会被识别并停用，让目标版本加载自己的模型与方块状态，系统性消除「旧包升级后紫黑方块、几何错乱、手持大小异常」的根因。作者改过的文件、以及目标版本没有原生替代的路径会保留并在日志中说明。指纹由 `tools/gen-mc-reference.py` 从官方客户端 jar 生成（仓库只提交路径与规范化 JSON 的 SHA-256，不含任何官方资源）。
+- **内容生成可选** — 升级时默认按包里已有贴图**近似生成**目标版本新增内容（物品 / 方块 / 界面贴图，例如新木种、铜灯泡）；转换页可关闭（CLI `--no-content-gen`），关闭后只做版本与结构转换，缺少的新内容贴图由目标版本原版资源补齐。生成的贴图是非原版近似资源；1.21 风弹（wind charge）贴图不再自动生成。
 - **输出形态可选** — 转换产物可保存为 **ZIP 压缩包**或**解压文件夹**（设置 → 输出形态；CLI `--folder`）。目录名沿用输出命名模板（= 同名 zip 去 `.zip`），`pack.mcmeta` 与 `2pyr-gen.json` 一并保留；**同名目录已存在时直接报错、不覆盖**；Bedrock 目标不支持文件夹输出。ZIP 输出使用最高 DEFLATE 级别（文本类产物体积更小）。
 - **1.21.4+ 物品定义与 OptiFine CIT** — 旧包 `models/item/*.json` 里的 `overrides` + `CustomModelData` 会迁成 `assets/<ns>/items/<name>.json` 的原生物品定义；OptiFine CIT（`optifine/cit/**`、`mcpatcher/cit/**`）一并迁移，支持 CMD、附魔名 + 等级（目标 ≥ 1.21.5）、`hand=` 双手上下文与弓的多状态贴图；无法精确表达的条件如实跳过并记录。**CIT 转换默认关闭**：用户实机报告过弓 / 钻石剑紫黑格，离线 codec 复核显示修复后的附魔条件形状在补齐注册表后可以通过、但实机渲染未验证、该报告原因尚未复现，所以先默认不生成；需要的用户在转换页手动打开并先在游戏内验证。
 - **产物可追溯（2pyr-gen）** — **Java 版**资源包转换产物根目录会写入一份 `2pyr-gen.json`（Bedrock 目标不写）：记录源 / 目标 `pack_format`、程序版本与 BUILD、本次转换开关与 UTC 时间；**不含**路径、用户名等个人信息，Minecraft 客户端不读取该文件。默认开启，转换页可关闭（设置随配置保存）；EULA 与隐私声明已同步披露。
@@ -69,7 +70,7 @@
 
 2-Pyramid 是**结构转换器**，不是原版素材库。以下几点是设计取舍，不是待修 bug：
 
-- **目标版本的新增内容为「近似生成」**：升级时若目标版本引入了原包不存在的新方块 / 新物品（例如 netherite、copper、breeze、pale / poplar 木板、部分树叶），程序会从**最接近的现有贴图**按**手工标定的色相/饱和度/明度参数**派生一张近似贴图（部分树叶额外钉住色相以避免漂色）。**这些贴图不是原版资源，与原版视觉存在差异** —— 想要 1:1 原版观感，请在转换后自行替换这些文件。
+- **目标版本的新增内容为「近似生成」**：升级时若目标版本引入了原包不存在的新方块 / 新物品（例如 netherite、copper、pale / poplar 木板、部分树叶；1.21 风弹贴图已不再自动生成），程序会从**最接近的现有贴图**按**手工标定的色相/饱和度/明度参数**派生一张近似贴图（部分树叶额外钉住色相以避免漂色）。**这些贴图不是原版资源，与原版视觉存在差异** —— 想要 1:1 原版观感，请在转换后自行替换这些文件。该功能可在转换页关闭（CLI `--no-content-gen`），关闭后不生成这些近似贴图，新内容交由目标版本原版资源。
 - **结构转换优先，不做像素重绘**：物品 / 方块贴图分辨率、GUI 布局、模型与动画按版本规则改写（含九宫格等厚、sprite 切割、图集生成等），但不会重画美术资源。
 - **Bedrock 双向转换为实验性**：j2b / b2j 未完成且存在严重问题，仅用于测试；选中该目标会弹出警示（`.mcpack` 可直接作为 b2j 的输入）。
 - **OptiFine CIT 转换默认关闭（待实机验证）**：用户实机报告过 1.20.1 → 1.21.9–1.21.10 转换后弓 / 钻石剑紫黑；离线 codec 复核显示修复后的附魔条件形状在补齐附魔注册表后可以通过，但本工具没有实机渲染验证、该报告原因尚未复现，故先默认不生成。开启前请自行在游戏内验证；关闭时 CIT 源文件原样保留，OptiFine 客户端仍会读取。
@@ -165,7 +166,7 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
                                   │
                                   ▼
         ┌───────────────────────────────────────────────────────┐
-        │            Target Version (1.6 → 26.3)                │
+        │            Target Version (1.6 → 26.4.1)              │
         └───────────────────────────────────────────────────────┘
 ```
 
@@ -178,7 +179,7 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 
 - `src-tauri/src/bedrock_convert/` 模块：`mapping` / `textures` / `ui` / `potions` / `metadata` / `shaders` / `skybox` / `j2b` / `b2j`
 - 任务 `bedrock_java_to_bedrock` / `bedrock_bedrock_to_java`（`Exclusive` + `Surgeon`）
-- 边：j2b `(84|88|97 → 1000)`、b2j `(1000 → 97|88|84)`，均在 `arom/engine/conversion_maps.rs` 声明；Java 中间态统一 **format 97（26.3）**
+- 边：j2b `(84|88|97|104 → 1000)`、b2j `(1000 → 104|97|88|84)`，均在 `arom/engine/conversion_maps.rs` 声明；Java 中间态统一 **format 104（26.4-26.4.1）**
 
 ### 🧪 命令行工具（排查 / 压测 / 质量闸门）
 
@@ -186,7 +187,7 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 
 | 命令 | 作用 |
 |---|---|
-| `2-pyramid.exe --convert <包\|目录> [--to 26.3] [--out <目录>] [--report <报告.json>] [--folder] [--fast] [--cit] [--no-gen-metadata]` | 跑**完整转换管线**并输出结构化报告：结构分析 + 纯转换/总时间（含 IO 分解）+ 逐任务耗时 + 体积变化。目录会递归处理其中所有 `.zip`/`.mcpack`。`--fast` 关闭 GUI sprite 手术（`run_gui_surgeon`），用于隔离"手术"那部分的耗时。`--folder` 输出解压目录（仅 Java 目标；同名目录已存在会报错）。CIT 转换默认关（`--cit` 打开）；产物元数据 `2pyr-gen.json` 默认写（`--no-gen-metadata` 关闭）。 |
+| `2-pyramid.exe --convert <包\|目录> [--to 26.4.1] [--out <目录>] [--report <报告.json>] [--folder] [--fast] [--cit] [--no-content-gen] [--no-gen-metadata]` | 跑**完整转换管线**并输出结构化报告：结构分析 + 纯转换/总时间（含 IO 分解）+ 逐任务耗时 + 体积变化。目录会递归处理其中所有 `.zip`/`.mcpack`。`--fast` 关闭 GUI sprite 手术（`run_gui_surgeon`），用于隔离"手术"那部分的耗时。`--folder` 输出解压目录（仅 Java 目标；同名目录已存在会报错）。CIT 转换默认关（`--cit` 打开）；内容生成默认开（`--no-content-gen` 关闭）；产物元数据 `2pyr-gen.json` 默认写（`--no-gen-metadata` 关闭）。 |
 | `2-pyramid.exe --versions` | 列出全部目标版本标签与 `pack_format`（TAB 分隔，格式 `spec<TAB>format<TAB>label`，前 2 行是 `#` 注释头；`spec` 可直接作为 `--to` 的值交给脚本）。 |
 | `2-pyramid.exe --analyze <包\|目录>` | 只读**结构分析**：官方分层（overlays）、`supported_formats` 区间、非标准版本折叠目录、一包多根，含每层文件数与覆盖计数。 |
 | `2-pyramid.exe --pack-diff <A> <B> [--strict] [--json <报告>]` | **质量闸门**：PNG 像素级、JSON 语义级、其余字节级比对；默认允许"像素相同仅编码不同"，`--strict` 要求字节一致。退出码 0/1，可用于提速改动的回归验证。 |
@@ -283,7 +284,7 @@ npm run build                                               # 前端构建
 
 ## English
 
-**2-Pyramid** is a Windows desktop Minecraft resource-pack version converter. It covers 26 Java target version ranges from 1.6 to the latest 26.3, with conversion between any two versions, plus experimental **Java ↔ Bedrock** structural conversion.
+**2-Pyramid** is a Windows desktop Minecraft resource-pack version converter. It covers 27 Java target version ranges from 1.6 to the latest 26.4-26.4.1, with conversion between any two versions, plus experimental **Java ↔ Bedrock** structural conversion.
 
 > **What "between any two versions" excludes**: almost everything converts in both directions, but four operations run forward only and are **not restored when downgrading** — GUI atlas cutting (`cut_gui`), the horse UI (`fix_horse_ui`), overlay icons (`overlay_icons`) and the off-hand slot (`fix_ui_sub_hand`). Their reverse tasks are explicit no-ops (`noop_pilot!` in `natives/reverse/reverse_trivial.rs`) because the original state cannot be reconstructed from the output. A pack downgraded across the 1.20.2 boundary keeps the newer layout in those four places.
 >
@@ -291,10 +292,10 @@ npm run build                                               # 前端构建
 
 ### ✨ Features
 
-- **Wide coverage** — 26 Java target ranges across six eras
+- **Wide coverage** — 27 Java target ranges across six eras
 - **Java ↔ Bedrock (experimental)**
-  - **j2b**: any Java pack → latest **Java 26.3 (pack_format 97)** → restructure → `.mcpack`
-  - **b2j**: detects `.mcpack` / Bedrock zip → Java 26.3 tree → chosen Java target → `.zip`
+  - **j2b**: any Java pack → latest **Java 26.4-26.4.1 (pack_format 104)** → restructure → `.mcpack`
+  - **b2j**: detects `.mcpack` / Bedrock zip → Java 26.4-26.4.1 tree → chosen Java target → `.zip`
   - Vanilla-aligned texture aliases (potions, beds, buckets, planks/logs, armor layers)
   - Builds `gui/icons.png` HUD atlas, `textures_list.json`; flattens container UI and pads to power-of-two
   - Platform-exclusive assets are dropped per direction (no Java model ↔ Bedrock geometry conversion)
@@ -310,6 +311,7 @@ npm run build                                               # 前端构建
 - **Animated texture conversion** — Legacy `{"animation": {}}` mcmeta files are upgraded to explicit `frametime` + `interpolate` (frame count derived from texture dimensions)
 - **Texture self-healing** — Two common kinds of broken textures are fixed during conversion: a file whose **content is JPEG but whose name is `.png`** is decoded and re-encoded as a real PNG (genuine PNGs stay byte-identical); legacy 1.6–1.8 packs converted to 1.9+ get **large border-touching alpha 1–2 fake-transparency backgrounds** cleared so item sides are no longer generated along a fake rectangle. The conversion page's "Layer fix" switch also got its real implementation back (the historical 9 pixel rules; off by default, pixels only change when enabled).
 - **Legacy vanilla models step aside** — when a 1.9-1.12 pack (`pack_format` 2/3) is upgraded to 1.13+, **unmodified legacy vanilla** `models/**` / `blockstates/**` files are recognised and disabled so the target version loads its own models and block states. This removes the root cause of "purple/black blocks, broken geometry and wrong held-item scale" after upgrading old packs. Files edited by the author, and paths the target version has no native replacement for, are kept and reported. Fingerprints are generated by `tools/gen-mc-reference.py` from official client jars; the repository only commits paths and SHA-256 digests of canonical JSON, never official assets.
+- **Optional content generation** — upgrades by default **approximate** content added by the target version (items / blocks / GUI textures, e.g. new wood types or copper bulbs) from textures already in the pack; this can be switched off on the conversion page (CLI `--no-content-gen`), in which case only version and structure conversion runs and missing new-content textures fall back to the target's vanilla resources. Generated textures are approximations, not vanilla assets; the 1.21 wind charge textures are no longer generated.
 - **Selectable output format** — Converted output can be saved as a **ZIP archive** or an **extracted folder** (Settings → Output Format; CLI `--folder`). The folder name follows the output naming template (= the zip name without `.zip`) and keeps `pack.mcmeta` plus `2pyr-gen.json`; **an existing same-name directory is rejected, never overwritten**; Bedrock targets do not support folder output. ZIP output uses the highest DEFLATE level (smaller text-heavy artifacts).
 - **1.21.4+ item definitions and OptiFine CIT** — old `overrides` + `CustomModelData` in `models/item/*.json` become native item definitions under `assets/<ns>/items/<name>.json`; OptiFine CIT (`optifine/cit/**`, `mcpatcher/cit/**`) migrates too, covering CMD, enchantment names + levels (target ≥ 1.21.5), `hand=` display contexts and bow state textures; conditions that cannot be expressed exactly are skipped and reported. **CIT conversion is off by default**: a user measured purple-black bow / diamond-sword models; offline codec review shows the fixed enchantment-condition shape parses once the enchantment registry is supplied, but in-game rendering is unverified and that report is not reproduced yet, so the path is not generated by default. Enable it in the conversion page only after verifying in-game.
 - **Traceable output (2pyr-gen)** — **Java Edition** conversion output gets a `2pyr-gen.json` at the pack root (not written for Bedrock targets): source / target `pack_format`, app version and BUILD, the conversion switches, and a UTC timestamp. It contains **no** paths, user names or other personal data, and Minecraft clients do not read it. On by default; it can be turned off in the conversion page (the setting is persisted with the config), and the EULA and privacy notice disclose it.
@@ -326,7 +328,7 @@ npm run build                                               # 前端构建
 
 2-Pyramid is a **structure converter**, not a vanilla asset library. The following are design trade-offs, not bugs to be fixed:
 
-- **New content in newer target versions is approximated**: when upgrading, blocks/items introduced by the target version but absent from your pack (e.g. netherite, copper, breeze, pale / poplar planks, some leaves) are derived from the **closest existing texture** using **hand-calibrated hue/saturation/value parameters** (some leaves additionally pin hue to avoid drifting). **These are not vanilla assets and will differ visually** — replace them manually if you need a 1:1 vanilla look.
+- **New content in newer target versions is approximated**: when upgrading, blocks/items introduced by the target version but absent from your pack (e.g. netherite, copper, pale / poplar planks, some leaves; the 1.21 wind charge textures are no longer generated) are derived from the **closest existing texture** using **hand-calibrated hue/saturation/value parameters** (some leaves additionally pin hue to avoid drifting). **These are not vanilla assets and will differ visually** — replace them manually if you need a 1:1 vanilla look. The feature can be switched off on the conversion page (CLI `--no-content-gen`); when off, these approximated textures are not generated and new content falls back to the target version's vanilla resources.
 - **Structure first, no pixel repainting**: item/block resolutions, GUI layout, models and animations are rewritten per version rules (nine-slice equalization, sprite slicing, atlas generation, …), but art is never redrawn.
 - **Bedrock conversion is experimental**: j2b / b2j are incomplete and known to be broken — testing only; selecting that target shows a warning (`.mcpack` is accepted directly as b2j input).
 - **OptiFine CIT conversion is off by default (pending in-game verification)**: a user measured purple-black bow / diamond-sword models after a 1.20.1 → 1.21.9–1.21.10 conversion; offline codec review shows the fixed enchantment-condition shape parses once the enchantment registry is supplied, but this tool has no in-game rendering verification and the cause of that report is not reproduced yet, so the path is not generated by default. Verify in-game before enabling; when off, the CIT source files stay as they are and OptiFine clients still read them.
@@ -422,7 +424,7 @@ The core is a hand-rolled **DTD Pipeline** driven by a **BFS Scheduler**, built 
                                   │
                                   ▼
         ┌───────────────────────────────────────────────────────┐
-        │            Target Version (1.6 → 26.3)                │
+        │            Target Version (1.6 → 26.4.1)              │
         └───────────────────────────────────────────────────────┘
 ```
 
@@ -435,7 +437,7 @@ The core is a hand-rolled **DTD Pipeline** driven by a **BFS Scheduler**, built 
 
 - Module: `src-tauri/src/bedrock_convert/` (`mapping` / `textures` / `ui` / `potions` / `metadata` / `shaders` / `skybox` / `j2b` / `b2j`)
 - Tasks `bedrock_java_to_bedrock` / `bedrock_bedrock_to_java` (`Exclusive` + `Surgeon`)
-- Edges: j2b `(84|88|97 → 1000)`, b2j `(1000 → 97|88|84)`, both declared in `arom/engine/conversion_maps.rs`; the Java intermediate is always **format 97 (26.3)**
+- Edges: j2b `(84|88|97|104 → 1000)`, b2j `(1000 → 104|97|88|84)`, both declared in `arom/engine/conversion_maps.rs`; the Java intermediate is always **format 104 (26.4-26.4.1)**
 
 ### 🧪 Command-line tools (diagnostics / benchmarking / quality gate)
 
@@ -443,7 +445,7 @@ The binary has four headless modes; all are **read-only or self-contained** and 
 
 | Command | Purpose |
 |---|---|
-| `2-pyramid.exe --convert <pack\|dir> [--to 26.3] [--out <dir>] [--report <report.json>] [--folder] [--fast] [--cit] [--no-gen-metadata]` | Runs the **full conversion pipeline** and writes a structured report: structure analysis + pure/total timings (with the IO split) + per-task profile + size delta. A directory is walked recursively for every `.zip` / `.mcpack`. `--fast` turns off the GUI sprite surgery (`run_gui_surgeon`) to isolate its cost. `--folder` writes an extracted directory (Java targets only; an existing same-name directory is an error). CIT conversion is off by default (`--cit` enables it); the `2pyr-gen.json` output metadata is written by default (`--no-gen-metadata` disables it). |
+| `2-pyramid.exe --convert <pack\|dir> [--to 26.4.1] [--out <dir>] [--report <report.json>] [--folder] [--fast] [--cit] [--no-content-gen] [--no-gen-metadata]` | Runs the **full conversion pipeline** and writes a structured report: structure analysis + pure/total timings (with the IO split) + per-task profile + size delta. A directory is walked recursively for every `.zip` / `.mcpack`. `--fast` turns off the GUI sprite surgery (`run_gui_surgeon`) to isolate its cost. `--folder` writes an extracted directory (Java targets only; an existing same-name directory is an error). CIT conversion is off by default (`--cit` enables it); content generation is on by default (`--no-content-gen` disables it); the `2pyr-gen.json` output metadata is written by default (`--no-gen-metadata` disables it). |
 | `2-pyramid.exe --versions` | Lists every target version label with its `pack_format` (tab-separated: `spec<TAB>format<TAB>label`; the first 2 lines are `#` comment headers; `spec` is accepted directly by `--to`, so scripts can enumerate targets). |
 | `2-pyramid.exe --analyze <pack\|dir>` | Read-only **structure analysis**: official overlays, `supported_formats` range, non-standard version-folded directories, multi-root packs, with per-layer file counts and override counts. |
 | `2-pyramid.exe --pack-diff <A> <B> [--strict] [--json <report>]` | **Quality gate**: PNG compared per pixel, JSON semantically, everything else byte-wise; by default "same pixels, different encoding" is allowed, `--strict` demands identical bytes. Exit code 0/1, usable as a regression check for speed work. |

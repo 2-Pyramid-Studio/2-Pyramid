@@ -167,10 +167,11 @@ pub async fn convert_zip(
             // 旧入口（`convert_zip`）没有暴露删除 shaders 的 UI，保持历史行为。
             false,
             // 物品定义 / CIT 三项与元数据也走**当前默认值**：旧入口不提供这些开关。
-            // 默认 = 物品定义转换开、CIT 转换关（A1 止血）、删除关、写 2pyr-gen。
+            // 默认 = 物品定义转换开、CIT 转换关（A1 止血）、删除关、内容生成开、写 2pyr-gen。
             true,
             false,
             false,
+            true,
             true,
             // 旧入口不暴露输出形态：保持 zip；folder 输出只走批量命令/CLI。
             false,
@@ -260,6 +261,10 @@ pub(crate) fn parse_output_format(output_format: Option<&str>) -> Result<bool, S
 /// * `delete_cit`：跳过 CIT 转换并把两棵源目录**整个删掉**（优先级高于
 ///   `convert_cit`）。
 ///
+/// `generate_content`（**默认 true**）：是否派发 Architect 阶段的近似内容生成任务
+/// （`generate_*` 贴图 / UI；物品定义与 CIT 各有自己的开关）。关闭只跳过这些生成器，
+/// 结构与版本转换照常进行。
+///
 /// `write_gen_metadata`（**默认 true**）：是否在产物根写 `2pyr-gen.json`
 /// （本次转换的参数记录，契约见 [`crate::gen_metadata`]）。缺省按 true——旧前端
 /// 不发这个参数时行为与新默认一致；关闭后产物里不会出现该文件。它**只对 Java
@@ -284,6 +289,7 @@ pub async fn convert_resource_packs_batch(
     convert_item_definitions: Option<bool>,
     convert_cit: Option<bool>,
     delete_cit: Option<bool>,
+    generate_content: Option<bool>,
     write_gen_metadata: Option<bool>,
     output_format: Option<String>,
 ) -> Result<Vec<serde_json::Value>, String> {
@@ -307,6 +313,8 @@ pub async fn convert_resource_packs_batch(
     let convert_cit = convert_cit.unwrap_or(false);
     // CIT 删除是破坏性的：缺省一律关，旧前端不发这个参数时绝不删文件。
     let delete_cit = delete_cit.unwrap_or(false);
+    // 内容生成默认**开**（与 GUI 默认一致）：缺省时旧前端仍得到补齐新内容的产物。
+    let generate_content = generate_content.unwrap_or(true);
     // 元数据默认**写**（与 GUI 默认一致）：缺省时旧前端也得到可追溯的产物。
     let write_gen_metadata = write_gen_metadata.unwrap_or(true);
 
@@ -351,10 +359,11 @@ pub async fn convert_resource_packs_batch(
     // 三个新开关同样逐条留痕：产物差异必须能只靠日志解释。
     // （`write_gen_metadata` 也在这里：产物里多/少一个文件，日志必须能回答为什么。）
     log_info!(
-        "convert_item_definitions: {}, convert_cit: {}, delete_cit: {}, write_gen_metadata: {}",
+        "convert_item_definitions: {}, convert_cit: {}, delete_cit: {}, generate_content: {}, write_gen_metadata: {}",
         convert_item_definitions,
         convert_cit,
         delete_cit,
+        generate_content,
         write_gen_metadata
     );
     // 产物形态必须留痕：产物是 zip 还是目录，用户/日志要能一眼回答。
@@ -422,6 +431,8 @@ pub async fn convert_resource_packs_batch(
                 convert_item_definitions,
                 convert_cit,
                 delete_cit,
+                // 内容生成：Architect 近似贴图/UI 生成任务的总开关（默认开）。
+                generate_content,
                 // 2pyr-gen 元数据：Java 目标才写，Bedrock 目标由管线层判掉。
                 write_gen_metadata,
                 // 产物形态：zip（缺省）或 folder（Java 目标直接物化目录）。

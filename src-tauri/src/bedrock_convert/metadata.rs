@@ -103,7 +103,7 @@ pub fn read_manifest_info(temp_dir: &Path) -> (String, String) {
 }
 
 pub fn write_pack_mcmeta(temp_dir: &Path, pack_format: u32, description: &str) -> Result<(), String> {
-    // 26.x：只写 min/max_format，不要 pack_format:34（26.3 会判不兼容）
+    // 26.x：只写 min/max_format，不要 pack_format:34（26.3+ 会判不兼容）
     let mcmeta = if pack_format >= 69 {
         let (maj, min) = if pack_format == 97 {
             (97u32, 1u32)

@@ -1,4 +1,4 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
   2-Pyramid 拖放转换 + 报告（PowerShell 版）
 
@@ -6,7 +6,7 @@
     1) 把一个资源包（.zip / .mcpack）或含资源包的文件夹拖到 convert-report.bat 上；
     2) 或在本目录执行：
          .\convert-report.bat "D:\packs\my.zip" -Target 1.21.4
-         .\convert-report.bat "D:\packs" -Target 26.3 -Yes -NoOpen
+         .\convert-report.bat "D:\packs" -Target 26.4.1 -Yes -NoOpen
          .\convert-report.bat "D:\packs\my.zip" -MenuChoice 7 -Yes
 
   行为：
@@ -17,8 +17,8 @@
 
   参数：
     -Paths      拖入的路径（可多个；位置参数）
-    -Target     目标版本：1.21.4 / 1.21 / 26.3 / bedrock / 直接 pack_format（默认 26.3）
-    -MenuChoice 菜单序号（1-16），等价于交互时输入序号；用于脚本化调用
+    -Target     目标版本：1.21.4 / 1.21 / 26.4 / 26.4.1 / bedrock / 直接 pack_format（默认 26.4.1）
+    -MenuChoice 菜单序号（1-17），等价于交互时输入序号；用于脚本化调用
     -Yes        跳过交互确认（Bedrock 警告、结尾等待）
     -NoOpen     不自动打开报告所在文件夹
 #>
@@ -119,8 +119,9 @@ function Get-TargetMenu {
         @{ n = '12'; label = '1.21.11';          v = '1.21.11' },
         @{ n = '13'; label = '26.1-26.1.2';      v = '26.1-26.1.2' },
         @{ n = '14'; label = '26.2';             v = '26.2' },
-        @{ n = '15'; label = '26.3（最新，默认）'; v = '26.3' },
-        @{ n = '16'; label = 'bedrock（实验性，仅测试）'; v = 'bedrock' }
+        @{ n = '15'; label = '26.3';             v = '26.3' },
+        @{ n = '16'; label = '26.4-26.4.1（最新，默认）'; v = '26.4.1' },
+        @{ n = '17'; label = 'bedrock（实验性，仅测试）'; v = 'bedrock' }
     )
 }
 
@@ -141,11 +142,11 @@ function Select-Target([string]$current) {
             Write-Host ("  → 已按 -MenuChoice {0} 选择：{1}" -f $MenuChoice, $hit.label) -ForegroundColor DarkGray
             return $hit.v
         }
-        Write-Host "[警告] -MenuChoice $MenuChoice 不在 1-16 范围内，已忽略。" -ForegroundColor Yellow
+        Write-Host "[警告] -MenuChoice $MenuChoice 不在 1-17 范围内，已忽略。" -ForegroundColor Yellow
     }
 
-    $choice = Read-Answer '选择 [15]'
-    if ([string]::IsNullOrWhiteSpace($choice)) { $choice = '15' }
+    $choice = Read-Answer '选择 [16]'
+    if ([string]::IsNullOrWhiteSpace($choice)) { $choice = '16' }
     $hit = $menu | Where-Object { $_.n -eq $choice.Trim() }
     if ($hit) { return $hit.v }
     return $choice.Trim()

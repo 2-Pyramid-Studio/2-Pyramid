@@ -116,10 +116,16 @@ pub struct AppConfig {
     /// 和 `delete_shaders` 一样两端都写（配置 + localStorage）：破坏性选项
     /// 重装后不该"看起来关着、实际还开着"，也不该反过来。
     pub delete_cit: Option<bool>,
+    /// **是否在升级时近似生成目标版本新增内容**（Architect 各生成任务，`None` 视为 **true**）。
+    ///
+    /// 关闭后只做版本 / 结构转换，`generate_*` 内容生成任务全部不派发；已有的文件与
+    /// 物品定义迁移、CIT、着色器适配不受影响（它们各有独立开关）。默认开是为了保持
+    /// 历史产物；它是普通偏好，重装/迁移后应当保留用户选择。
+    pub generate_content: Option<bool>,
     /// **是否在产物根目录写入 `2pyr-gen.json`**（转换参数记录，`None` 视为 **true**）。
     ///
     /// 记录内容：生成器名与版本/BUILD、源与目标的 pack_format（以及能可靠取到的
-    /// 目标版本标签）、本次六个转换开关、UTC 时间戳。**不含**路径、用户名、
+    /// 目标版本标签）、本次七个转换开关、UTC 时间戳。**不含**路径、用户名、
     /// 机器标识或任何网络信息——这一点在 [`crate::gen_metadata`] 的字段清单和
     /// `legal/PRIVACY.md` 里是同一份承诺，改动任何一侧都要同步。
     ///
@@ -192,6 +198,9 @@ pub struct ConfigPatch {
     /// 与 [`AppConfig::delete_cit`] 对应。
     #[serde(alias = "deleteCit")]
     pub delete_cit: Option<bool>,
+    /// 与 [`AppConfig::generate_content`] 对应。
+    #[serde(alias = "generateContent")]
+    pub generate_content: Option<bool>,
     /// 与 [`AppConfig::write_gen_metadata`] 对应（前端 camelCase 传参）。
     #[serde(alias = "writeGenMetadata")]
     pub write_gen_metadata: Option<bool>,
@@ -530,6 +539,7 @@ pub fn update_config(patch: ConfigPatch) -> Result<serde_json::Value, String> {
         patch.convert_item_definitions.as_ref().map(|_| "convert_item_definitions"),
         patch.convert_cit.as_ref().map(|_| "convert_cit"),
         patch.delete_cit.as_ref().map(|_| "delete_cit"),
+        patch.generate_content.as_ref().map(|_| "generate_content"),
         patch.write_gen_metadata.as_ref().map(|_| "write_gen_metadata"),
         patch.output_mode.as_ref().map(|_| "output_mode"),
         patch.output_path.as_ref().map(|_| "output_path"),
@@ -656,6 +666,10 @@ pub fn update_config(patch: ConfigPatch) -> Result<serde_json::Value, String> {
         // 同上：破坏性选项只接受用户明确点开的值，不做任何"迁移"。
         cfg.delete_cit = Some(v);
     }
+    if let Some(v) = patch.generate_content {
+        // 普通偏好：只记录用户选择，缺省由调用方按 true 处理。
+        cfg.generate_content = Some(v);
+    }
     if let Some(v) = patch.write_gen_metadata {
         // 与 delete_* 不同，这里不涉及删除；但同样只记录用户的选择，
         // 缺省（None）由调用方按 true 处理，不在写入时"猜"一个值。
@@ -727,6 +741,7 @@ mod tests {
         assert_eq!(cfg.convert_item_definitions, None, "缺省必须是 None（运行时按 true 处理）");
         assert_eq!(cfg.convert_cit, None, "缺省必须是 None（运行时按 false 处理）");
         assert_eq!(cfg.delete_cit, None, "缺省必须是 None（运行时按 false 处理）");
+        assert_eq!(cfg.generate_content, None, "缺省必须是 None（运行时按 true 处理）");
         assert_eq!(cfg.write_gen_metadata, None, "缺省必须是 None（运行时按 true 处理）");
         // 顺带确认别的键没被解析失败连带清空
         assert_eq!(cfg.performance_mode.as_deref(), Some("performance"));
@@ -769,6 +784,30 @@ mod tests {
         assert_eq!(back.convert_item_definitions, Some(false));
         assert_eq!(back.convert_cit, Some(false));
         assert_eq!(back.delete_cit, Some(true));
+    }
+
+    /// **`generate_content`：旧配置读出 None（运行时按 true 处理），两种写法都收，能往返。**
+    #[test]
+    fn generate_content_patch_and_round_trip() {
+        let camel: ConfigPatch = serde_json::from_str(r#"{"generateContent":false}"#)
+            .expect("camelCase patch");
+        assert_eq!(camel.generate_content, Some(false));
+
+        let snake: ConfigPatch = serde_json::from_str(r#"{"generate_content":true}"#)
+            .expect("snake_case patch");
+        assert_eq!(snake.generate_content, Some(true));
+
+        let old: AppConfig = serde_json::from_str(r#"{"output_mode":"follow"}"#)
+            .expect("旧配置必须能解析");
+        assert_eq!(old.generate_content, None, "旧配置缺省必须是 None（运行时按 true 处理）");
+
+        let cfg = AppConfig {
+            generate_content: Some(false),
+            ..AppConfig::default()
+        };
+        let raw = serde_json::to_string(&cfg).expect("serialize");
+        let back: AppConfig = serde_json::from_str(&raw).expect("deserialize");
+        assert_eq!(back.generate_content, Some(false));
     }
 
     /// **`write_gen_metadata`：camelCase / snake_case 都收，且能往返。**

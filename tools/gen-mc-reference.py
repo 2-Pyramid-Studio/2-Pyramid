@@ -11,7 +11,7 @@
 
 1. 旧格式（pack_format 2 / 3）里每个官方路径的**规范化 JSON 指纹**（同一路径在不同小版本
    可能不同，所以每个路径存一组去重排序的 SHA-256）；
-2. 每个目标格式（4–97）的官方 jar 里**不存在**哪些旧路径（→ 目标没有原生资源，保留旧文件）。
+2. 每个目标格式（4–104）的官方 jar 里**不存在**哪些旧路径（→ 目标没有原生资源，保留旧文件）。
 
 **为什么不用现成数据**：Mojang 的模型/方块状态是官方数据，手抄必错、抄第三方又有许可问题。
 从官方客户端 jar 重新提取是唯一同时满足「权威」「可复现」「无许可风险」的路。
@@ -99,7 +99,7 @@ LEGACY_VERSIONS: dict[int, list[str]] = {
     2: ["1.9.4", "1.10.2"],
     3: ["1.11.2", "1.12.2"],
 }
-# target：pack_format → 代表版本。空列表合法的格式不必出现；这里 4..97 共 23 档。
+# target：pack_format → 代表版本。空列表合法的格式不必出现；这里 4..104 共 24 档。
 TARGET_VERSIONS: dict[int, str] = {
     4: "1.13.2",
     5: "1.15.2",
@@ -124,6 +124,7 @@ TARGET_VERSIONS: dict[int, str] = {
     84: "26.1.1",
     88: "26.2",
     97: "26.3",
+    104: "26.4.1",
 }
 
 # 反向表：版本 → 预期 pack_format（`--verify-formats` 与 source.jars 共用）。
@@ -587,7 +588,7 @@ def print_summary(data: dict) -> None:
     for fmt in sorted(LEGACY_VERSIONS):
         assert "models/block/cube_all.json" in data["legacy"][str(fmt)]["models"], "缺 cube_all"
         assert "blockstates/stone.json" in data["legacy"][str(fmt)]["blockstates"], "缺 stone"
-    print("抽查：legacy 各格式均含 models/block/cube_all.json 与 blockstates/stone.json ✓")
+    print("抽查：legacy 各格式均含 models/block/cube_all.json 与 blockstates/stone.json [OK]")
 
 
 def run_check(data_payload: dict, fixtures_payload: dict) -> int:

@@ -101,6 +101,18 @@ pub struct MixedRunOptions {
     /// **只影响这条任务**：CIT 转换（[`Self::convert_cit`]）是另一条输入路径，
     /// 它可以在没有默认定义时自己造一份（见 `merge_into_definition` 的 None 分支）。
     pub convert_item_definitions: bool,
+    /// **是否在升级时近似生成目标版本新增的内容**（Architect 各 `generate_*` 任务，
+    /// 默认 **true**，保持既有行为）。
+    ///
+    /// 覆盖：1.9 的船 / 药箭 / 滞留药水 / 潜影盒 UI、1.13 的熔炉 / 鱼桶 / 弩、1.16 的
+    /// 下界合金 / 锻造 UI、1.19–1.20 的新木种、1.21 的试炼内容、26.3 的杨木，
+    /// 以及后续新增的 Architect 生成任务。
+    ///
+    /// **不包括** `generate_item_definitions`（已有 [`Self::convert_item_definitions`]，
+    /// 属于外观定义迁移而不是新内容贴图）与 `generate_cit_item_definitions`。
+    /// 关闭时这些任务在计划阶段被过滤：已有条目与结构转换照常进行，新版本新增内容的
+    /// 贴图留给游戏原生资源，转换产物仍然可用。
+    pub generate_content: bool,
     /// **是否把 OptiFine CIT 转成 1.21.4+ 物品定义**（`generate_cit_item_definitions`，
     /// 默认 **false**）。
     ///
@@ -187,6 +199,9 @@ impl Default for MixedRunOptions {
             adapt_shaders: true,
             delete_shaders: false,
             convert_item_definitions: true,
+            // 近似内容生成默认开：保持历史上"升级先把新版本内容补齐"的行为。
+            // 用户可在转换页关闭（只做结构与版本转换）。
+            generate_content: true,
             // A1 止血（2026-10）：默认关。CIT 的附魔条件可能让 1.21.9+ 的物品定义
             // 整份解析失败（黑紫格），详见字段注释。
             convert_cit: false,
@@ -627,6 +642,8 @@ where
     //   * `adapt_shaders == false` ⇒ 去掉 `adapt_java_shaders`。
     //     这条是**修回归**：M3 换计划表之后这个开关只被传递、没有消费者，
     //     见 `plan_task_enabled` 的文档。
+    //   * `generate_content == false` ⇒ 去掉 Architect 阶段的内容生成任务
+    //     （`generate_*`，`generate_item_definitions` 除外，后者有自己的开关）。
     //
     // 默认组合（convert_item_definitions=true / convert_cit=false / delete_cit=false /
     // adapt_shaders=true）下 **CIT 任务默认不派发**：这是 2026-10 的 A1 止血改动
@@ -645,11 +662,12 @@ where
         // 不把这条写进 report.notes（那是**任务**的说明），因为没有任务跑过；
         // 产物差异靠上面的 `convert_*` 日志行也能解释。
         crate::log_info!(
-            "conversion switches: {} 个物品定义任务未派发（convert_item_definitions={}, convert_cit={}, delete_cit={}）",
+            "conversion switches: {} 个计划任务未派发（convert_item_definitions={}, convert_cit={}, delete_cit={}, generate_content={}）",
             planned_len - plan.len(),
             opts.convert_item_definitions,
             opts.convert_cit,
-            opts.delete_cit
+            opts.delete_cit,
+            opts.generate_content
         );
     }
 
@@ -984,7 +1002,7 @@ where
     //
     // ## Bedrock 目标（`--to 1000`）的**连带效果**（不是 bug，但必须写下来）
     //
-    // Bedrock 目标先转 Java 26.3（97）再跑 j2b，而删除发生在**Java 中间态**：j2b 里的
+    // Bedrock 目标先转 Java 26.4-26.4.1（104）再跑 j2b，而删除发生在**Java 中间态**：j2b 里的
     // `bedrock_convert::shaders::adapt_java_shaders_for_bedrock` 读不到
     // `assets/minecraft/shaders`，会在第一个判断就返回——于是 **`shaders/glsl|hlsl`
     // 与引用它们的 `materials/*.material` 都不会生成**。实测（源 15 → 目标 1000，开/关各一次）：
@@ -1123,7 +1141,7 @@ where
     // **顺序很关键，而且我一开始放反了**：若 `harvest` 跑在 `tail` 之后，它会拿 workdir 里
     // **旧**的 `pack.mcmeta`（那是 `materialize` 写进去的原始内容）覆盖 `tail` 刚改好的版本，
     // 产物退回 `pack_format: 1`。实测由 `native_output_dir_matches_zip_on_a_real_pack` 抓出
-    // （Zip 路径有 `max_format: [97,1]`，Dir 路径却是 `pack_format: 1`）。
+    // （Zip 路径有 `max_format: [97,1]` / `[104,0]`，Dir 路径却是 `pack_format: 1`）。
     //
     // 语义上也应当如此：`harvest` 收的是**任务阶段**在磁盘上留下的差异，
     // 而 `tail` 是整条流水线的**最后一步**，其结果不该再被任何后续步骤覆盖。
@@ -1282,6 +1300,7 @@ pub(crate) const CIT_ROOTS: [&str; 2] = [
 /// | `generate_item_definitions` | `convert_item_definitions` |
 /// | `generate_cit_item_definitions` | `convert_cit && !delete_cit` |
 /// | `adapt_java_shaders` | `adapt_shaders` |
+/// | Architect 的 `generate_*`（除上表） | `generate_content` |
 ///
 /// 其余任务一律 `true`。**默认组合（convert_item_definitions=true / convert_cit=false /
 /// delete_cit=false / adapt_shaders=true）下 `generate_cit_item_definitions` 默认不派发**
@@ -1310,8 +1329,24 @@ fn plan_task_enabled(name: &str, opts: &MixedRunOptions) -> bool {
         "generate_item_definitions" => opts.convert_item_definitions,
         "generate_cit_item_definitions" => opts.convert_cit && !opts.delete_cit,
         "adapt_java_shaders" => opts.adapt_shaders,
+        n if is_content_generation_task(n) => opts.generate_content,
         _ => true,
     }
+}
+
+/// **是否是「内容生成」任务**：Architect 阶段的 `generate_*` 贴图 / UI 生成器。
+///
+/// 判据用「阶段 + 命名」而不是逐个列名字：这样以后新增 Architect 生成任务自动
+/// 归入「可选内容生成」，不会漏掉开关。两类例外各自已有独立开关：
+/// * `generate_item_definitions`（`convert_item_definitions`，物品外观定义迁移）；
+/// * `generate_cit_item_definitions`（`convert_cit`，Surgeon 阶段）。
+///
+/// 反向任务（`reverse_generate_*`，Eraser）不在本开关范围：它们负责降级时删除
+/// 新版本内容，语义与"升版时是否生成"不同。
+fn is_content_generation_task(name: &str) -> bool {
+    name != "generate_item_definitions"
+        && name.starts_with("generate_")
+        && matches!(crate::task_registry::tier_of(name), Some(Tier::Architect))
 }
 
 /// **纹理卫生三任务 → 计划注入**（A1 格式识别 / A2 假透明背景 / A7 图层修复）。
@@ -1387,8 +1422,8 @@ fn inject_hygiene_tasks(plan: &mut Vec<String>, opts: &MixedRunOptions) {
 /// 与改动前**完全一致**，默认产物因此不变。
 ///
 /// **注意（生产 Bedrock 目标的已知边界）**：`version_converter` 为 Bedrock 目标把
-/// `MixedRunOptions::target_version` 设成 **Java 中间态 97**（再跑 j2b），所以
-/// `!= 1000` 这条在**生产 Bedrock 转换里不会生效**——`2/3 → bedrock` 实际会按 97 注入。
+/// `MixedRunOptions::target_version` 设成 **Java 中间态 104**（再跑 j2b），所以
+/// `!= 1000` 这条在**生产 Bedrock 转换里不会生效**——`2/3 → bedrock` 实际会按 104 注入。
 /// 让 j2b 消费不到 Java models/blockstates 是 Bedrock 边任务自身的事（它读贴图/清单）；
 /// 这里保持数据契约要求的条件语义，边界写进报告。直接以 `target_version=1000` 调
 /// `run_native` 的调用方（测试/未来驱动）则不会注入。
@@ -2263,7 +2298,28 @@ mod tests {
         zip.finish().expect("finish");
     }
 
-    /// 读 zip 某个条目的**原始字节**（不存在返回 `None`）。
+    /// **1.21 内容生成夹具**：源 format 32，带 `generate_tricky_trials_breeze` 需要的
+    /// 两张源贴图。`blaze_rod` 是 `breeze_rod` 的源，`snowball` 曾是（现已删除的）
+    /// 风弹贴图的源——用它一起验证「内容生成开关」与「不再生成风弹」。
+    fn fixture_breeze_source(path: &Path) {
+        let f = std::fs::File::create(path).expect("create breeze fixture");
+        let mut zip = zip::ZipWriter::new(f);
+        let opts = zip::write::FileOptions::default();
+        let mut add = |name: &str, body: Vec<u8>| {
+            zip.start_file(name, opts).expect("start");
+            zip.write_all(&body).expect("write");
+        };
+        add(
+            "pack.mcmeta",
+            br#"{"pack":{"pack_format":32,"description":"breeze fixture"}}"#.to_vec(),
+        );
+        add("assets/minecraft/textures/item/blaze_rod.png", png((16, 16)));
+        add("assets/minecraft/textures/item/snowball.png", png((16, 16)));
+        add("assets/minecraft/textures/item/gold_ingot.png", png((16, 16)));
+        zip.finish().expect("finish");
+    }
+
+    /// **读 zip 某个条目的原始字节**（不存在返回 `None`）。
     fn zip_entry_bytes(zip_path: &Path, name: &str) -> Option<Vec<u8>> {
         use std::io::Read as _;
         let f = std::fs::File::open(zip_path).expect("open zip");
@@ -3290,6 +3346,127 @@ mod tests {
         );
     }
 
+    /// **可选内容生成**：关闭只过滤 Architect 的 `generate_*` 内容生成器；
+    /// 物品定义迁移、CIT、着色器适配与反向任务一个都不连坐；默认开保持历史行为。
+    #[test]
+    fn content_generation_switch_filters_architect_generators_only() {
+        let on = MixedRunOptions::default();
+        assert!(on.generate_content, "内容生成默认必须开");
+        for name in [
+            "generate_tricky_trials_breeze",
+            "generate_poplar_planks",
+            "generate_snow_bucket",
+            "generate_shulker_box_ui",
+        ] {
+            assert!(plan_task_enabled(name, &on), "默认必须派发 {name}");
+        }
+        // 物品定义有自己的开关，不归内容生成管。
+        assert!(plan_task_enabled("generate_item_definitions", &on));
+
+        let off = MixedRunOptions {
+            generate_content: false,
+            convert_cit: true,
+            ..MixedRunOptions::default()
+        };
+        for name in [
+            "generate_tricky_trials_breeze",
+            "generate_poplar_planks",
+            "generate_snow_bucket",
+            "generate_shulker_box_ui",
+        ] {
+            assert!(!plan_task_enabled(name, &off), "关闭后不得派发 {name}");
+        }
+        assert!(
+            plan_task_enabled("generate_item_definitions", &off),
+            "物品定义迁移不该被内容生成开关连坐"
+        );
+        assert!(
+            plan_task_enabled("generate_cit_item_definitions", &off),
+            "CIT 转换不该被内容生成开关连坐"
+        );
+        assert!(plan_task_enabled("adapt_java_shaders", &off), "着色器适配不受影响");
+        assert!(
+            plan_task_enabled("reverse_generate_tricky_trials_breeze", &off),
+            "反向删除任务不归内容生成开关管"
+        );
+    }
+
+    /// **端到端：内容生成开关 + 不再生成风弹**。
+    ///
+    /// 源 format 32 → 目标 34 会经过 `generate_tricky_trials_breeze`。开启内容生成时
+    /// `breeze_rod` 被生成、`wind_charge` 不再生成；关闭时该任务不派发，两张都不生成。
+    #[test]
+    fn content_generation_end_to_end_and_wind_charge_is_not_generated() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let input = tmp.path().join("breeze_source.zip");
+        fixture_breeze_source(&input);
+
+        let on_opts = MixedRunOptions {
+            source_version: 32,
+            target_version: 34,
+            native: NativeSwitches::all(),
+            generate_content: true,
+            ..MixedRunOptions::default()
+        };
+        let (on_zip, on_report) =
+            native_output_v2_opts(&input, tmp.path(), on_opts, "content_on");
+        assert!(
+            on_report
+                .native_names
+                .iter()
+                .any(|n| n == "generate_tricky_trials_breeze"),
+            "开启内容生成时必须派发 breeze 生成任务：{:?}",
+            on_report.native_names
+        );
+        assert!(
+            zip_entry_bytes(
+                &on_zip,
+                "assets/minecraft/textures/item/breeze_rod.png"
+            )
+            .is_some(),
+            "开启内容生成时必须生成 breeze_rod"
+        );
+        for gone in [
+            "assets/minecraft/textures/item/wind_charge.png",
+            "assets/minecraft/textures/entity/projectiles/wind_charge.png",
+        ] {
+            assert!(
+                zip_entry_bytes(&on_zip, gone).is_none(),
+                "风弹贴图已从生成器中移除，不应出现：{gone}"
+            );
+        }
+
+        let off_opts = MixedRunOptions {
+            source_version: 32,
+            target_version: 34,
+            native: NativeSwitches::all(),
+            generate_content: false,
+            ..MixedRunOptions::default()
+        };
+        let (off_zip, off_report) =
+            native_output_v2_opts(&input, tmp.path(), off_opts, "content_off");
+        assert!(
+            !off_report
+                .native_names
+                .iter()
+                .any(|n| n == "generate_tricky_trials_breeze"),
+            "关闭内容生成时不得派发 breeze 生成任务：{:?}",
+            off_report.native_names
+        );
+        assert!(
+            zip_entry_bytes(
+                &off_zip,
+                "assets/minecraft/textures/item/breeze_rod.png"
+            )
+            .is_none(),
+            "关闭内容生成时不应生成 breeze_rod"
+        );
+        assert!(
+            zip_entry_bytes(&off_zip, "pack.mcmeta").is_some(),
+            "关闭内容生成后转换产物仍然可用"
+        );
+    }
+
     /// **`adapt_shaders` 开关真的被计划过滤消费**（2026-10 修复 M3 回归）。
     ///
     /// 背景：`adapt_shaders` 在 2.1.3 引入时门控任务注册；M3 换成
@@ -3531,6 +3708,7 @@ mod tests {
                 convert_item_definitions: true,
                 convert_cit: false,
                 delete_cit: false,
+                generate_content: true,
             },
         );
         let expected = meta.to_json_bytes().expect("serialize metadata");

@@ -577,7 +577,7 @@ const retryFromUpdateOverview = () => {
               卡片是「并排比较」的形态，而这三条是同质的说明；并排还会被
               880 的窗口压成三列窄条，汉字逐字换行。
               数字改过：原来写「26 个 Minecraft 版本目标」，实际是
-              code/src/data/minecraftVersions.ts 里的 27 个目标（26 个 Java
+              code/src/data/minecraftVersions.ts 里的 28 个目标（27 个 Java
               pack_format 档 + Bedrock Latest）。硬编码的数量每加一个 MC 版本
               就错一次，所以这里只写区间。
             -->
@@ -586,7 +586,7 @@ const retryFromUpdateOverview = () => {
                 <i class="ri-swap-box-line" aria-hidden="true"></i>
                 <div class="fact-body">
                   <span class="fact-key">一键转换</span>
-                  <span class="fact-val">1.6 → 26.3 与 Bedrock Latest</span>
+                  <span class="fact-val">1.6 → 26.4.1 与 Bedrock Latest</span>
                 </div>
               </li>
               <li class="fact">
