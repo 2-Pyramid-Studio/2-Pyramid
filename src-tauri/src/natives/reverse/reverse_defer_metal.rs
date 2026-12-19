@@ -15,7 +15,6 @@
         Ok(outcome)
     }
 
-    /// 名字表 + 附属：本体与 `{name}.mcmeta` 各删一次（与旧实现逐条对应）。
     fn defer_names_with_sidecar(
         tx: &Tx<'_>,
         dir: &str,

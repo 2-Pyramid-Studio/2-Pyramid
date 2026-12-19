@@ -12,7 +12,6 @@
         }
     }
 
-    /// 旧 `converters/ui/overlay_icons.rs`。
     pub mod overlay_icons {
         use super::*;
 
@@ -98,7 +97,6 @@
                 None => crate::log_info!("UImage path not available, skip overlay_icons"),
             }
 
-            // 旧实现**无论是否叠加都会重写** icons.png（即使没装覆盖图）——照抄这个行为
             tx.put_image(ICONS, &base)?;
             Ok(Outcome {
                 changed,
@@ -108,7 +106,6 @@
         }
     }
 
-    /// 旧 `converters/ui/brewing_stand.rs`。
     pub mod brewing_stand {
         use super::*;
 
@@ -160,7 +157,6 @@
                 (78 * s, 57 * s),
                 (101 * s, 50 * s),
             ] {
-                // 旧实现用 `crate::image_utils::paste_region`（原始覆盖，非 alpha 混合），
                 // 且**失败只记录不中止**；这里按同样的「越界即跳过」语义实现。
                 for y in 0..region.height() {
                     for x in 0..region.width() {

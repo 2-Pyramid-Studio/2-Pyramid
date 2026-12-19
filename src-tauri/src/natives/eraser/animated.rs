@@ -15,7 +15,6 @@
             .exclusive(true)
     }
 
-    /// 由贴图尺寸推导帧数；语义与旧实现逐条一致（正方形 1 帧、条带取整除、否则跳过）。
     pub fn frames_for(w: u32, h: u32) -> Option<u32> {
         if w == h {
             return Some(1);
@@ -54,7 +53,6 @@
                 Ok(true) => outcome.changed += 1,
                 Ok(false) => outcome.skipped += 1,
                 Err(e) => {
-                    // 与旧实现一致：单条失败只记日志，不中断整个任务
                     outcome.skipped += 1;
                     outcome.notes.push(format!("skip {mcmeta}: {e}"));
                 }

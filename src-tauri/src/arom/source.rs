@@ -1,12 +1,10 @@
 //! L0：内容来源（`Source`）。
 //!
-//! 设计要点（依据 `astray-arom-model.md` §3）：
 //!
 //! * **句柄常开**：`ZipSource` 在包的生命周期内持有容器句柄，解决了 Foray ROM
 //!   「导出时必须重新打开源包」（`foray/export.rs:58–65`）的死结；
 //! * **零驻留**：这里只保存条目元数据，**不保存字节**；字节按需读取（惰性）；
 //! * **顺序契约**：`entries` 的索引顺序 == 源容器内的条目顺序，这是产物确定性的来源；
-//! * **目录条目是一等公民**：现状会保留空目录（`converters/zip.rs:411–413`、测试 `zip.rs:707`），
 //!   因此目录条目**不被跳过**（这点与 `foray/zip_safe.rs:125–127` 相反）；
 //! * **原始压缩字节**：`copy_raw_to` 提供流式原始字节，用于 `Stored` 条目的零解压透传
 //!   （D23：只有「源方法 == 白名单方法 == `Stored`」才允许透传）。
@@ -50,7 +48,6 @@ pub struct SourceEntry {
     pub duplicate: bool,
     /// 条目带符号链接位。
     ///
-    /// 现状只在 `#[cfg(unix)]` 下拒绝符号链接（`converters/zip.rs:399–406`），
     /// Windows 构建连读都不读；这里改为**始终标记**（信息更全但不改变接受集合）。
     pub symlink: bool,
 }
@@ -419,13 +416,11 @@ impl Source for MemSource {
     }
 }
 
-/// **目录来源**（§9.139）：把一棵**已解压的目录树**当作 `Source`。
 ///
 /// ## 为什么需要它
 ///
 /// 生产入口（`pack::version_converter`）在预检阶段**已经把输入 zip 解压到 `temp_dir`**
 /// （日志里的 `extracting zip`）。但 A-ROM 驱动只吃 zip（`Pack::open_zip`），于是旧路径被迫
-/// 把刚解开的那棵树**重新打包成 zip 再读回来**（实测 `pack=0.56s`，还要多写一份全量 zip）。
 ///
 /// 有了 `DirSource`，管线可以直接吃那棵**已经在磁盘上的树**，省掉这趟往返。
 /// 这不是权宜之计：`arom/mod.rs` 的 L0 源类型本来就写着
@@ -433,15 +428,6 @@ impl Source for MemSource {
 /// 这里是把它补上。
 ///
 /// ## 语义
-///
-/// * **路径**：目录相对路径（posix 分隔符），与 zip 源同一套规范化；
-/// * **顺序**：**按路径排序**。zip 的顺序来自容器，而目录树没有天然顺序；
-///   排序是这里唯一确定的契约，也是产物可复现的来源（调用方不应依赖 zip 的偶然顺序——
-///   真实包实测两者产物指纹一致）；
-/// * **`method` = `"stored"`**：目录里的字节本来就是未压缩的，因此
-///   `copy_raw_to` 与 `copy_to` 等价（这正是 D23 允许零解压透传的情形）；
-/// * **`crc32`**：按内容实算，与 zip 条目同一定义（产物写出时用它填 CRC 字段）；
-/// * **空目录保留**：与 zip 源一致，目录条目是一等公民。
 pub struct DirSource {
     root: PathBuf,
     entries: Vec<SourceEntry>,
@@ -592,7 +578,6 @@ mod tests {
     use std::io::Write;
 
 
-    /// **§9.139**：目录源与 zip 源必须给出**同一份视图**（同样的路径集合与内容）。
     ///
     /// 这是 `DirSource` 的唯一正确性契约：它存在的理由是省掉"把已解压的树重新打包成 zip"，
     /// 若两者视图不一致，省下的时间就是拿正确性换的。
@@ -972,7 +957,6 @@ mod tests {
         assert_eq!(src.len(), 16);
     }
 
-    /// D21 的实测证据：句柄池 vs 每次重开容器。
     ///
     /// 默认 `#[ignore]`，用
     /// `cargo test --lib handle_pool_vs_reopen_timing -- --ignored --nocapture` 运行。

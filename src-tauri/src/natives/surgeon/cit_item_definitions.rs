@@ -10,150 +10,6 @@
     //! type=item
     //! items=diamond_sword
     //! texture=ruby_sword.png
-    //! nbt.CustomModelData=7
-    //! ```
-    //!
-    //! 语义与字段的**权威出处**（本文件的每条映射都对着它写）：
-    //!
-    //! * `OptiFineDoc/doc/cit_single.properties`（OptiFine 官方仓库里的注释模板）——
-    //!   `items` / `texture` / `texture.<name>` / `model` / `damage` / `enchantments` /
-    //!   `enchantmentLevels` / `hand` / `weight` / `components.*` 的官方语义**全在这里**，
-    //!   包括「`enchantmentLevels` 只写等级不写附魔名 = **所有附魔等级之和**在区间内」这条
-    //!   （原文：`Match any enchantment, with 8-10 total levels across all enchantments`），
-    //!   以及「`model=item/mymodel` → `models/item/mymodel.json`、`model=./mymodel` → 与
-    //!   properties 同目录的 `mymodel.json`」这两条解析规则。
-    //! * `minecraft.wiki/w/Items_model_definition` + `/w/Data_component_predicate`——
-    //!   目标侧的字段名与取值（`condition` / `select` / `range_dispatch` / `composite` 的
-    //!   字段，`display_context` 的全部取值，`enchantments` predicate 的 `levels` 两种写法）。
-    //! * 四个**真实 1.21.5 / 1.21.10 材质包**的 `assets/minecraft/items/*.json`（实测统计见下）。
-    //! * 本机官方客户端 jar（`.minecraft/versions/1.21.4|1.21.8|1.21.9|1.21.10|1.21.11|26.2`）里的
-    //!   `assets/minecraft/items/*.json`——用来钉**原版默认链条**（弓/弩）。
-    //!
-    //! ## 目标格式侧的硬边界（这一条决定了「哪些能转」）
-    //!
-    //! **`minecraft:component` 这个 condition property 是 1.21.5（pack_format 55）才有的。**
-    //! 它是「读任意物品组件并与 predicate 精确比较」的唯一入口，因此：
-    //!
-    //! | 目标格式 | 附魔 / 组件条件 |
-    //! |---|---|
-    //! | ≥ 55 | 可转（`condition` + `property: minecraft:component`） |
-    //! | 46–54 | **不可表达**，如实跳过并在 note 里写明「需要 1.21.5+（pack_format 55）」 |
-    //!
-    //! 证据是**三方独立**的：① 四个样本包里 format **55** 的那个（《妈妈再也不怕我分不清药水了》，
-    //! `min_format: [55,0]`）已经在大规模用这个 property——179 个 `condition(component,
-    //! predicate=potion_contents)` 节点；② 三个 format **69** 的样本包合计再用 153 次
-    //! `condition(component, predicate=enchantments)`；③ wiki 把它列为 `condition` 的一种
-    //! property 类型（带 `predicate` / `value` 两个字段）。
-    //!
-    //! 反转的事实：**官方客户端数据从来没用过它**——1.21.4 / 1.21.8 / 1.21.9 / 1.21.10 /
-    //! 1.21.11 / 26.2 六个 jar 的 `items/*.json`（各 1385–1537 个定义）里
-    //! `property: minecraft:component` 出现 **0** 次，`levels` 出现 **0** 次。原版自己不需要
-    //! 「按附魔换模型」，所以从 jar 侧**无法**交叉验证这个 property 的存在性；55 / 69 两档能
-    //! 工作，靠的是那四个真实包。
-    //!
-    //! ## 映射规则（本任务实际实现的）
-    //!
-    //! | OptiFine | 1.21.4+ 物品定义 | 需要 ≥55 |
-    //! |---|---|---|
-    //! | `items=a,b` + `nbt.CustomModelData=N` + `texture=T` | `items/<a>.json` 与 `<b>.json` 各并一条 `range_dispatch(property = custom_model_data)` 阈值 `N` → 生成的 `cit` 模型（外层 `condition(has_component)` 守卫） | 否（46 即可） |
-    //! | `enchantments=` / `enchantmentIDs=` + `enchantmentLevels=N` | `condition(component, predicate=enchantments)`，`value:[{enchantments: [...], levels}]`（**附魔名永远是数组**，长度 1 也是） | **是** |
-    //! | 同上但没写 `enchantmentLevels=` | 同上但 `levels` 整个省略（=「有这附魔就行，任何等级」） | **是** |
-    //! | `damage=0` / `damage=0-10`（绝对值/绝对区间） | `condition(component, predicate=minecraft:damage)`，`value:{"damage":N}` 或 `{"damage":{"min":0,"max":10}}`；**百分比与 damageMask 跳过** | **是** |
-    //! | `hand=main\|off` | `select(display_context)` 的 `cases[].when` 用**数组**列出该手对应的渲染上下文 | 否 |
-    //! | `model=M`（`M` 是包内模型 json） | 把该 json **复制**到 `models/cit/<相对路径>.json` 并把其中 `textures` 的相对引用改写成搬好的 `cit/...` 贴图 | 否 |
-    //! | `texture=T` | 生成 `models/cit/<相对路径>.json`（`parent` 按贴图名后缀选 handheld/generated），贴图搬到 `textures/cit/<相对路径>.png` | 否 |
-    //! | `matchItems=bow` + `texture.bow_*` | 按**原版弓的定义**重建 `using_item` → `range_dispatch(use_duration)` 链条，叶子换成 CIT 模型 | 否 |
-    //! | `matchItems=crossbow` + `texture.crossbow_*` | 按**原版弩的定义**重建 `using_item` / `charge_type` / `crossbow/pull` 链条；仅 46（1.21.4）与 64+（1.21.7-1.21.8 起）有官方 jar 模板，55/63 跳过 | 否 |
-    //! | `type=enchantment\|armor\|elytra` / `items=` 空 / 没有 CMD 也没有其它条件 / `nbt.*`（非 CMD）/ `damage=` 百分比 / `damageMask=` / 其他 `damage` 断档列表 / `stackSize=` / `components.*` / 数字附魔 id / 只有 `enchantmentLevels` 没有附魔名 / `model.<状态>=` | **跳过**（记 note，写清是哪一条拦下的、为什么） | — |
-    //!
-    //! 伤害条件与附魔条件共用 `minecraft:component` 的 55 门槛；`damage` predicate 用的是
-    //! **当前已损失耐久**，和 OptiFine 的 `damage=` 语义一一对应。百分比依赖每个物品的最大
-    //! 耐久，跨物品无法静态展开；`damageMask` 是按位掩码，目标侧没有对应。
-    //!
-    //! ## 为什么以前写「附魔转不了」，现在能转了（这条是**改了结论**，不是改了措辞）
-    //!
-    //! 旧版本的文件头写：
-    //!
-    //! > 硬把 `enchantments=` 翻成 `has_component(minecraft:enchantments)` 是错的——会变成
-    //! > 「只要有任何附魔就换皮」。
-    //!
-    //! **推理是对的，结论过时了。** `has_component` 只能问「这个组件在不在」，确实会把
-    //! 「锋利 5」放宽成「有附魔就行」。但 1.21.5 起有 `condition(component)`，它带
-    //! `predicate` + `value` 两个字段，而 `minecraft:enchantments` 那个 predicate 的
-    //! `levels` 既能写区间 `{"min":4}` 也能写**精确值** `{"min":4,"max":4}`：
-    //!
-    //! ```json
-    //! { "type": "minecraft:condition", "property": "minecraft:component",
-    //!   "predicate": "minecraft:enchantments",
-    //!   "value": [{ "enchantments": ["minecraft:sharpness"], "levels": { "min": 5, "max": 5 } }],
-    //!   "on_true": {...}, "on_false": {...} }
-    //! ```
-    //!
-    //! **`enchantments` 永远是数组**（上面这个方括号是 2026-10 修紫黑格时补的）：
-    //! 1.21.5 的 `kw$a` 与 1.21.10 的 `la$a` 都是 `Codec.listOf(bu.a)`，裸字符串会报
-    //! `Not a json array`，整份物品定义作废。下面「目标侧形状的实测数字」里那
-    //! 153 次 `enchantments` **不能当作写法证据**——三个 1.21.10 样本包用客户端
-    //! codec 解析时同样报这个错，它们本身是坏的。
-    //!
-    //! 也就是说「附魔 + 等级」这个二维条件是**精确可表达**的，一个等级都不会放宽。
-    //! 等级链的**次序**仍然参考 `[1.21.10]锋利显示+金剑耐久(1).zip`：同一个附魔按
-    //! 等级从高到低嵌套、靠 `on_false` 串起来（本任务照这个次序生成）。
-    //!
-    //! ## 目标侧形状的实测数字（四个样本包，递归统计 `items/*.json`）
-    //!
-    //! | building block | 合计 | 用在哪 |
-    //! |---|---|---|
-    //! | `minecraft:model` | 1148 | 叶子 |
-    //! | `minecraft:condition` | 334 | 全部是 `property: minecraft:component` |
-    //! | `minecraft:composite` | 92 | 叠加（HUD 数字） |
-    //! | `minecraft:select` | 95 | `display_context` 37 / `trim_material` 58 |
-    //! | `minecraft:dye` | 96 | 皮革染色 tint |
-    //! | `minecraft:range_dispatch` | 3 | `damage` 1 / `use_duration` 2 |
-    //! | `minecraft:empty` | 30 | 「不画」 |
-    //!
-    //! predicate 侧：`potion_contents` 179 次、`enchantments` 153 次。
-    //!
-    //! ## `composite` 为什么**不**用在本任务里（和最初设想相反，有实测依据）
-    //!
-    //! 四个样本包里的 `composite` 都是「原模型 + HUD 叠加层」，那是**新创作**（在图标上叠一个
-    //! 等级数字），不是 OptiFine 语义的翻译。OptiFine CIT 的 `texture=` / `model=` 是
-    //! **整张换掉**，证据是验证包里 `model=` 指向的模型 json 本身：
-    //!
-    //! ```json
-    //! // optifine/cit/sharpdiasword/s2.json
-    //! { "parent": "item/handheld", "textures": { "layer0": "./s2" }, "display": {...} }
-    //! ```
-    //!
-    //! 它是一套**自带 parent 与 layer0 的完整外观**（`item/handheld` 的手持变换都在里面），
-    //! 不是叠加层。真按 composite 处理，玩家会看到原版贴图与 CIT 贴图**重叠**（验证包里
-    //! 32×32 的 CIT 图有 20%–25% 不透明像素，双份必然穿帮）。所以本任务一律**替换**，
-    //! 与原实现处理 `nbt.CustomModelData` 的方式一致。
-    //!
-    //! 「只想在图标角上叠一个小标记」这种**纯覆盖层**意图的 CIT 无法与「替换」区分
-    //! （实测：验证包里最薄的弓贴图 72% 全透明，一张正常的手持剑也有 75% 透明，
-    //! 用透明度比例判形状不可靠），因此不做自动判定——如实按替换处理。
-    //!
-    //! ## 优先级（OptiFine 官方文档的原文顺序）
-    //!
-    //! > If multiple properties files match the same item, the highest weighted one is used.
-    //! > In the event of a tie, the properties filenames are compared next.
-    //!
-    //! 因此规则先按 **`weight` 降序、路径升序**排序，再按这个顺序从外到内嵌套
-    //! （最外层 = 最高优先级）。同一物品的多条规则因此都活着，而不是互相覆盖。
-    //!
-    //! ## 与 CMD 数字的对接点（**这里踩过紫黑格的坑，别改回 `select`**）
-    //!
-    //! 1.20.5 起 `CustomModelData` 变成 `minecraft:custom_model_data` **组件**；
-    //! 1.21.4 起组件是 `floats` / `flags` / `strings` / `colors` 四个列表。
-    //! 老式数字 CMD 由数据升级落到 **`floats[0]`**，而数字阈值表在物品定义里的
-    //! 入口是 **`range_dispatch` + `property: custom_model_data` + `index: 0`**
-    //! （客户端 1.21.4 `hcq` 实际读 `cza.a(index)` → `List<Float>`）。
-    //!
-    //! `select` 的 `custom_model_data` property 是**另一个东西**：它读
-    //! `strings[index]`（`cza.c(int)` → `List<String>`），case 的 `when` 必须是
-    //! 字符串。用它接数字 CMD 会让整份 `items/<物品>.json` 解析失败，客户端回落到
-    //! missing model——就是用户看到的紫黑格。`nbt.CustomModelData=7` 请走
-    //! `range_dispatch`，形状见 [`super::custom_model_data_dispatch`]。
 
     use super::*;
     use std::collections::{BTreeMap, BTreeSet};
@@ -165,7 +21,6 @@
     /// 但它挂在 `(7,8)` 边上——而**现代转换路径根本不经过那条边**
     /// （34→55 的路径是 34→42→46→55）。所以 `mcpatcher/cit/**` 会原样留在包里。
     ///
-    /// 实测教训：本任务最初只扫 `optifine/`，端到端用例里 CIT 一条都没转出来，
     /// 产物里 `mcpatcher/` 原封不动——**而任务自己报告"没有 CIT"**，一声不响。
     /// 因此这里把两个根都扫，**不依赖那条永远不跑的改名边**。
     const ROOTS: [&str; 2] = [
@@ -355,7 +210,6 @@
     /// 所以 `main` 要带上 `gui`。
     ///
     /// **未确认的部分**：地面上的掉落物（`ground`）、展示框（`fixed`）、戴在头上（`head`）
-    /// 这些「没有手」的上下文，OptiFine 到底还看不看 `hand=` 没有实测依据。本任务让它们
     /// 一律落到 `fallback`（= 原版外观），也就是「只在第一/第三人称区分手」——
     /// 宁可少给一张自定义贴图，也不把条件放宽到不该命中的上下文。
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -474,7 +328,6 @@
 
     /// OptiFine 的「列表字段」分隔符**同时**是逗号和空白。
     ///
-    /// 踩过的坑：旧实现只按 `,` 切，于是 `matchItems=diamond_sword iron_sword`
     /// （官方文档里 `enchantments=minecraft:silk_touch sharpness smite` 就是**空格**分隔）
     /// 会变成一个名叫 `diamond_sword iron_sword` 的假物品名，产物里凭空多出一个
     /// 永远加载不到的定义。
@@ -834,7 +687,6 @@
             }
         }
         // `model=` 与 `texture.<状态>=` 同时出现：前者给整张模型、后者给某个状态的贴图，
-        // 两者叠起来到底谁盖谁没有实测样本，不猜。
         if properties.contains_key("model") && !state_textures.is_empty() {
             unsupported.push(
                 "model= + texture.<状态>=（同时给整张模型和分状态贴图：叠加语义无实测样本）".to_string(),
@@ -896,7 +748,6 @@
     ///
     /// 为什么必须补扩展名：OptiFine 文档的 `texture=` 示例就**不带**扩展名
     /// （`texture=excalibur -> optifine/cit/excalibur.png`），验证包里的
-    /// `texture=bow` / `texture=q3` 同样不带。旧实现只按原样查，于是这类规则
     /// **一条都找不到贴图**而被静默跳过（验证包 7 条弓/弩规则全中）。
     fn texture_candidates(directory: &str, raw: &str) -> Vec<String> {
         let names: Vec<String> = if raw.to_ascii_lowercase().ends_with(".png") {
@@ -968,7 +819,6 @@
     /// 踩过的坑：`255axe/gold_axe.properties` 写 `model=golden_axe`，而包里**同时**有
     /// `optifine/cit/255axe/golden_axe.json`（CIT 自己的大斧模型，layer0=`./mrf0`）和
     /// `models/item/golden_axe.json`（包作者给出的原版斧模型）。按 OptiFine 的
-    /// 「路径相对 properties 文件」规则，前者才是作者指的那张；顺序写反就会静默用错模型。
     fn model_candidates(directory: &str, raw: &str) -> Vec<String> {
         let name = raw.trim();
         let mut out: Vec<String> = Vec::new();
@@ -1228,7 +1078,6 @@
 
     /// 没有既有定义时，物品的**默认外观**。
     ///
-    /// 为什么不能一律用「自指模型」：`items/bow.json` 一旦被我们写出来，就**接管**了原版
     /// 那张定义（客户端不会把包里的定义与原版的合并）。若默认分支写成
     /// `{"type":"model","model":"minecraft:item/bow"}`，未附魔的弓会永远停在静态贴图上，
     /// **拉弦动画整段消失**。所以对有已知状态链的物品，默认分支用**原版那张链**。
@@ -1254,23 +1103,11 @@
                 //
                 // ## 为什么单个附魔也要写成数组（2026-10 的紫黑格根因）
                 //
-                // 旧实现照抄了样本包里的 `"enchantments": "minecraft:flame"`（裸字符串），
                 // 并在 `ids.len() == 1` 时写成字符串。**这是错的**，而且错得很隐蔽：
                 //
                 // * 1.21.5 客户端 `kw$a`：`Codec.listOf(bu.a).xmap(...)`——`listOf`
                 //   要求 JSON 数组，裸字符串直接报 `Not a json array: "minecraft:power"`；
                 // * 1.21.10 客户端 `la$a`：同一行 `Codec.listOf(bu.a)`，同样的错误；
-                // * 用两个版本的真实客户端 codec 解析本任务产物，**bow / diamond_sword /
-                //   golden_axe 三份定义全部 FAIL**；把 `enchantments` 改成数组后，错误
-                //   才从「Not a json array」变成「Can't access registry」（后者是离线
-                //   校验器没有加载附魔注册表，与定义本身无关）。
-                //
-                // 整份 `items/<物品>.json` 解析失败 ⇒ 该物品回落到 missing model
-                // （紫黑格）。所以这里**无条件**写数组：单个附魔是长度 1 的数组，
-                // 多附魔是长度 N 的数组；两种目标格式（55 / 69）都接受。
-                //
-                // **不要**照样本包写裸字符串——那三个 1.21.10 样本包本身用客户端
-                // codec 解析同样报 `Not a json array`，它们是错的，不是证据。
                 let mut predicate = serde_json::Map::new();
                 let enchantments = serde_json::Value::Array(
                     ids.iter().cloned().map(serde_json::Value::from).collect(),
@@ -1549,7 +1386,6 @@
         // **数字 CMD 只能写成 `range_dispatch`，绝不能写成 `select`。**
         //
         // 这是 2026-10 修掉的一个真实故障（用户侧的紫黑格 = 缺失贴图 = 物品定义
-        // 整份解析失败）：旧实现写的是
         //
         // ```json
         // { "type": "minecraft:select", "property": "minecraft:custom_model_data",
@@ -1557,22 +1393,6 @@
         // ```
         //
         // 而客户端对 `select` 的 `custom_model_data` property **读的是 strings
-        // 列表**（1.21.4 `hdd` 返回 `cza.c(index) -> List<String>`，值 codec 是
-        // `Codec.STRING`）。数字 `when` 因此解析失败，整个 `items/<物品>.json`
-        // 作废 ⇒ 该物品在所有上下文里都是 missing model（紫黑格）。DFU 实测：
-        // `Codec.STRING.parse(JsonOps, 7)` → `Not a string: 7`。
-        // 数字阈值必须走 `range_dispatch`（`custom_model_data` property 读
-        // `floats[index]`），完整形状与证据见 [`super::custom_model_data_dispatch`]。
-        //
-        // 并入策略（两种 base 形状都合法）：
-        //  * `generate_item_definitions` 已经写过
-        //    `condition(has_component) → range_dispatch` 守卫：把新条目**并进同一张
-        //    表**。不能再套一层同形守卫——外层 range_dispatch 会把内层更高的阈值
-        //    "截胡"（CIT 写 5、旧 overrides 写 100 时，CMD=100 会命中 5），
-        //    那是丢数据，不是嵌套。
-        //  * 其它形状（自指默认定义、作者手写的字符串 CMD `select`、……）：用共用
-        //    实现包一层，`fallback` 仍是 base；字符串 select 对数字 CMD 本来就返回
-        //    null，外层数字表不会与它冲突。
         if !plan.cmds.is_empty() {
             plan.cmds.sort_by_key(|entry| entry.threshold);
             // 同一阈值只留第一条：OptiFine 对同类冲突没有定义，静默取一个
@@ -1584,7 +1404,6 @@
                 }
                 unique.push(entry);
             }
-            // 已有数字表里的阈值：重复的留给旧表（CIT 不覆盖作者已写好的同一档）。
             let existing_thresholds = existing_cmd_thresholds(&base);
             let fresh: Vec<(u64, serde_json::Value)> = unique
                 .iter()
@@ -1747,7 +1566,6 @@
         //
         // 踩过的坑：先搬贴图/写模型再判断「这条能不能转」，跳过时就会在产物里留下
         // 孤儿 `models/cit/crossbow/q3.json` + `textures/cit/crossbow/q3.png`
-        // （实测第一版就是这样，31 个模型里多出一个没人引用的弩模型）。
         // 跳过必须是**零副作用**的。
         if !rule.state_textures.is_empty() {
             let item_kind = if rule.items.len() == 1 {
@@ -2097,7 +1915,6 @@
 
         /// **空格分隔也是合法列表分隔符**（OptiFine 文档里的示例就是空格分隔）。
         ///
-        /// 踩过的坑：旧实现只按 `,` 切，`matchItems=diamond_sword iron_sword`
         /// 会变成一个名叫 `diamond_sword iron_sword` 的假物品。
         #[test]
         fn space_separated_lists_are_split_not_glued() {
@@ -2158,7 +1975,6 @@
 
         /// **端到端**：`texture=` 形式 → 生成 `models/cit/...` + 物品定义里的数字 CMD 表。
         ///
-        /// **这里刻意断言 `range_dispatch` 而不是 `select`**：旧实现写 `select` +
         /// 数字 `when`，客户端会因 `Codec.STRING` 解析失败把整份定义判为无效，
         /// 物品变成紫黑格。断言形状就是在钉住那个故障不会回来。
         #[test]
@@ -2340,7 +2156,6 @@
             assert_eq!(root["on_false"]["model"], "minecraft:item/stick");
         }
 
-        /// 同一阈值已经在旧表里时**不重复写**（CIT 不覆盖作者已写好的同一档）。
         #[test]
         fn duplicate_threshold_is_not_added_twice() {
             const EXISTING: &str = r#"{

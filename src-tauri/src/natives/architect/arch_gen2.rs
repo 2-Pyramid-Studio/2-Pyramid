@@ -1,11 +1,9 @@
     use super::*;
     use image::imageops;
 
-    /// `UImage` 目录：与旧实现同一个解析函数（含「找不到就在用户文档建默认目录」的副作用）。
     fn uimage_dir() -> Option<std::path::PathBuf> {
         match crate::image_utils::get_uimage_path() {
             Ok(p) => Some(p),
-            // 旧实现这里只打日志、**不中止**；调用方各自决定「没有覆盖图时怎么办」。
             Err(e) => {
                 crate::log_info!("UImage path not available: {}", e);
                 None
@@ -13,7 +11,6 @@
         }
     }
 
-    /// 旧 `converters/ui/smithing_ui.rs`：由 `gui/container/anvil.png` 生成 `smithing.png`。
     pub mod smithing {
         use super::*;
 
@@ -44,7 +41,6 @@
             }
             let mut img: RgbaImage = (*tx.image(ANVIL)?).clone();
             let (width, height) = img.dimensions();
-            // 非方形 → 跳过（旧实现 return Ok(())）
             if width != height {
                 return Ok(Outcome::default());
             }
@@ -53,7 +49,6 @@
                 None => return Ok(Outcome::default()),
             };
 
-            // 取一个采样像素色填满覆盖框（旧实现：逐像素 put_pixel）
             let fill_color = *img.get_pixel(5 * factor, 4 * factor);
             for x in (10 * factor)..(169 * factor) {
                 for y in (5 * factor)..(37 * factor) {
@@ -83,7 +78,6 @@
                 None => crate::log_info!("UImage path not available, skip smithing overlay"),
             }
 
-            // 透明框：静态坐标，**不乘 factor**（旧实现如此）
             let transparent = image::Rgba([0, 0, 0, 0]);
             for x in 0..110 {
                 for y in 166..198 {
@@ -101,14 +95,12 @@
         }
     }
 
-    /// 旧 `converters/textures/fish_bucket.rs`：`item/water_bucket.png` → 6 个鱼桶。
     pub mod fish_bucket {
         use super::*;
 
         const ITEMS: &str = "assets/minecraft/textures/item";
         const WATER: &str = "assets/minecraft/textures/item/water_bucket.png";
 
-        /// 逐条照抄旧实现的顺序
         const FISH: [&str; 6] = [
             "axolotl",
             "cod",
@@ -135,14 +127,12 @@
                 return Ok(Outcome::default());
             }
 
-            // 旧实现：`get_uimage_path().map(|p| p.join("water_bucket")).ok()`
             // ——解析失败时**每个**鱼桶都 continue（水桶拷贝仍然发生）
             let overlay_dir = uimage_dir().map(|p| p.join("water_bucket"));
 
             let mut outcome = Outcome::default();
             for fish in FISH {
                 let output_path = format!("{ITEMS}/{fish}_bucket.png");
-                // 旧实现是 fs::copy：逐字节复制已解码的源（同一张 RGBA 重新编码）
                 tx.put_image(&output_path, &base)?;
                 outcome.changed += 1;
 
@@ -179,7 +169,6 @@
     ///
     /// 两个任务都已派发。`generate_smithing_ui` 需要**放在旧批次之前**
     /// （计划里它早于 Surgeon 的 `fix_smithing2_villager2_ui`，后者会重新派生并覆盖
-    /// `container/smithing.png`），这条由驱动里的 `EARLY_NATIVES` 名单落实，见 §9.52。
     pub fn lookup(name: &str) -> Option<(TaskDecl, PilotFn)> {
         match name {
             "generate_smithing_ui" => Some((smithing::decl(), smithing::run)),

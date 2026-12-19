@@ -10,48 +10,6 @@
     //! { "parent": "item/bow",
     //!   "overrides": [
     //!     { "predicate": { "pulling": 1 },          "model": "item/bow_pulling_0" },
-    //!     { "predicate": { "custom_model_data": 7 }, "model": "mypack:item/ruby_bow" } ] }
-    //! ```
-    //!
-    //! 1.21.4（46）起，**`overrides` 不再被读取**。物品到模型的选择被搬进了新文件
-    //! `assets/<ns>/items/<name>.json`，用一棵「模型节点树」描述。因此旧包一旦转到 46+，
-    //! **弓的拉弦、时钟 / 指南针的帧动画、皮革甲染色、盔甲纹饰、以及所有
-    //! `CustomModelData` 自定义物品全部失效**——本任务就是把它们接回去。
-    //!
-    //! ## 两件事，两种做法
-    //!
-    //! | 旧写法 | 新版对应 | 本任务怎么接 |
-    //! |---|---|---|
-    //! | `overrides` 只用了**原版谓词**（`pulling` / `pull` / `cast` / `time` / `angle` / `trim_type` / `damage` …） | 官方定义里本来就是这些 `condition` / `range_dispatch` / `select` 节点 | **用官方默认定义**（从客户端 jar 提取，见 [`TABLE`]） |
-    //! | `overrides` 用了 **`custom_model_data`** 谓词 | `minecraft:range_dispatch` 的 `property: "minecraft:custom_model_data"`（外层再套 `condition(has_component)`） | **就地生成**（[`super::custom_model_data_dispatch`]），因为官方定义里当然没有作者自己的 CMD 表 |
-    //!
-    //! 第二行是**这一块能力的核心价值**：作者的 CMD 表是包自己的数据，任何参考表都不可能预先收录。
-    //!
-    //! ## 参考数据从哪来
-    //!
-    //! 「原版默认定义长什么样」是 **Mojang 的数据**（时钟 64 帧、指南针 32 帧、纹饰 11 材质 × N 件），
-    //! 手写必错。数据落在同目录的 `item-definitions.json`，由 `tools/gen-item-definitions.py`
-    //! **从官方客户端 jar 重新提取**（脚本读 jar 自报的 `pack_version.resource` 当格式号）。
-    //!
-    //! **为什么不抄现成实现的数据文件**：那是**许可**问题——本项目是 MIT，
-    //! 而那份实现是 GPL-3.0-only，其数据文件随其仓库分发、受同一许可覆盖。
-    //! 从官方 jar 重生成同时满足「权威」「可复现」「无许可风险」。
-    //!
-    //! ## 已知边界（不回避）
-    //!
-    //! * **`overrides` 里的非 CMD 谓词**（`damage` 作为"受损"布尔、`nbt.*`、`enchantments`）
-    //!   没有对应的新版 property。这类条目**不被转换**：模板原样来自官方，作者那部分条件
-    //!   就丢了（物品退回官方默认外观，而不是变成紫黑格）。**这是有意的降级**，
-    //!   因为把 `enchantments=sharpness` 硬翻成"有任何附魔"会把精确条件放宽成近似条件，
-    //!   比不转换更糟（玩家看到错误贴图且无从察觉）。
-    //! * **`minecraft:special` 定义不收录**（床 / 箱子 / 旗帜 / 盾 / 潜影盒 / 潮涌核心……）：
-    //!   它们由客户端硬编码渲染器画，外观**无法**被物品模型定义改写。
-    //! * **不生成模型几何**：`assets/minecraft/models/item/*` 一律不动（作者的模型文件
-    //!   本来就还在包里，定义只是把它们重新引用回来）。
-    //! * 若作者把 `overrides` 放在**别的文件名**的模型里（不是以物品命名），本任务按物品名对不上，
-    //!   不会为它生成定义。
-    //! * 本任务**不改写**物品定义里官方模板的内容——除了把作者的 CMD 表包在最外层。
-    //!   也就是说"官方默认外观"永远是逐字节的官方数据，不存在"手写推导"的成分。
 
     use super::*;
     use std::collections::BTreeMap;
@@ -73,9 +31,6 @@
     /// 因此不需要重复执行。
     ///
     /// **这个值是从 `pack.mcmeta` 读出来的目标格式**，不是源格式——驱动在管线一开始
-    /// 就把 `pack.mcmeta` 写成目标格式（`native_run` 里的 §9.155）。这一点很关键：
-    /// 在 §9.155 之前，任务读到的其实是**源**格式，于是本任务在真实转换里
-    /// **整段空转且不报错**（实测由 `modern_item_definitions_survive_the_whole_pipeline` 抓出）。
     const FIRST_MODERN_FORMAT: u32 = 46;
 
     /// 一份格式档：某个 pack_format 上的官方物品定义模板。

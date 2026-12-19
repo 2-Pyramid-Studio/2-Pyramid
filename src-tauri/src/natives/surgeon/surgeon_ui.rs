@@ -46,7 +46,6 @@
         }
     }
 
-    /// 旧 `converters/ui/sub_hand.rs`。
     pub mod sub_hand {
         use super::*;
 
@@ -79,7 +78,6 @@
         }
     }
 
-    /// 旧 `converters/ui/creative.rs`。
     pub mod creative {
         use super::*;
 

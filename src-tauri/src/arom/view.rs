@@ -1,8 +1,6 @@
 //! L2：按需类型化视图。
 //!
-//! 存储只管条目与字节；类型化视图**按需解析、缓存、写入即失效**（`astray-arom-model.md` §6）：
 //!
-//! * `pack.mcmeta` —— 收编现状的两套实现（`converters/version_converter.rs:294/:341`
 //!   与 `foray/mcmeta.rs:82`）；
 //! * 贴图 —— `image(path)` 返回 `Arc<RgbaImage>`，取代「以磁盘路径为键」的缓存；
 //! * 未识别的类型退化为原始字节/文本/JSON 视图，**不付解析成本**；
@@ -79,7 +77,6 @@ impl PackMeta {
         self.pack_format.or(self.min_format)
     }
 
-    /// 现状写路径规则（`converters/version_converter.rs:363–390`）：目标 ≥ 69 时只写
     /// `min_format`/`max_format`，不再写 `pack_format`。
     pub fn wants_min_max_format(target: u32) -> bool {
         target >= 69
@@ -105,10 +102,8 @@ pub struct ViewCache {
     version: u64,
     mcmeta: HashMap<String, Arc<PackMeta>>,
     images: HashMap<String, Arc<RgbaImage>>,
-    /// **条目表缓存**（§9.153）。
     ///
     /// `PackView::entries()` 是**从零重建**整张表：把 base 的全部条目插进 `BTreeMap`，
-    /// 再逐层套用改名规则（`map_forward_all`）与写入/墓碑。真实包实测（debug）：
     /// **19 次调用累计 2.719s，占全流程 4.764s 的 57%**——每次约 143ms。
     ///
     /// 而它的结果**只依赖已提交的层**，因此同一包版本内完全可复用。最典型的浪费是

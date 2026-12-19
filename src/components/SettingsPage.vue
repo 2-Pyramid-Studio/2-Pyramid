@@ -1204,7 +1204,6 @@ const CATEGORIES = [
   { id: 'convert',    icon: 'ri-swap-box-line',       groups: ['convert'] },
   { id: 'notify',     icon: 'ri-notification-3-line', groups: ['notification'] },
   // remixicon 里既没有 ri-animation-line 也没有 ri-motion-line —— 写错不会报错，
-  // 只会渲染出 0×0、content:none 的空 <i>，不实测量就永远发现不了。
   // 这个类名是对着 remixicon.css 里的 ::before 定义逐个核过的。
   { id: 'motion',     icon: 'ri-shining-line',        groups: ['animationSpeed'] },
   { id: 'update',     icon: 'ri-information-line',    groups: ['version'] },
@@ -2381,8 +2380,6 @@ const onThemeReset = async () => {
  * 这里的 animation 就会重播 —— 不需要额外的事件或 JS。
  *
  * 顺序是「先分组容器、后行内容」：容器 520ms 落位，行在容器内再错开 30ms。
- * 用 animation 而不是 transition：transition 需要状态前后都存在，
- * 重挂载的元素没有「之前」，只有 animation 能表达入场。
  */
 .stage-panel > section.settings-group {
   /* backwards 而不是 both —— 见 Workbench 的 .stage-swap 说明：
@@ -2440,9 +2437,6 @@ const onThemeReset = async () => {
 /*
  * 动效预览带。
  *
- * 五根竖条按 --motion-stagger-* 依次升起。这三个变量由
- * .page-shell[data-anim-speed] 定义，预览带位于其内部、直接继承，
- * 所以它播的就是当前档位的真实快慢，而不是另做一套示意动画。
  */
 .anim-preview {
   display: inline-flex;

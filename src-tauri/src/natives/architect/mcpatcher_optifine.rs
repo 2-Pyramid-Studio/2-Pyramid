@@ -11,7 +11,6 @@
     }
 
     pub fn run(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
-        // 与旧实现一致：源不存在 → 跳过；目标已存在 → 跳过（不合并）
         if !tx.has_prefix(FROM)? {
             return Ok(Outcome::default());
         }

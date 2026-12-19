@@ -106,14 +106,12 @@ function rollInk() {
  * 切换主题，带「墨水泼洒」的揭示动画。
  *
  * 用 View Transitions：浏览器给旧画面拍一张快照，新主题渲染在下层，
- * 然后我们用一个遮罩把快照揭开。好处是不用给每个元素挂过渡 ——
  * 那种做法要遍历整棵树，这里只有一次合成。
  *
  * 不支持时（老 WebView）回落到原来的颜色过渡，不会变成硬切。
  *
  * 文本刷新已移除。它做不到和墨水同步：View Transition 期间
  * `::view-transition-new(root)` 显示的是一张**冻结的新内容快照**，
- * 此刻对 DOM 做的动画不会被渲染（实测差异 0 像素）。只能等 `.finished`
  * 之后再做，那就成了两个分开的节拍 —— 与其硬凑，不如不做。
  */
 function revealTheme(applyNext: () => void) {

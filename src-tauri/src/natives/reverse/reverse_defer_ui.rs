@@ -13,7 +13,6 @@
         Ok(outcome)
     }
 
-    /// 立即「恢复」：读源、写目标（**覆盖**，旧实现无守卫）、删源。
     fn restore(tx: &mut Tx<'_>, from: &str, to: &str) -> Result<bool, AromError> {
         if !tx.exists(from) {
             return Ok(false);
@@ -52,8 +51,6 @@
             let paths: Vec<String> = VARIANTS.iter().map(|n| format!("{ITEM}/{n}")).collect();
             let refs: Vec<&str> = paths.iter().map(|p| p.as_str()).collect();
             let mut outcome = defer_paths(tx, &refs)?;
-            // 顺序照抄旧实现：先登记删除，再做立即改名（`oak_sign.png` 同时在列表里，
-            // 清理点仍会把它删掉——这是旧实现的真实行为，不能"顺手修正"）
             if restore(tx, &format!("{ITEM}/spruce_sign.png"), &format!("{ITEM}/oak_sign.png"))? {
                 outcome.changed += 1;
                 outcome.notes.push("spruce_sign -> oak_sign".into());

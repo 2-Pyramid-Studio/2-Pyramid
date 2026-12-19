@@ -45,7 +45,6 @@
 
         pub fn run(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
             let mut outcome = Outcome::default();
-            // 立即恢复（旧实现是 fs::rename，非延迟）
             if tx.exists(BACKUP) {
                 let bytes = tx.read(BACKUP)?.unwrap_or_default();
                 tx.put(VILLAGER, bytes)?;
@@ -122,7 +121,6 @@
             }
             let spruce = format!("{ITEMS}/spruce_boat.png");
             let boat = format!("{ITEMS}/boat.png");
-            // 旧实现带守卫：目标已存在就不改名（不覆盖）
             if tx.exists(&spruce) && !tx.exists(&boat) {
                 let bytes = tx.read(&spruce)?.unwrap_or_default();
                 tx.put(&boat, bytes)?;
@@ -160,7 +158,6 @@
         ]
     );
 
-    /// 带 `.png.mcmeta` 附属的延迟删除（planks 家族的旧实现：本体与附属各删一次）。
     macro_rules! defer_with_meta_pilot {
         ($m:ident, $task:literal, [$($p:literal),*]) => {
             pub mod $m {

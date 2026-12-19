@@ -25,7 +25,6 @@
         ("copper.png", "copper_layer_2.png"),
     ];
 
-    /// 旧实现逐条 `fs::rename`：**无守卫、覆盖**。
     fn move_file(tx: &mut Tx<'_>, from: &str, to: &str) -> Result<bool, AromError> {
         if !tx.exists(from) {
             return Ok(false);

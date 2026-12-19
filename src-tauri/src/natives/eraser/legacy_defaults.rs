@@ -10,56 +10,6 @@
 //! * 1.13 起 `blockstates` 的 `variants` 语义/属性名变了（如 `facing`/`axis` 的取值集合），
 //!   旧 JSON 引用的模型路径在 1.13 之后可能已重命名或结构不同 → **紫黑方块**；
 //! * 旧 `models/block/*` 的 `parent` 链/元素旋转在新版里几何含义变化 → **错误几何**；
-//! * `models/item/*` 的 `display`（手持/掉落姿态）在新版被重定标 → **手持大小异常**。
-//!
-//! 修法只有一条：**停用（删除）未修改的旧原版 JSON**，让目标版本用自己 jar 里的定义；
-//! 同时必须**保留作者改过的**（改了贴图引用/几何的自定义模型）。
-//!
-//! ## 怎么识别"未修改的旧原版"
-//!
-//! 数据表 `legacy-defaults.json`（与数据队友/`tools/gen-mc-reference.py` 的契约，编译期
-//! `include_str!` 内嵌）：
-//!
-//! ```text
-//! legacy["2"|"3"][ "models"|"blockstates" ][ 包根相对路径 ] = [ 规范化 JSON 的 sha256, ... ]
-//! target_missing[目标 format] = { "models": [...], "blockstates": [...] }
-//! ```
-//!
-//! **路径键是包根相对路径，不带 `assets/minecraft/` 前缀**（例如 `models/block/cube_all.json`、
-//! `blockstates/stone.json`）——数据生成器（`tools/gen-mc-reference.py`）按 jar 内路径写表；
-//! 而 `run` 从 `tx.list` 拿到的是**包内全路径**（`assets/minecraft/models/...`），因此查表前
-//! 必须 `strip_prefix("assets/minecraft/")` 换算（见 `run_with_tables`）。
-//!
-//! 对包内每个 `models/**`/`blockstates/**` 的 `.json`：算规范化 JSON 的 sha256；
-//! 若命中 `legacy["2"]` **或** `legacy["3"]` 的该路径允许列表 → 判定"未修改的旧原版"。
-//! **两组都查**：任务不需要知道源包到底是 format 2 还是 3（注入条件已保证源是 2 或 3），
-//! 两组合并命中是安全的——同一路径在两组里都出现时 hash 不同，只有真正匹配的那组会命中。
-//!
-//! ## 为什么还要 `target_missing`
-//!
-//! 如果目标版本的原生 jar 里**没有**这个路径（版本间模型重命名/删除），直接删掉它不是
-//! "回退到原生"，而是"让引用的模型彻底消失"（同样会紫黑）。这种路径必须**保留**并记 note，
-//! 把缺失暴露出来，而不是用删除制造第二个故障。
-//! 数据是**按 kind 分开**的（`models` / `blockstates` 两个数组）：同一个相对路径字符串在两
-//! 个 kind 下语义不同，命中判断按文件所属 kind 查对应数组（缺失 → 保留）。
-//!
-//! ## 规范化（canonicalization）契约——必须与 Python 生成器逐字一致
-//!
-//! 1. 去 UTF-8 BOM；
-//! 2. 解析为 `serde_json::Value`；
-//! 3. 递归输出：对象 key 按 **Unicode 码点升序**（UTF-8 字节序等价），分隔符 `,`/`:`，
-//!    **无任何空白**；字符串用 serde_json 转义（非 ASCII 不转义）；数字保留 int/float
-//!    类型（`Number::to_string()`，即 `1` 仍是 `1`、`1.0` 仍是 `1.0`）；数组保序；
-//!    `true/false/null` 小写；
-//! 4. 取 UTF-8 字节的 sha256 十六进制小写。
-//!
-//! 跨语言一致性由 `legacy-defaults.fixtures.json` 的夹具证明（Python 生成器写 canonical+sha256，
-//! Rust 这里重算并逐条比对）。夹具文件是**数据队友拥有**的，本模块只读。
-//!
-//! ## 触发条件（由 `native_run::inject_legacy_models_task` 注入）
-//!
-//! `source_version ∈ {2,3}` 且 `target_version >= 4` 且 `target_version != 1000`。
-//! 任务本身再从 `pack.mcmeta` 读目标格式做二次防御：`target < 4 || target == 1000` 直接 no-op。
     use super::*;
 
     use std::collections::{BTreeSet, HashMap};
@@ -356,7 +306,6 @@
 
     /// 执行体（可注入数据表，供单测/夹具使用；生产路径与它共用同一份逻辑）。
     pub(crate) fn run_with_tables(tx: &mut Tx<'_>, tables: &Tables) -> Result<Outcome, AromError> {
-        // 目标格式：`run_native` 在管线开头（§9.155）已把 pack.mcmeta 改写成目标格式，
         // 因此这里读到的一定是本次转换的目标。读不到就保守 no-op——不知道目标绝不删。
         let target = match tx.view().mcmeta().ok().and_then(|m| m.effective_format()) {
             Some(target) => target,
@@ -417,7 +366,6 @@
             let Some(bytes) = tx.read(&path)? else {
                 continue;
             };
-            // 解析失败 / 非 JSON 内容 → 保留（自定义文件、损坏文件都不该被我们删）。
             let Ok(sha) = canonical_sha256(&bytes) else {
                 continue;
             };

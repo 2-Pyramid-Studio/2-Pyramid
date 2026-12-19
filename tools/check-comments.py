@@ -32,13 +32,13 @@ SKIP_DIRS = {"node_modules", "target", "dist", "release", ".git", ".worktrees", 
 
 PATTERNS = {
     "section-ref": re.compile(r"§\d"),
-    "historical-impl": re.compile(r"旧实现|旧闭包|旧管线|旧转换器"),
+    "historical-impl": re.compile(r"旧实现|旧闭包|旧管线|旧转换器|旧函数|旧表|对应旧|复刻旧|converters/"),
     "first-person": re.compile(r"我(?:们|发现|猜|认为|自己的)?"),
     "measured-narrative": re.compile(r"实测"),
-    "commented-code": re.compile(
-        r"^\s*(?:let |if |for |while |match |fn |return |const |var |function |class |[A-Za-z_][\w.]*\()"
-    ),
 }
+COMMENTED_CODE_PREFIX = re.compile(
+    r"^\s*(?:(?:let|if|for|while|match|fn|return|const|var|function|class)\b|[A-Za-z_][\w.]*\()"
+)
 
 
 def is_comment_line(line: str, ext: str, state: dict) -> bool:
@@ -64,8 +64,6 @@ def is_comment_line(line: str, ext: str, state: dict) -> bool:
         if s.startswith("<!--"):
             if "-->" not in s:
                 state["html_block"] = True
-            return True
-        if s.startswith("*") or s.startswith("*/"):
             return True
         return False
 
@@ -93,6 +91,7 @@ def scan_file(path: Path, max_block: int) -> list[tuple[int, str, str]]:
     findings: list[tuple[int, str, str]] = []
     block_start = 0
     block_len = 0
+    in_code_fence = False
 
     def flush_block():
         nonlocal block_start, block_len
@@ -109,12 +108,24 @@ def scan_file(path: Path, max_block: int) -> list[tuple[int, str, str]]:
                 block_start = lineno
             block_len += 1
             text = strip_comment(line)
+            if text.startswith("```"):
+                in_code_fence = not in_code_fence
+            matched = False
             for name, pattern in PATTERNS.items():
                 if pattern.search(text):
                     findings.append((lineno, name, text[:120]))
+                    matched = True
                     break
+            if (
+                not matched
+                and not in_code_fence
+                and COMMENTED_CODE_PREFIX.search(text)
+                and text.rstrip().endswith((";", "{", "}", "=", ",", "?", ")", "]", '"', "'"))
+            ):
+                findings.append((lineno, "commented-code", text[:120]))
         else:
             flush_block()
+            in_code_fence = False
     flush_block()
     return findings
 

@@ -93,18 +93,6 @@ pub struct AppConfig {
     /// 背景：用户报告 1.20.1 布吉岛包转 1.21.9–1.21.10 后弓与钻石剑是黑紫格
     /// （= 物品定义整份解析失败 ⇒ missing model）。2.203.0 已修掉一个**确定**的
     /// codec 错误（`enchantments` 裸字符串 → 数组：修复前真实客户端 codec 报
-    /// `Not a json array`，与黑紫症状吻合），但修复后用户仍报告黑紫。
-    ///
-    /// 离线 codec 复核（2026-10，真实 1.21.5 / 1.21.10 客户端 jar）：修复后的
-    /// `condition(property=minecraft:component, predicate=minecraft:enchantments,
-    /// value=[{enchantments:[...]}])` 在补上 `enchantment` 动态注册表
-    /// （RegistryOps，42 个从 jar 读出的真实附魔 id）后**解析通过**——形状本身
-    /// 不再是可复现的失败点。但本仓库没有实机渲染验证，用户报告的黑紫原因
-    /// **尚未复现**，也不能排除修复前的产物/缓存仍在使用。
-    ///
-    /// 所以这是**产品决策**（用户要求先止血），不是 codec 硬约束：默认不再生成
-    /// 这条路径；需要的用户在转换页显式打开，并自行在游戏内验证。关闭时两棵
-    /// CIT 源目录原样保留，装 OptiFine 的客户端仍会读取它们。
     pub convert_cit: Option<bool>,
     /// **是否把两棵 CIT 源目录整个删掉**（破坏性，`None` 视为 false）。
     ///
@@ -134,12 +122,6 @@ pub struct AppConfig {
     /// 转换产物经常被二次分发、用于排障；没有过程信息时，"这份包是哪一版、
     /// 用什么参数转的"只能靠猜。文件只有几百字节，且 Minecraft 客户端不读包根
     /// 目录里的未知文件（解析后果见 `legal/EULA.md` 的披露条款），因此默认开
-    /// 才能真正形成可追溯链。
-    ///
-    /// 但它终究是**往用户的包里写文件**，所以：① `legal/EULA.md` /
-    /// `legal/PRIVACY.md`（中英两份）必须同步披露；② 转换页有开关，关闭后产物
-    /// 里不会出现这个文件。配置里存一份（不是只写 localStorage），是为了让
-    /// 这个偏好跟着备份/重置/迁移走。
     pub write_gen_metadata: Option<bool>,
 }
 

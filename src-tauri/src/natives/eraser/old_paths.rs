@@ -1,6 +1,5 @@
     use super::*;
 
-    /// 与旧实现逐字对应的映射表。
     pub const MAPPINGS: [(&str, &str); 2] = [
         ("assets/minecraft/terrain.png", "assets/minecraft/block.png"),
         ("assets/minecraft/gui/items.png", "assets/minecraft/item.png"),

@@ -10,7 +10,6 @@
 //! * [`TaskDecl::check_write`] 供调试模式断言「写了自己没声明的路径」。
 //!
 //! 阶段用 [`Tier`] 表达，它是全库唯一的阶段类型（`task_registry` / `native_run` /
-//! `bedrock_convert` 都用它）。
 
 use std::collections::BTreeSet;
 
@@ -18,7 +17,6 @@ use super::error::AromError;
 
 /// 执行阶段。取值与原 `TaskTier`（`hurray/scheduler.rs`）一一对应。
 ///
-/// **§9.131**：`TaskTier` 已删除，本类型成为唯一的阶段类型。为此补上了 `Hash`
 /// （原 `TaskTier` 有而本类型漏了——那正是同一概念写两遍的代价）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Tier {

@@ -15,7 +15,6 @@
             .exclusive(true)
     }
 
-    /// 旧实现的缩放表：宽度 → 缩放倍数（不支持的尺寸跳过）。
     pub(super) fn scale_for_single(width: u32) -> Option<u32> {
         match width {
             64 => Some(1),

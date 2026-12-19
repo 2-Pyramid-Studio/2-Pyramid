@@ -12,7 +12,6 @@
         }
     }
 
-    /// 旧 `converters/ui/horse.rs`。
     pub mod horse {
         use super::*;
 
@@ -29,7 +28,6 @@
             }
         }
 
-        /// 旧实现用 `imageops::overlay` 贴回（**alpha 混合**，不是原始覆盖）。
         fn overlay_at(img: &mut RgbaImage, region: &RgbaImage, x: u32, y: u32) {
             imageops::overlay(img, region, x as i64, y as i64);
         }
@@ -87,7 +85,6 @@
                 }
             }
 
-            // 旧实现**无论覆盖图是否存在都会重写** horse.png
             tx.put_image(HORSE, &img)?;
             Ok(Outcome {
                 changed: 1,
@@ -97,7 +94,6 @@
         }
     }
 
-    /// 旧 `converters/ui/sign.rs`。
     pub mod sign {
         use super::*;
         use crate::color::hue::adjust_hue_brightness;
@@ -133,7 +129,6 @@
                 crate::log_info!("未找到 oak_sign.png，跳过告示牌处理");
                 return Ok(Outcome::default());
             }
-            // 旧实现：先删已有的 spruce，再把 oak **改名**过去
             if tx.exists(SPRUCE) {
                 tx.remove(SPRUCE)?;
             }

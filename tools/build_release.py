@@ -119,8 +119,6 @@ def collect_staging() -> None:
     collect_third_party_licenses()
 
 
-# 随包分发组件里，以下几种许可证要求把条款正文随二进制一并提供：Apache-2.0 §4(a)（给接收者一份
-# 许可证副本）、MPL-2.0 §3.1（告知源码获取方式，不得移除声明）、MIT / BSD / ISC / Unlicense
 # （保留版权与许可声明）。安装包里必须真的有这些正文，不能让用户自己去 node_modules 或 crates.io 找。
 _LICENSE_FILE_RE = re.compile(
     r"^(licen[cs]e|copying|notice|copyright)(\.(md|txt|rst|html?))?$", re.IGNORECASE

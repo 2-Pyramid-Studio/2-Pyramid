@@ -10,7 +10,6 @@
 //!
 //! 实现取舍：层的键用路径字符串而不是 `PathId`，改名规则也用字符串前缀——`BasePack` 的驻留表
 //! 构建后不可变，用 `PathId` 就得引入共享可变驻留表或克隆整张表；而层的写入量远小于基础条目量
-//! （几十 vs 几千），字符串键的代价可以忽略，且让「反向映射」退化为纯字符串运算。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;

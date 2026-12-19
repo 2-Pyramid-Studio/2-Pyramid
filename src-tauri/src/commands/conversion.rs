@@ -37,7 +37,6 @@ fn concurrent_packs() -> usize {
     perf_plan().packs
 }
 
-/// **并发包数闸门**（§9.151）：一个朴素的计数信号量。
 ///
 /// 为什么需要它：rayon 池现在按 **CPU 总预算**（`plan.threads`）建，
 /// 因此 `par_iter` 会**同时展开尽可能多的包**——而 `plan.packs` 的本意是**内存保护**
@@ -255,29 +254,6 @@ pub(crate) fn parse_output_format(output_format: Option<&str>) -> Result<bool, S
 /// 1.21.4+ 物品定义的两个开关与 CIT 删除（**默认：物品定义开、CIT 转换关、
 /// 删除关**）也在这里落到 `MixedRunOptions`，语义见 `native_run` 里对应的字段注释：
 /// * `convert_item_definitions`：不写 `items/*.json`（旧 `overrides` 不迁移）；
-/// * `convert_cit`：不生成 CIT 定义，但两棵 CIT 源目录**原样保留**；
-///   **2.203.0 之后默认关**（A1 止血：用户实机报告弓/钻石剑黑紫，实机原因尚未
-///   复现；离线 codec 复核见 `native_run::MixedRunOptions::convert_cit`）；
-/// * `delete_cit`：跳过 CIT 转换并把两棵源目录**整个删掉**（优先级高于
-///   `convert_cit`）。
-///
-/// `generate_content`（**默认 true**）：是否派发 Architect 阶段的近似内容生成任务
-/// （`generate_*` 贴图 / UI；物品定义与 CIT 各有自己的开关）。关闭只跳过这些生成器，
-/// 结构与版本转换照常进行。
-///
-/// `write_gen_metadata`（**默认 true**）：是否在产物根写 `2pyr-gen.json`
-/// （本次转换的参数记录，契约见 [`crate::gen_metadata`]）。缺省按 true——旧前端
-/// 不发这个参数时行为与新默认一致；关闭后产物里不会出现该文件。它**只对 Java
-/// 目标**生效（Bedrock 目标由 `process_zip_timed` 判掉并留日志）。
-///
-/// `output_format`（**默认 `None` → "zip"**）：产物形态。
-/// * `None` / `Some("zip")`：每个包输出 `<名字>.zip`（历史行为，不变）；
-/// * `Some("folder")`：输出**目录**（目录名 = 同名 zip 去 `.zip`），Java 目标下由管线
-///   直接物化目录；Bedrock 目标 + folder 由 `process_zip_timed` 返回明确错误；
-/// * 其它取值 → 明确报错（不静默回退 zip，避免前端拼错字符串后"看起来成功"）。
-///
-/// 与 `write_gen_metadata` 一样，这里只做**归一化 + 透传**；产物路径/安全规则都在
-/// `version_converter`（`build_folder_output_path` / `prepare_folder_output`）。
 #[tauri::command]
 pub async fn convert_resource_packs_batch(
     file_paths: Vec<String>,
@@ -321,7 +297,6 @@ pub async fn convert_resource_packs_batch(
     log_info!("{}", "=".repeat(60));
     log_info!("Batch conversion started");
     let plan = perf_plan();
-    // **§9.151：池大小用 `threads`（CPU 总预算），不是 `packs`（内存保护）。**
     //
     // `perf.rs` 的模块文档把两者的语义写得很清楚：
     //   * `threads` 是「**总活跃线程上限**」，包内并行任务与 PNG 并行编码都在这个池里跑；
@@ -332,11 +307,8 @@ pub async fn convert_resource_packs_batch(
     // （24 核 / 性能档：threads=24、packs=6）的池只有 **6 个线程**——
     // **单包转换时 18 个核闲置，用户选的"性能"档没有兑现**。
     //
-    // 实测可见的后果：GUI 日志里并行批的记录是 `architect 并行批（6 项，含落盘）`、
     // 各项 0.007–0.012s，正好卡在 6 路并行上。
     //
-    // 修法：**池 = `threads`（CPU 总预算）**，而并发**包数**另用信号量限到 `packs`
-    // （保住它的内存保护语义）。两者分离后：单包能用满线程预算，多包也不会同时展开过多。
     let effective_packs = plan.packs;
     let pool_size = plan.threads.max(effective_packs).max(1);
     let parallelism = effective_packs;
@@ -423,7 +395,6 @@ pub async fn convert_resource_packs_batch(
                 output_path.as_deref(),
                 fix_alpha,
                 adapt_shaders,
-                // §9.138：GUI 命令保持「完整转换」语义（GUI 手术开）
                 true,
                 // 用户开关：删除 shaders（发生在管线末尾的清理点）
                 delete_shaders,
@@ -556,7 +527,6 @@ pub async fn convert_resource_packs_batch(
                 .filter_map(|r| r["pure"].as_str())
                 .filter_map(|s| s.parse::<f64>().ok())
                 .sum();
-            // IO 合计 = 解压 + 打包 + 临时目录清理（各包纯转换之外的实测工作）
             let io_sum: f64 = results
                 .iter()
                 .filter_map(|r| r["io"].as_str())

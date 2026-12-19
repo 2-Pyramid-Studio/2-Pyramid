@@ -91,12 +91,6 @@ pub fn pack_format_label_for_output(pack_format: u32) -> &'static str {
 /// Java 工具生成的 JSON。判据只能放在知道"用户到底选了哪个目标"的这一层。
 ///
 /// ## 为什么 Bedrock 不写
-///
-/// Bedrock 产物不是 `pack.mcmeta` 包：根目录是 `manifest.json` / `pack_icon.png` /
-/// `texts/`。在那里塞一个只有 Java 工具认识的记录文件没有消费者，只是多一个需要
-/// 解释的未知文件；而 Bedrock 本身也没有"包版本标签"这套 pack_format 语义。
-///
-/// 单测：`gen_metadata_is_only_written_for_java_targets`。
 fn should_write_gen_metadata(target_format: u32, enabled: bool) -> bool {
     enabled && target_format != 1000
 }
@@ -181,7 +175,6 @@ lazy_static! {
             .collect::<Vec<_>>()
             .join("|");
         // 不锚定开头：命名模板改版后，[版本标签] 可能出现在名称中间
-        // 或末尾（如 [Name] [Ver] → “我的包 [Java 1.20-1.20.1]”），
         // 全部替换才能避免再转换时新旧前缀堆叠。
         Regex::new(&format!(r"\[({})\]", patterns)).unwrap()
     };
@@ -261,8 +254,6 @@ fn parse_pack_format_strict(path: &Path) -> Option<u32> {
 ///     部分用户或下载工具会给文件多加一个扩展名）；
 ///   * 候选必须能解析出 pack_format 数值才认定为真 mcmeta；
 ///   * 认定后：根目录内的多扩展名文件直接改名为 pack.mcmeta，
-///     嵌套的复制到根目录并删除原位文件（避免重复打包）；
-///   * 没有任何合法候选 → 返回 None（沿用旧的「新建 pack.mcmeta」逻辑）。
 fn normalize_pack_structure(temp_dir: &Path) -> Option<PathBuf> {
     let root_meta = temp_dir.join("pack.mcmeta");
     if root_meta.is_file() {
@@ -341,10 +332,8 @@ fn read_pack_format(pack_meta_path: &Path) -> Result<u32, String> {
 
     // ② **现代 bundle 字段**：`min_format` / `max_format`（数组 `[主, 次]`）。
     //
-    // §9.127：26.x 的 `pack.mcmeta` **不再写 `pack_format`**，
     // 而 `bedrock_convert::write_pack_mcmeta` 正是这种写法（如 `{min_format:[97,0], max_format:[97,1]}`）。
     // 修这里之前，本函数对这类文件**一律回落成 1** ⇒ b2j 明明把树转成了 format 97，
-    // 紧接着的复核却把它读回 1（实测日志：`OKAY java [pack.mcmeta format=97]` 之后一行就是
     // `detected pack_format: 1`），随后管线按 "1 → 97" 跑成一次**多余的升级转换**。
     //
     // 取 `min_format[0]`（主版本）：它表示"这份包**至少**是哪个版本"，
@@ -403,9 +392,7 @@ fn pack_format_major_minor(target: u32) -> (u32, u32) {
 /// M2 起由 [`crate::native_run`] 在 A-ROM 接管序列化后调用，因此放开可见性
 /// （仅扩大可见范围，行为不变）。
 ///
-/// **§9.144：实现在 [`rewrite_pack_mcmeta_text`]，本函数只是它的文件外壳。**
 /// 拆开的理由是让 `tail` 能直接在 `Tx` 上工作（读包里的文本→改→写回），
-/// 从而不再需要把整棵包物化到磁盘（见 §9.144 的 materialize 移除）。
 pub fn write_pack_format(pack_meta_path: &Path, target_version: u32) -> Result<(), String> {
     let content = if pack_meta_path.exists() {
         read_text_with_fallback(pack_meta_path)?
@@ -716,13 +703,11 @@ pub fn render_target_versions() -> String {
 }
 
 
-/// **已解压目录**上的转换（**仅测试使用**，§9.119）。
 ///
 /// 注意 `input_zip` 这个名字是**历史遗留的误称**——实际传进来的只是一个 `pack.mcmeta` 路径
 /// （唯一的调用点传的是 `<rp_root>/pack.mcmeta`）。因此**不能**把它当 zip 交给新驱动，
 /// 否则会把一个文本文件当压缩包解析。
 ///
-/// §9.119：**改走 A-ROM 原生管线**（与生产入口 §9.118 同源）。做法是把已解压的目录
 /// 打成一个临时 zip，交给 `run_native`，再把产物解回原目录——即
 /// 「目录 → zip → A-ROM → 目录」这一圈，**只为让测试与生产走同一条引擎**。
 pub fn process_extracted_dir_only(
@@ -756,7 +741,6 @@ pub fn process_extracted_dir_only(
     let mut mopts = crate::native_run::MixedRunOptions::default();
     mopts.source_version = source_version;
     mopts.target_version = target_version;
-    // §9.138：本入口只被测试调用，保持「完整转换」语义（GUI 手术开）
     mopts.run_gui_surgeon = true;
     mopts.native = crate::native_run::NativeSwitches::all();
     crate::native_run::run_native(
@@ -765,7 +749,6 @@ pub fn process_extracted_dir_only(
         &crate::native_run::Output::Dir(out_dir.clone()),
         &mopts,
         |tx| {
-            // §9.144：tail 直接在包上工作（读包内文本→改→写回），不再经 workdir。
             if tx.exists("pack.mcmeta") {
                 let cur = tx.text("pack.mcmeta").map_err(|e| e.to_string())?;
                 let next = rewrite_pack_mcmeta_text(&cur, target_version)?;
@@ -837,7 +820,6 @@ fn run_bedrock_edge_task(
     use crate::arom::engine::scheduler::Scheduler;
 
     let mut scheduler = Scheduler::new();
-    // §9.130：`work_dir` 与 `pack_name` 在**注册期捕获**，因此不再需要构造 `HurrayContext`；
     // `execute_version_conversion` 也不再需要 context / texture_pool。
     crate::bedrock_convert::register_tasks(&mut scheduler, work_dir, pack_name);
 
@@ -865,7 +847,6 @@ pub struct ConversionTiming {
     /// 逐任务画像（按耗时降序；并行任务含线程争用）。随返回值一起给出，
     /// 便于 CLI/报告使用（全局画像表在日志输出时已被取走）。
     pub task_profile: Vec<crate::arom::engine::scheduler::TaskTiming>,
-    /// **管线相位耗时（§9.142）**：驱动内部的粗粒度分段。任务画像只覆盖任务本身，
     /// 真实包上任务仅占流水线的约 13%，这个分解才是"优化了多少"的依据。
     pub phases: crate::native_run::PipelinePhases,
 }
@@ -919,8 +900,6 @@ pub fn process_zip(
 /// 完整转换：返回 `(输出路径, 耗时)`。日志里同时记录「纯转换时间」与
 /// 「总时间（含 IO）」两个口径。
 ///
-/// **§9.138：`run_gui_surgeon` 是唯一能显著缩短耗时的处理开关**——它控制两次 `cut_gui`
-/// （计划内一次 + 收尾直连一次，实测各约 1.5s）。关掉会**丢 sprite 产物**（GUI 里的血条/
 /// 护甲槽等切图），因此默认开；关它是"用产物完整性换时间"的显式选择。
 ///
 /// **`delete_shaders`**：用户开关（默认 false）。为 true 时，`run_native` 会在**全部任务
@@ -930,39 +909,6 @@ pub fn process_zip(
 ///
 /// **物品定义 / CIT 三项**（`convert_item_definitions` / `convert_cit` / `delete_cit`）：
 /// 全部透传给 [`crate::native_run::MixedRunOptions`]，生效点在 `run_native`：
-///
-/// * 两个转换项在**计划阶段**生效（从 `Scheduler::plan` 的结果里过滤掉对应任务）。
-///   为什么不写成任务内部的早退：任务内部早退会留下"任务确实跑了、只是没做事"的
-///   画像与日志，而这里的语义是**用户选择不跑**；过滤计划还能让 `plan_len` 与实际
-///   执行数一致。
-/// * **默认值**：`convert_item_definitions` 与 `delete_cit` 由上层归一化（前者默认
-///   true、后者默认 false）；`convert_cit` 自 2026-10 起**默认 false**（A1 止血：
-///   CIT 附魔条件可能让 1.21.9+ 的物品定义整份失效，理由见
-///   [`crate::native_run::MixedRunOptions::convert_cit`]）。本函数不二次猜测默认值，
-///   三个 bool 一路透传，产物差异只由调用方决定。
-/// * `delete_cit` 是**删除**，与 `delete_shaders` 同一时机（全部任务之后、清理点之前）：
-///   早删会让 `generate_cit_item_definitions` 看不到源文件（若它没被跳过），
-///   晚删则赶不上 `Output::Dir` 的 harvest 与 Bedrock 边任务。
-/// * `delete_cit` **优先于** `convert_cit`：两者同开时 CIT 任务被过滤、目录被删除。
-///   删除就是删除，先转一遍再删没有任何产物意义，只会在日志里留下误导性的 CIT 记录。
-///
-/// **`write_gen_metadata`**：是否在产物根目录写 `2pyr-gen.json`（本次转换的参数记录，
-/// 默认 true，见 [`crate::gen_metadata`]）。只在 **Java 目标**写——Bedrock 目标的产物
-/// 是 `.mcpack` 结构，而它在内部还要经过 Java 26.4-26.4.1 中间态（`target_version=104`），
-/// 因此"是不是 Bedrock 目标"必须用**对外目标格式**判断，且只能在这一层判断；判定
-/// 由 [`should_write_gen_metadata`] 单独负责并有单测。写入点在 `run_native` 的 tail
-/// （与 `pack.mcmeta` 改写同一处），因此 Zip / Dir 两种输出天然都覆盖。
-///
-/// **`folder_output`**：产物形态。`false` = ZIP（历史行为）；`true` = 目录。
-/// 目录路径由 [`build_folder_output_path`] 生成（命名模板与 zip **完全相同**，去扩展名），
-/// 且 **Java 目标直接 `run_native(... Output::Dir(path))`**，不再写 zip / 不再重打包。
-/// 三条硬约束：
-/// * **Bedrock 目标（1000）+ folder = 明确报错**（`.mcpack` 是单文件产物，语义上不存在
-///   "文件夹版基岩包"；静默改成 zip 会让脚本以为产物形态符合预期）；
-/// * 目标目录**已存在 → 报错、不覆盖**（`Output::Dir` 会先清空目标，误删用户目录的
-///   代价太大；理由见 [`prepare_folder_output`]）；
-/// * 输出==输入 / 输出在输入内部 / 输入在输出内部 → 报错（同上）。
-/// * `2pyr-gen.json` 由 tail 写入，Zip / Dir 两条路径都覆盖（`native_run` 有单测钉住）。
 #[allow(clippy::too_many_arguments)]
 pub fn process_zip_timed(
     original_file_path: &str,
@@ -1029,9 +975,7 @@ pub fn process_zip_timed(
     let engine_start = std::time::Instant::now();
 
     let mut source_version: u32;
-    // **§9.127：b2j 预转换的结果必须成为管线的「输入」**，否则会被管线覆盖掉。
     //
-    // 症状（实测）：Bedrock 源包转换后产物**就是输入本身**——1354 个条目、`manifest.json`、
     // 没有 `pack.mcmeta`/`assets/`。原因：`run_native(…, Output::Dir(temp_dir))` 会**先清空
     // `temp_dir`**，再从**它自己的输入**（`input_zip`，即原始 Bedrock 包）物化——
     // 于是 b2j 辛苦产出的 Java 树被整棵丢掉，`source_version` 也随之读成 1。
@@ -1073,8 +1017,6 @@ pub fn process_zip_timed(
     // * Bedrock 源：b2j 已经把树转好，走那份 zip；
     // * 其余：走**原始输入 zip**。
     //
-    // **§9.145 试过并撤回**：让管线直接吃预检解压好的 `temp_dir` 那棵树（`DirSource`），
-    // 本意是省掉"把树重新打包成 zip 再读回"（`pack=0.8s`）。release 实测**更慢**：
     //
     //     走 zip（原样）      纯 0.44-0.45s  墙钟 4.08-4.67s
     //     走目录（DirSource） 纯 0.63-0.64s  墙钟 4.25-4.89s
@@ -1129,12 +1071,9 @@ pub fn process_zip_timed(
 
     // Bedrock 目标时 Java 中间态跳过 GuiSurgeon，避免 sprite 手术干扰 j2b
     //
-    // **§9.118（M3 ②-b）：生产入口改走 A-ROM 原生管线。**
     //
     // 原先是 `invoke_conversion::invoke_conversion_ex(input_zip, temp_dir, …)`——即
-    // "注册全部旧闭包 → 旧调度器逐任务执行"，其中每个任务名再经 A-ROM 派发表改派到原生实现。
     // 现在直接调用 `native_run::run_native`：**不再经过旧调度器**，46 个任务全部原生执行，
-    // 旧闭包与适配层已删除、**无回退路径**。
     //
     // **为什么输出到目录而不是 zip**：本函数在管线之后**还要继续改这棵树**
     // （写 `pack.mcmeta` 的 `pack_format`、可选的 Bedrock 边任务），最后才重打包。
@@ -1142,19 +1081,15 @@ pub fn process_zip_timed(
     // 它内部会先清空目标（原 `temp_dir` 里是解压出的源树，不清空会留下陈旧条目）。
     //
     // **为什么另开一个 workdir**：`run_native` 要求 workdir 为空（它自己会从输入 zip 落盘），
-    // 而 `temp_dir` 此刻已被预检阶段解压占用；因此另建一个临时目录作它的工作区。
     let _pipeline_scratch = tempfile::Builder::new()
         .prefix("2pyr_pipeline_")
         .tempdir()
         .map_err(|e| format!("create pipeline scratch dir failed: {}", e))?;
-    // §9.142：整条管线的相位分解（由驱动内部的打点汇总）。
     let mut pipeline_phases = crate::native_run::PipelinePhases::default();
     let pipeline_start = std::time::Instant::now();
 
-    // **§9.143：Java 目标直接写 zip，不再"先物化目录、再重新打包"。**
     //
     // 原流程对**所有**目标都让管线把最终视图物化到 `temp_dir`，随后无条件
-    // `repack_resource_pack` 把同一棵树再打包成 zip。实测（release，真实包）：
     // `output`（物化目录）**2.30s** + `pack`（重打包）**0.41s**——整包被写了两遍。
     //
     // 那趟物化**只为 Bedrock 目标而存在**：只有它需要在管线之后、以**目录**形态
@@ -1162,16 +1097,9 @@ pub fn process_zip_timed(
     // 只剩下两次幂等动作（`pack.mcmeta` 的复核与重打包），`pack.mcmeta` 本就由
     // 管线内的 `tail` 写好，因此物化那棵树没有任何读者。
     //
-    // 等价性已实测（`Output::Zip` vs `Output::Dir` + 重打包，真实包）：
     // 条目数 4138 = 4138、字节数 19874509 = 19874509、**排序后内容逐条相同**
     // （路径/大小/CRC 全等）。唯一差别是 zip 内条目顺序——而重打包那条路走
     // `walkdir` 的枚举顺序，本来就不确定；`write_zip` 的顺序由 `OrderPolicy` 决定，
-    // 反而更确定。因此这是**语义等价**的替换。
-    //
-    // **folder 输出**：Java + `folder_output` 时管线直接
-    // `Output::Dir(最终目录)`——不再"物化到 temp 再重打包"，而是把最终视图一次写到
-    // 用户可见的目标目录（`run_native` 的 `Output::Dir` 会先清空目标，因此上面
-    // `prepare_folder_output` 必须先确认目标不存在且路径安全）。
     let java_output: Option<PathBuf> = if is_bedrock_target {
         None
     } else if folder_output {
@@ -1249,7 +1177,6 @@ pub fn process_zip_timed(
         }
         mopts.native = crate::native_run::NativeSwitches::all();
         // `tail`：把 `pack.mcmeta` 的 `pack_format` 改写到目标版本。
-        // `run_native` 会在 workdir 上跑一次随后收获——与旧管线**同一套逻辑**，不重复实现。
         let java_target_for_tail = java_target;
         let output_sink = match &java_output {
             // Java + folder：最终视图直接物化到用户目录（无 zip 往返）。
@@ -1264,7 +1191,6 @@ pub fn process_zip_timed(
             &output_sink,
             &mopts,
             |tx| {
-                // §9.144：tail 直接在包上工作，不再经 workdir。
                 if tx.exists("pack.mcmeta") {
                     let cur = tx.text("pack.mcmeta").map_err(|e| e.to_string())?;
                     let next = rewrite_pack_mcmeta_text(&cur, java_target_for_tail)?;
@@ -1281,10 +1207,8 @@ pub fn process_zip_timed(
 
     // 收尾阶段：mcmeta 改写 + 可选 j2b
     //
-    // `pack.mcmeta` 已由上面的 `tail` 写好（§9.118）；此处保留一次"幂等复核"，
     // 使行为与改动前**逐字相同**——若 `pack.mcmeta` 存在而版本不符，这里会再写一次。
     //
-    // **§9.143：Java 路径下这一步是空操作。** 管线不再把最终产物放 `temp_dir`
     // （zip 模式直接写 zip，folder 模式直接物化到用户目录），因此 `temp_dir` 里是
     // **源树**，不该也不能在这里改写它的 `pack.mcmeta`——改的会是输入而不是产物。
     // 产物的 `pack.mcmeta` 已由管线内的 `tail` 写为目标版本。
@@ -1308,7 +1232,6 @@ pub fn process_zip_timed(
     let engine_elapsed = engine_start.elapsed();
 
     let pack_start = std::time::Instant::now();
-    // **§9.143**：Java 目标的产物（zip 或 folder）已由管线直接写出/物化，这里不再重打包；
     // Bedrock 目标仍走"目录 → 边任务 → 重打包"。
     let output_path = match &java_output {
         Some(p) => p.clone(),
@@ -1399,7 +1322,6 @@ pub fn process_zip_timed(
         timing.task_profile.iter().map(|t| t.seconds).sum::<f32>(),
         (timing.pipeline_s - timing.task_profile.iter().map(|t| t.seconds).sum::<f32>()).max(0.0)
     );
-    // **§9.142：管线相位分解。** 上面那行的 "scheduler+worker overhead" 在真实包上
     // 曾把整条流水线的 18.86s 都吞掉（因为那时任务画像恒为空），是个没有解释力的读数。
     // 这一行把流水线内部的真实构成摆出来：任务只占其中一小部分，大头在容器读写与
     // workdir 往返上——优化的着力点应当据此选择，而不是猜。
@@ -1575,7 +1497,6 @@ mod tests {
             "IO breakdown must be non-negative"
         );
 
-        // **§9.118：产物结构断言**——生产入口改走 A-ROM 原生管线（`run_native` + `Output::Dir`）后，
         // 这里直接检查**输出 zip 的内容**。原先本用例只断言耗时，**改道后产物若有问题它抓不到**；
         // 补上结构断言才能让这条"唯一覆盖生产入口的用例"真正起到把关作用。
         let out_zip = Path::new(&_path);
@@ -1937,7 +1858,6 @@ mod tests {
     }
 
     /// 26.x（target ≥ 69）改写 pack.mcmeta 时不得丢掉顶层字段。
-    /// 回归点：旧实现用 `data = json!({...})` 整体替换文档，`overlays` 被抹掉。
     #[test]
     fn test_write_pack_format_keeps_top_level_overlays() {
         let temp = tempfile::tempdir().expect("tempdir");
@@ -2017,10 +1937,8 @@ mod tests {
         assert!(out.get("filter").is_some(), "顶层 filter 被丢弃");
     }
 
-    /// **§9.127 回归**：26.x 的 `pack.mcmeta` **不写 `pack_format`**，只写
     /// `min_format` / `max_format`（数组 `[主, 次]`）。`read_pack_format` 曾经只认前者、
     /// 其余一律回落成 `1`——于是 b2j 刚把树转成 format 97，紧接着的复核就读成 1
-    /// （实测日志：`OKAY java [pack.mcmeta format=97]` 的下一行就是 `detected pack_format: 1`），
     /// 管线因此按 "1 → 97" 多跑一次升级转换。
     #[test]
     fn test_read_pack_format_understands_min_max_format() {

@@ -3,14 +3,12 @@
     const PARTICLE: &str = "assets/minecraft/textures/particle";
     const PARTICLES: &str = "assets/minecraft/textures/particle/particles.png";
 
-    /// 旧实现的 (row, col) → 输出路径映射；返回 `None` 表示该格丢弃。
     fn tile_target(row: u32, col: u32) -> Option<String> {
         let particle = |name: &str| Some(format!("{PARTICLE}/{name}"));
         match (row, col) {
             (0, c) if c < 8 => particle(&format!("generic_{c}.png")),
             (1, c) if (3..=6).contains(&c) => particle(&format!("splash_{}.png", c - 3)),
             (2, 0) => particle("bubble.png"),
-            // 注意：这一格写到 entity/ 目录（旧实现如此）
             (2, 1) => Some("assets/minecraft/textures/entity/fishing_hook.png".to_string()),
             (3, 0) => particle("flame.png"),
             (3, 1) => particle("lava.png"),
@@ -57,7 +55,6 @@
             }
         }
 
-        // 旧实现最后删掉原图
         tx.remove(PARTICLES)?;
         outcome.notes.push("particles.png split and removed".into());
         Ok(outcome)

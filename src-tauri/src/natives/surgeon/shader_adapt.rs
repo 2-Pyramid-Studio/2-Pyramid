@@ -23,7 +23,6 @@
 
     /// 旧 `convert_moj_import_to_include`（26.3+：`#moj_import` → `#include`）。
     ///
-    /// 注意旧实现用 `lines()` 重组、**每行都补 `\n`**，因此会顺手把 CRLF 归一为 LF
     /// 并给末行补上换行——移植时照抄这一点（否则产物字节会不同）。
     pub fn convert_moj_import_to_include(src: &str) -> (String, usize) {
         let mut n = 0usize;
@@ -87,7 +86,6 @@
     /// 旧 `has_globals_import`：**逐行**判断是否存在 import/include 了 globals 的行。
     ///
     /// 注意与 `needs_globals_import` 不同：这里**不是**子串搜索——`globals.glsl` 出现在注释里
-    /// 不算数。§9.82 的逐函数对照正是靠这条把第一版的子串写法抓了出来。
     pub fn has_globals_import(src: &str) -> bool {
         src.lines().any(|l| {
             let t = l.trim();
@@ -178,7 +176,6 @@
             .exclusive(true)
     }
 
-    /// 与旧实现同一套里程碑判定。
     pub fn is_modern_shader_api(target: u32) -> bool {
         target >= FMT_MODERN_JSON
     }
@@ -320,16 +317,13 @@
 
     /// **派发入口**：目标 `pack_format` 由任务**自行从包里的 `pack.mcmeta` 读出**。
     ///
-    /// 为什么这样做（§9.85）：旧实现从 `ctx.get_data("target_pack_format")` 取，而原生任务只拿得到
     /// `&mut Tx`。两条可选路径：
     /// ① 改驱动，把 `MixedRunOptions::target_version` 传进执行体——但那要为**一个任务**改动
-    ///    `native_for` 的返回类型与约 45 个 return 点（§9.84 两次脚本尝试都编译不过，已回退）；
     /// ②**让任务自己读包**——它是自描述的，且与生产**同源**：
     ///    生产里 `context.set_data("target_pack_format", target_version)`（`invoke_conversion.rs:158`），
     ///    而驱动的收尾步骤把同一个 `target_version` 写进 `pack.mcmeta`（`write_pack_format`），
     ///    所以从包里读出的值与传进来的那个是**同一个数**。
     ///
-    /// 取不到 `pack.mcmeta` 或解析失败时按旧实现的缺省值 **88** 处理。
     pub fn run_from_pack(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
         let target = tx
             .view()
@@ -340,9 +334,7 @@
         run(tx, target)
     }
 
-    /// 总体编排（**与原实现逐项对照通过**，见 §9.83 的夹具快照对照）。
     ///
-    /// 覆盖旧实现 `adapt_java_shaders_at` 的**全部步骤**：
     /// 0) **post 路径**（现代删 `shaders/post` 与 `post_effect`；旧目标删各 namespace 的 `post_effect`）；
     ///    旧着色器 API（`target < 7`）→ 删 `post_effect` + **递归删 JSON** 后返回；
     /// 1) core **改名** + **删除**（移除名单 / 白名单外）+ include 结尾空行；
@@ -603,12 +595,9 @@
         Ok(())
     }
 
-    // ───────────────────────── 表格（移植自 `converters/shaders/java.rs`）─────────────────────────
     //
     // 这些表是**纯数据**，但逐字错误会静默改变删/改名行为，所以移植时一并抄全，
-    // 并用「表对照」测试（§9.80）在多个 target 上与旧实现比对（排序后逐项相等）。
 
-    /// pack_format 里程碑（与旧实现同名同值）。
     pub const FMT_MODERN_JSON: u32 = 7;
     pub const FMT_FOG_DISTANCE: u32 = 32;
     pub const FMT_IMPORT_NS: u32 = 46;
@@ -881,7 +870,6 @@
 
     /// 旧 `rewrite_json_matrix_types` 的核心文本变换：`"type": "mat2"|"mat3"` → `"type": "mat4"`。
     ///
-    /// 逐条照抄：只匹配**带空格的**字面量形式（§9.78 实测到过——写成无空格的 `"mat3"` 不会命中），
     /// 返回 `(新文本, 是否改变)`。
     pub fn rewrite_json_matrix_types_text(raw: &str) -> (String, bool) {
         let mut out = raw.to_string();

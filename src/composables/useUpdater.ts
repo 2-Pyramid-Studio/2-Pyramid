@@ -53,7 +53,6 @@ export interface UpdateError {
 /**
  * 把 invoke 的 rejection 归一成 UpdateError。
  *
- * Tauri 的 Err 会以「结构化对象」穿过 IPC（我们后端返回的是 Serialize 结构体），
  * 但历史调用点、浏览器里没有 Tauri 时的 JS 异常、以及第三方抛的 Error 都可能是
  * 字符串或 Error —— 三种形态都必须有归宿，否则界面上会冒出 `[object Object]`。
  */

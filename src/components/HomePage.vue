@@ -65,7 +65,6 @@
     </div>
 
     <!--
-      左下：只是「我在看什么」。
       刻意不放按钮、不放切换器 —— 一个角落塞四五样东西，重心就又偏了。
     -->
     <div class="subject hm-block">
@@ -275,7 +274,6 @@ onUnmounted(() => {
  * 品牌标识承担识别，不需要靠其他元素一起大声说话。
  *
  * 新版品牌 mark（`brand/2-pyramid-mark.svg`，Precision Geometry）的墨迹在 512
- * 画布里占 71.5%×71.5%（实测留白 L13.7% T13.7% R14.8% B14.8%），比旧素材
  * （45%×50%）的留白小得多：44px 盒子就能给出约 31.5px 可见墨迹，画面占比与
  * 原 64px 旧素材（约 29×32px）基本一致，只是线宽按新设计更粗。负 margin 仍然
  * 只负责吃掉画布留白，不改变视觉落点。
@@ -438,7 +436,6 @@ onUnmounted(() => {
 .deco-scale i { width: 1px; height: 6px; background: rgba(var(--ink-rgb), 0.28); }
 .deco-scale i:nth-child(4n + 1) { height: 14px; background: rgba(var(--ink-rgb), 0.45); }
 
-/* ══════════ 左下：我在看什么 ══════════ */
 .subject {
   position: absolute;
   z-index: 3;

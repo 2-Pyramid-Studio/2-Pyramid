@@ -10,16 +10,6 @@
 //! 1. [`materialize`]：把当前有效条目落到磁盘（布局与现状管线一致：`dest` 就是包根，
 //!    含空目录——现状解压同样会建出它们）；
 //! 2. 那些目录形态的步骤照常在 `dest` 上读写（它们看到的只是一个普通目录）；
-//! 3. [`harvest`]：对比磁盘与落盘基线，产出**一层**——新增/改动 → `Blob`，
-//!    删除 → `Tombstone`，新增空目录 → `Body::Dir`；并报告落在声明范围之外的写入。
-//!
-//! **代价是诚实的**：适配层必然付「落盘 + 回读哈希」的成本。
-//! **彻底取消它的前提**是让上面那三类步骤也能直接吃 `Pack`/`Tx`——那是一次独立的、
-//! 更大的改造（涉及序列化出口与 Bedrock 编排），不是本模块自身的收尾。
-//!
-//! 范围声明：目录形态的步骤自己不知道读写范围，因此调用方用 [`decl_prefix`] /
-//! [`decl_any`] 声明。声明 `any` 的任务与任何任务都冲突（`task::plan` 会把它排成串行），
-//! 这正确反映了「它可能碰任何东西」的事实。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -30,7 +20,6 @@ use super::error::AromError;
 use super::layer::{Body, Layer, Pack, PackView, Slot};
 use super::task::{ScopeSet, TaskDecl, Tier};
 
-/// 落盘基线：我们写下去时每个文件的长度与内容哈希。
 #[derive(Debug, Clone, Default)]
 pub struct Materialized {
     pub files: BTreeMap<String, (u64, String)>,
@@ -88,14 +77,10 @@ pub fn decl_any(name: &str, tier: Tier) -> TaskDecl {
         .writes(ScopeSet::any())
 }
 
-/// **只数条目与目录，不读字节**（§9.147）。
 ///
-/// `baseline_of` 会对全部条目做 `read` + SHA256，实测（debug 口径）**0.222s**——
 /// 那是整包解压一遍。而那份指纹的唯一用途是 `harvest` 的变更检测。
 ///
-/// Zip 输出路径**已经不需要 harvest**（§9.144：视图直接从 `pack` 序列化），
 /// 该路径下基线**只有两个读者**：报告里的条目数与目录数。为两个计数把整包解压一遍
-/// 是纯浪费。真实包实测：重复读 712 次共 0.021s（可忽略），而首次读全部 3631 条 0.222s。
 ///
 /// 与 `baseline_of` 的**计数完全一致**（同源的 `entries()` 与 `effective_dirs()`），
 /// 只是不做哈希。`files` 的值置零表示"内容未知"——Zip 路径上没有任何代码会读它，
@@ -114,9 +99,7 @@ pub fn baseline_counts_only(view: &PackView<'_>) -> Result<Materialized, AromErr
     Ok(baseline)
 }
 
-/// 只算**基线**（包内容的指纹表），**不落盘**（§9.144）。
 ///
-/// `materialize` 做两件事：把视图写成磁盘树、并算出这份指纹表。而 §9.144 之后
 /// workdir 在转换期间已无读者（任务全走 `Tx`，收尾步骤也已改为包原生），
 /// 于是只剩指纹表有用——真实包上它是 1.6s 里的大头（3631 次写盘）。
 ///

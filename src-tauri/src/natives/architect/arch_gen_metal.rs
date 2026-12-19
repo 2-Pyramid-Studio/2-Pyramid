@@ -7,7 +7,6 @@
     const BLOCK: &str = "assets/minecraft/textures/block";
     const ARMOR: &str = "assets/minecraft/textures/models/armor";
 
-    /// 旧实现的 `fs::copy(src, dst)` + 后缀附属：源存在**才**拷贝 `.png.mcmeta`。
     fn write_with_sidecar(
         tx: &mut Tx<'_>,
         src: &str,
@@ -30,7 +29,6 @@
         path.rfind('/').map(|i| &path[..i])
     }
 
-    /// 取第一张存在的候选源（旧实现的 for-else 回退链），返回 `(源路径, 图像)`。
     fn first_available(tx: &Tx<'_>, candidates: &[String]) -> Result<Option<(String, RgbaImage)>, AromError> {
         for candidate in candidates {
             if tx.exists(candidate) {
@@ -41,11 +39,9 @@
         Ok(None)
     }
 
-    /// 旧 `converters/textures/copper.rs`（4 个任务）。
     pub mod copper {
         use super::*;
 
-        /// 工具族的回退链（逐条照抄旧实现的顺序）
         const TOOL_MATERIALS: [&str; 4] = ["diamond", "gold", "stone", "netherite"];
         const TOOL_ITEMS: [&str; 10] = [
             "sword",
@@ -133,7 +129,6 @@
             ] {
                 tx.put_image(&format!("{BLOCK}/{name}"), img)?;
             }
-            // 旧实现的附属：只有 `iron_block.png.mcmeta` 存在时才写这 4 个
             let meta = format!("{src}.mcmeta");
             if tx.exists(&meta) {
                 let bytes = tx.read(&meta)?.unwrap_or_default();
@@ -200,7 +195,6 @@
                     continue;
                 };
                 adjust_copper_color(&mut img);
-                // 旧实现的 armor 分支**不拷贝 mcmeta**（与 tools 不同），照抄
                 tx.put_image(&format!("{ARMOR}/copper_{layer}.png"), &img)?;
                 outcome.changed += 1;
             }
@@ -208,7 +202,6 @@
         }
     }
 
-    /// 旧 `converters/textures/netherite.rs`（4 个任务）。
     pub mod netherite {
         use super::*;
 
@@ -291,7 +284,6 @@
                 write_with_sidecar(tx, &src, &dst, &img)?;
                 outcome.changed += 1;
             }
-            // 同任务里附带 `arrow.png` → `spectral_arrow.png`（旧实现如此，不另立任务）
             let arrow = format!("{ITEM}/arrow.png");
             if tx.exists(&arrow) {
                 let mut img: RgbaImage = (*tx.image(&arrow)?).clone();
@@ -320,7 +312,6 @@
                 }
                 let mut img: RgbaImage = (*tx.image(&src)?).clone();
                 apply_netherite_transform(&mut img);
-                // 旧实现这一支同样**不拷贝 mcmeta**
                 tx.put_image(&format!("{ARMOR}/netherite_{layer}.png"), &img)?;
                 outcome.changed += 1;
             }

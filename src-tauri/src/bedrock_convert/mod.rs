@@ -10,7 +10,6 @@
 //! - `j2b` / `b2j` 两个方向的编排入口
 //!
 //! 调度：通过 [`register_tasks`] 挂到 Scheduler（Exclusive + Surgeon），
-//! 版本边 (84,1000) / (1000,84) 触发，不在 invoke_conversion 里写转换逻辑。
 
 pub mod b2j;
 pub mod fsutil;

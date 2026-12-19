@@ -31,7 +31,6 @@
     }
 
     /// `generate_boat`：由 `items/boat.png` 生成 5 个色相/明度变体（复用
-    /// `converters::color::hue::adjust_hue_brightness`，与旧实现同一个函数），
     /// 最后把 `boat.png` **改名**为 `spruce_boat.png`（源消失——这一步很容易漏）。
     pub mod boat {
         use super::*;
@@ -41,7 +40,6 @@
         const BOAT: &str = "assets/minecraft/textures/items/boat.png";
         const SPRUCE: &str = "assets/minecraft/textures/items/spruce_boat.png";
 
-        /// (输出名, 色相, 明度, 饱和度) —— 逐条照抄旧实现
         const VARIANTS: [(&str, f32, f32, f32); 5] = [
             ("oak_boat.png", 0.0, 15.0, 0.0),
             ("birch_boat.png", 0.0, 40.0, 0.0),
@@ -68,7 +66,6 @@
                 tx.put_image(&format!("{ITEMS}/{name}"), &variant)?;
                 outcome.changed += 1;
             }
-            // 旧实现：先删已存在的 spruce，再把 boat.png **改名**过去
             if tx.exists(SPRUCE) {
                 tx.remove(SPRUCE)?;
             }

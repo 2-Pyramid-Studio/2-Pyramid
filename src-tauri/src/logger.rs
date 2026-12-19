@@ -257,8 +257,6 @@ lazy_static::lazy_static! {
 //   4. 邮箱地址                  someone@example.com      → <email>
 //   5. API Key / token           sk-…、Authorization: Bearer …、api_key=…  → <token>/<key>
 //   6. 资源包绝对路径的目录部分   D:\私密项目\包.zip        → <path>\包.zip
-//      （应用自身目录 ~/.2pyr、%LOCALAPPDATA%\2-Pyramid 保留，便于排查；
-//        分享码 2PYR-… 按用户要求**不**脱敏）
 
 /// 当前机器名（Windows 用 COMPUTERNAME；其他平台回退 HOSTNAME）。
 fn machine_name() -> Option<String> {

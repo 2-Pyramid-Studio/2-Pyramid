@@ -10,21 +10,6 @@
 //
 // 设计契约（OS 图标最终设计，见任务 task-5）：
 //   * 白底 #FFFFFF 不透明圆角方板铺满画布，圆角外 alpha=0；圆角半径 = min(边)×0.22。
-//   * artwork 居中，margin（画板内缩）: 16→1 / 24→1.5 / 32→2.5 / 48→4 / 64→6 /
-//     128→12 / 256→24 / 512→48（≥512 按 9%），中间尺寸在相邻档间线性插值。
-//   * artwork 分档：size ≤ 24 用 2-pyramid-micro.svg；24 < size < 64 用 2-pyramid-favicon.svg
-//     （契约点名的 32/48 档；MSIX StoreLogo=50 也落此档）；size ≥ 64 用 2-pyramid-mark.svg。
-//
-// 为什么 mark 用「裁剪 viewBox 40 40 430 430」而不是它自带的 0 0 512 512：
-//   mark.svg 画布自带 ~15% 留白（墨迹 71.7%），favicon/micro 已是同一几何的 40..470 裁剪版
-//   （墨迹 87%）。若把 mark 整幅 512 画布映射进画板内缩框，≥64 档墨迹只有画板的 ~59%，
-//   而 48 档（favicon）有 ~73%，任务栏在 48/64 之间缩放时会出现肉眼可见的「图标变小」跳变。
-//   用与 favicon 相同的 40 40 430 430 裁剪框渲染 mark，墨迹占画板 ~70%，与 48 档衔接连续，
-//   且完全保留 mark 的几何与 12/9 细线宽（brand/ 源文件不改）。
-//
-// 关键实测数字（本脚本生成后自检会打印）：
-//   旧 ICO（HEAD 42f0621）16px 只有 2 个深色像素（luma<128）、24px 15、32px 49 → 近空白；
-//   新 ICO 16px ≈35、24px ≈76、32px ≈90、48px ≈193。
 
 import sharp from 'sharp';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';

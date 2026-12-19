@@ -10,24 +10,6 @@
 //!   * `onlyInA` / `onlyInB`—— 文件只存在于一侧。
 //!
 //! # 容器级比对
-//!
-//! 内容级比对把 zip 读成「路径 → 字节」，因此**看不见**三件事：目录条目、
-//! 压缩方法、以及 zip 元数据（时间戳 / unix 权限位）。容器级比对补上这一层
-//! （两侧都是 zip 时才启用；任一侧是目录则跳过并在 `note` 说明）：
-//!
-//!   * `dirOnlyInA` / `dirOnlyInB`  —— 目录条目单边存在 → **两种模式都失败**
-//!     （内容级比对跳过目录，这是唯一能发现它的地方）；
-//!   * `METHOD-DIFF` / `COMPRESSED-BYTES-DIFF` —— 压缩方法或压缩结果不同 → 仅 `--strict` 失败；
-//!   * `MODE-DIFF`   —— unix 权限位不同 → 仅 `--strict` 失败；
-//!   * `MTIME-DIFF`  —— 时间戳不同 → **只报告、不判失败**。原因：本仓两条管线都用
-//!     `FileOptions::default()`，而它在 `time` feature 下取**当前时间**
-//!     （`OffsetDateTime::now_utc()`，DOS 精度 2 秒）——「盖上运行时刻」本身就是现状策略，
-//!     两次独立运行的时间戳必然不同。若把它算作回归信号，任何跨运行对照都会随机变红
-//!     （实测：真实包 3723 条目里 428 条落在不同 2 秒桶）；
-//!   * `order-only`                 —— 条目顺序不同 → **不判失败**，仅信息项。
-//!
-//! CLI：`2-pyramid.exe --pack-diff <A> <B> [--strict] [--json <file>]`
-//! 退出码 0 = 无内容差异（`--strict` 下要求字节级完全相同），1 = 有内容差异。
 
 use std::collections::BTreeMap;
 use std::io::Read;

@@ -377,8 +377,6 @@ const insertFormat = (code: string) => {
  * The CSP (`default-src 'self'`, no `script-src`, no remote `img-src`) blocks
  * the obvious payloads, but that is a second line of defence and it does not
  * stop CSS injection, which `style-src 'unsafe-inline'` does allow. Escaping
- * here removes the whole class rather than relying on the CSP to catch each
- * shape individually.
  */
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) =>

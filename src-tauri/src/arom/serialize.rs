@@ -1,8 +1,6 @@
 //! 序列化：把有效条目写回 zip。
 //!
-//! 这一层同时承担「保真」责任，规则**逐条对齐现状管线**（`astray-arom-model.md` §1）：
 //!
-//! * 压缩方法 = 扩展名白名单（与 `converters/zip.rs:568–581` 一致，**改动必须同步**）；
 //! * 时间戳 / unix 权限位 = **不写**（`FileOptions::default()` 的默认值），与现状一致；
 //! * 目录条目 = 显式目录 ∪ 文件隐含的祖先目录（现状解压在磁盘上会建出它们）；
 //! * **压缩级别 = Deflated 条目取最高级 9**（`FileOptions::compression_level(Some(9))`）；
@@ -11,7 +9,6 @@
 //!   产物**内容**不变，只是压缩字节变小——这是有意的体积优化（Deflated 条目统一使用级别 9）；
 //! * **透传策略（D23）**：只有「源方法 == 白名单方法 == `Stored`」时才 `copy_raw_to` 零解压透传；
 //!   其余一律解压后按白名单方法重压——`Deflated` 条目原样透传会改变产物字节；
-//! * 未写入的条目天然透传（不在任何层里出现就是未触碰）。
 
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -79,7 +76,6 @@ fn file_options_for(method: zip::CompressionMethod) -> zip::write::FileOptions {
     }
 }
 
-/// 现状压缩方法白名单。与 `converters/zip.rs:568–581` 必须保持一致。
 pub fn method_for_path(name: &str) -> zip::CompressionMethod {
     const STORED_EXTS: [&str; 16] = [
         ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ogg", ".mp3", ".wav", ".mp4", ".zip", ".mcpack",
@@ -330,14 +326,12 @@ mod tests {
         );
     }
 
-    /// **M0 验收**：读 → 原样写，产出必须过容器级闸门（与**旧管线真实输出**对照）。
     #[test]
     fn read_then_write_matches_the_existing_pipeline() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let src = tmp.path().join("src.zip");
         fixture(&src);
 
-        // 旧管线：解压到临时目录 → 重新打包
         let work = tmp.path().join("work");
         std::fs::create_dir_all(&work).expect("mkdir");
         crate::pack::io::extract_resource_pack(
@@ -393,7 +387,6 @@ mod tests {
         );
 
         // 逐条目：方法必须一致；Stored 压缩字节不变；Deflated 新压缩字节不得变大
-        // （level 9 应 ≤ 旧管线的 default level）。
         let old_entries = compressed_entries(&old_out);
         let new_entries = compressed_entries(&new_out);
         for (name, (new_method, new_size)) in &new_entries {
@@ -439,9 +432,7 @@ mod tests {
         write_zip(&pack, &view, &a, &SerializeOptions::default()).expect("a");
         write_zip(&pack, &view, &b, &SerializeOptions::default()).expect("b");
 
-        // 注意：**不能**断言整个容器逐字节相同——序列化与旧管线一样，时间戳取的是
         // 「运行时刻」（`FileOptions::default()` → `OffsetDateTime::now_utc()`，DOS 2 秒精度），
-        // 两次独立运行必然可能不同（详见细则 §9.6 F 与闸门的 `container_mtime_only`）。
         // 确定性应当断言在「内容 + 条目集合 + 压缩方法 / 压缩字节」上。
         let report = crate::pack::diff::diff_containers(&a, &b).expect("diff");
         assert_eq!(report.blocking, 0, "同输入的内容必须相同：{:?}", report.diffs);
@@ -620,7 +611,6 @@ mod tests {
             "条目集合差异：{:?}",
             report.container
         );
-        // 自本版起 Deflated 用级别 9：与旧管线（default level）相比只允许压缩字节变小，
         // 方法/权限不变。`container_byte_only != 0` 因此是**预期**，不再判失败。
         let unexpected: Vec<_> = report
             .container

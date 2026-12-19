@@ -6,7 +6,6 @@
     const MOB: &str = "assets/minecraft/textures/mob_effect/";
     const ENTITY: &str = "assets/minecraft/textures/entity/";
 
-    /// 旧实现的两种染色（相对色相 / 钉色相）。
     enum Tint {
         Shift { h: f32, b: f32, s: f32 },
         Force {
@@ -54,7 +53,6 @@
             .map(|src| src.as_ref().to_string())
     }
 
-    /// 铜灯泡的色调分组（旧实现用 `contains` 判定，顺序即优先级：oxidized → weathered → exposed → 默认）
     fn bulb_tint(dst: &str, lit: bool) -> Tint {
         let four = |oxidized, weathered, exposed, plain| -> (f32, f32, f32, f32) {
             if dst.contains("oxidized") {

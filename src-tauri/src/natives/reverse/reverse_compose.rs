@@ -32,8 +32,6 @@
             y_offset += img.height();
         }
         tx.put_image(output, &merged)?;
-        // 源文件**不在这里删**：旧实现是 `defer_remove_file`（清理点统一执行），
-        // 由调用方登记 `deferred_removals`。立即删会让更晚的任务看不到它们（§9.23）。
         let _ = &merged_sources;
         Ok(true)
     }
@@ -79,7 +77,6 @@
     pub mod particles {
         use super::*;
 
-        /// 旧实现的「文件名 → (行, 列)」表（顺序固定；旧实现用 HashMap，取 split_size 时
         /// 依赖迭代顺序，但所有瓦片尺寸相同，因此结果一致）。
         fn positions() -> Vec<(String, (u32, u32))> {
             let mut out: Vec<(String, (u32, u32))> = Vec::new();
@@ -133,12 +130,10 @@
             }
             let output = format!("{PARTICLE}/particles.png");
             if tx.exists(&output) {
-                // 旧实现：已存在就跳过
                 return Ok(Outcome::default());
             }
             let table = positions();
 
-            // split_size 取「第一个能打开的瓦片」的宽度（旧实现同）
             let mut split_size = 0u32;
             for (name, _) in &table {
                 for dir in [PARTICLE, ENTITY] {

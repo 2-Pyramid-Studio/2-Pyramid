@@ -131,7 +131,6 @@
         let new_h = height;
         let mut out = RgbaImage::new(new_w, new_h);
 
-        // 贴 (0,0)-(240,166) 到 (100s, 0)（alpha 混合，旧实现用 overlay）
         let cropped = imageops::crop_imm(&img, 0, 0, 240 * s, 166 * s).to_image();
         imageops::overlay(&mut out, &cropped, (100 * s) as i64, 0);
 
@@ -210,7 +209,6 @@
             return Ok(Outcome::default());
         }
         let mut outcome = Outcome::default();
-        // 顺序照抄旧实现
         for (out_name, positions, subdir, prefix, anvil) in [
             (
                 "grindstone.png",

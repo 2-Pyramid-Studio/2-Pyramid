@@ -10,14 +10,6 @@
 //
 // py equivalent:
 //   closest_scale_factor = min(standard_scale_factors,
-//                              key=lambda x: abs(x * 256 - image_size))
-//   is_exact = (closest_scale_factor * 256 == image_size)
-//
-// Several Surgeon-tier converters used to ship a private `determine_scale_factor`
-// that returned `Result<(f64, bool), String>` and fell back to `width / 256.0`
-// for non-standard sizes. That behavior is wrong: e.g. a 300x300 image would
-// be assigned scale_factor = 1.17, when py would pick 1.0. This module is the
-// single source of truth.
 pub fn determine_scale_factor(width: u32, height: u32) -> (u32, bool) {
     const STANDARD_SCALE_FACTORS: [u32; 4] = [1, 2, 4, 8];
 

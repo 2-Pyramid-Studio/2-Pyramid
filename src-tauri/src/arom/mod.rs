@@ -10,12 +10,6 @@
 //! L4 Facade     驱动（&PackView + Tx） · Foray 编辑投影 · CLI 只读
 //! L3 Structure  多根 · overlays 分层 · 版本折叠目录 · pack_format(min/max) · 目标版本维度
 //! L2 Views      按需类型化视图：mcmeta() · image(path) · model() · lang() · manifest()
-//! L1 Store      arena<EntryId> + 路径驻留 + path→id 索引 + ContentRef + Layer/Tx
-//! L0 Sources    ZipSource（句柄常开，可取原始压缩字节） · BlobSource · DirSource
-//! ```
-//!
-//! `engine/` 只做计划与分桶执行，不持有转换实现；转换实现在 [`crate::natives`]，
-//! 任务声明与阶段来自 [`crate::task_registry::REGISTRY`]。
 
 /// 计划与分桶执行：版本对 → 该跑哪些任务（`conversion_maps`）、按阶段分桶执行
 /// （`scheduler`）、错误类型。它不持有任何转换实现——实现在 [`crate::natives`]，

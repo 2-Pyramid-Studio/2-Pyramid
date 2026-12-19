@@ -9,14 +9,11 @@
             .exclusive(true)
     }
 
-    // §9.135：本模块原先还有一个 **workdir 形态入口** `run_in_workdir(workdir)`，
     // 以及它的两个助手 `collect_gui_files` / `write_layer_to_dir`（合计 ~90 行）。
     //
     // 它做的是「读 workdir 的 gui 子树 → 建内存包（`MemSource`）→ 跑 `Tx` → 把层写回
-    // workdir」——存在的**唯一理由**是 §9.113 的处境：`cut_gui` 的槽位在**旧批次内部**
     // （`(15,18)`），而批次只能整体喂给旧引擎，`Tx` 形态只在批次之外可用。
     //
-    // §9.129 起驱动按 `plan` 逐任务派发 `Tx`，那个理由消失了；§9.135 把「批次后的直连
     // 步骤」也改成直接跑在驱动自己的 pack 上（`native_run` 里 `pack.tx("cut_gui_direct")`），
     // 于是这层往返**没有任何调用者**，已整体删除。
     //

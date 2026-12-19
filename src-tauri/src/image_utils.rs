@@ -1,10 +1,6 @@
 use image::{imageops, GenericImage, RgbaImage};
 
-// ── UImage 路径解析（§9.125：从 `converters/mod.rs` 迁来这里）─────────────
 //
-// 它**不是**旧转换器的一部分：旧转换器与原生实现的测试夹具都要用它，
-// 而 `converters/mod.rs` 现在要保留成「生产模块的容器」，因此这个通用工具跟随
-// 同样被两边共用的 `scale_factor` 一起移到 crate 根（§9.124 的同类处置）。
 
 /// 通过 Tauri 资源 API 解析 UImage 路径并缓存（委托 resource_resolver）
 pub fn set_uimage_path_from_app(app: &tauri::AppHandle) {

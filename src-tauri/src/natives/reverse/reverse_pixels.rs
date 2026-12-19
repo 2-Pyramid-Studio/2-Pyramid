@@ -2,7 +2,6 @@
     use crate::image_utils::paste_region;
     use image::imageops;
 
-    /// 旧实现的缩放表：宽度 → 倍数，其他尺寸跳过。
     fn scale_of(width: u32) -> Option<u32> {
         match width {
             256 => Some(1),

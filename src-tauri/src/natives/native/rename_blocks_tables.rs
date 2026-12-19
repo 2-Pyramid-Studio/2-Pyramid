@@ -1,8 +1,5 @@
-//! 由脚本从旧实现抽取的重命名对（`rename_blocks.rs` 与 `process_blocks.rs`）。
 //!
-//! 抽取而不是手抄：约 200 条数据，手抄必错。顺序固定（旧实现是 HashMap，顺序不确定）。
 
-/// 从旧实现脚本抽取的重命名表（顺序固定；旧实现用 HashMap，顺序本就不确定）。
 pub const ITEM_PAIRS: [(&str, &str); 110] = [
     ("gold_sword.png", "golden_sword.png"), ("wood_sword.png", "wooden_sword.png"),
     ("gold_helmet.png", "golden_helmet.png"), ("gold_chestplate.png", "golden_chestplate.png"),
@@ -68,7 +65,6 @@ pub const ITEM_PAIRS: [(&str, &str); 110] = [
     ("gold_horse_armor.png", "golden_horse_armor.png"),
 ];
 
-/// 从旧实现脚本抽取的重命名表（顺序固定；旧实现用 HashMap，顺序本就不确定）。
 pub const BLOCK_PAIRS: [(&str, &str); 44] = [
     ("cobblestone_mossy.png", "mossy_cobblestone.png"),
     ("stone_granite_smooth.png", "polished_granite.png"),
@@ -105,7 +101,6 @@ pub const BLOCK_PAIRS: [(&str, &str); 44] = [
     ("log_dark_oak.png", "dark_oak_log.png"),
 ];
 
-/// 从旧实现脚本抽取的重命名表（顺序固定；旧实现用 HashMap，顺序本就不确定）。
 pub const PROCESS_BLOCK_PAIRS: [(&str, &str); 243] = [
     ("stone_granite.png", "granite.png"), ("stone_granite_smooth.png", "polished_granite.png"),
     ("stone_diorite.png", "diorite.png"), ("stone_diorite_smooth.png", "polished_diorite.png"),
@@ -297,7 +292,6 @@ pub const PROCESS_BLOCK_PAIRS: [(&str, &str); 243] = [
     ("wheat_stage_6.png", "wheat_stage6.png"), ("wheat_stage_7.png", "wheat_stage7.png"),
 ];
 
-/// 反向重命名对（脚本从 `converters/reverse/rename_blocks.rs` 抽取，128 对，顺序固定）。
 pub const REVERSE_PAIRS: [(&str, &str); 
 128
 ] = [

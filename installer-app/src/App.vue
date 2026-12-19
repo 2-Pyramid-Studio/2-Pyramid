@@ -805,7 +805,6 @@ body {
   border: none;
   border-radius: 8px;
   background: transparent;
-  /* ink-3：与 .kicker 同一底色档，实测 5.09:1（浅）/ 4.28:1（深）—— 看得见，但退在后面 */
   color: var(--ink-3);
   font-size: 17px;
   line-height: 1;
@@ -813,8 +812,6 @@ body {
   -webkit-app-region: no-drag;
   transition: background 0.15s ease, color 0.15s ease;
 }
-/* 悬停变危险色：danger 压在 12% 红底上实测 5.32:1（浅）/ 3.84:1（深）。
-   它是悬停反馈 + 非文本图标（1.4.11 的门槛是 3:1），不是正文 —— 所以这里可以低于 4.5。 */
 .window-close:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 
 /* ── 顶栏：品牌 ─────────────────────────────────────────────────── */
@@ -855,8 +852,6 @@ body {
   align-items: center;
   gap: 6px;
   font-size: 11.5px;
-  /* ink-2：这一行载着版本号，实测 6.67:1（浅）/ 7.44:1（深）；ink-4 只有 3.38 / 2.80，深色下
-     不到 3:1，而它的定位本来就是「弱文本」，不该放版本号这种要读的信息。 */
   color: var(--ink-2);
   white-space: nowrap;
 }
@@ -909,9 +904,6 @@ body {
   font-weight: 400;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  /* ink-3 而不是 ink-4：实测 5.09:1（浅）/ 4.28:1（深）；ink-4 只有 3.38 / 2.80，
-     深色下 2.80 连「弱文本」的 3:1 都不到。层级仍然成立 —— 它是 10px + 0.22em 字距，
-     往后放它的是字号和字距，不是颜色。 */
   color: var(--ink-3);
 }
 
@@ -955,7 +947,6 @@ body {
   font-size: 13px;
   line-height: 1.65;
   letter-spacing: 0;
-  /* ink-2：实测 6.28:1（浅）/ 7.15:1（深） */
   color: var(--ink-2);
   text-align: center;
 }
@@ -1003,9 +994,6 @@ body {
 .fact-val {
   font-size: 12.5px;
   line-height: 1.5;
-  /* 这是**句子**不是标签，所以取 ink-2：实测 6.12–6.29:1（浅）/ 7.22–7.43:1（深）。
-     第一版用 ink-3，深色下实测只有 4.32–4.45:1 —— 差一点点到 AA 正文线，
-     而这一行正是「保留用户数据不被删除」这类必须读到的说明，不能停在那儿。 */
   color: var(--ink-2);
 }
 
@@ -1051,19 +1039,15 @@ body {
 
 /* ── 协议读稿区 ─────────────────────────────────────────────────── */
 /*
- * 「凹陷的读稿区」：比页面底色暗一档（暖灰 7% 叠加，浅色下截图实测叠完是 #ebe9e6）。
  *
- * ⚠ 底色上的正文**必须**是 --ink-2 —— 实测 5.65:1（浅）/ 6.76:1（深）。
  *   第一版写的是 --ink-3：同一块底上只有 4.31:1 / 4.00:1，两套都过不了 AA 正文。
  *   同一个色号换个底就掉线，是「把说明文字放进凹底」最容易踩的一脚。
  *   这是把「说明文字」放进凹底时最容易踩的一脚：同色号换个底就掉线。
  */
 .eula-box {
   /*
-   * 300px：legal_text.rs 现在这份正文在 12.5px/1.75 下排出来是 267px（实测），
    * 装得下就**不滚动** —— 协议这类「必须能读到」的内容，藏在一段内滚动里
    * 等于把阅读变成一次操作。再长的正文由 max-height 兜住，内部滚动，
-   * 勾选框不会被顶出视野（880×640 下实测整屏 411px 内容 / 496px 可用高度）。
    */
   max-height: 300px;
   min-height: 150px;
@@ -1079,7 +1063,6 @@ body {
   text-align: left;
   /*
    * 滚动条自己画。
-   * 只靠 color-scheme: dark 是不够的：实测 WebView2/Chromium 的默认滚动条
    * 在深色下仍是一条**浅灰**的轨道 + 两枚箭头按钮，压在近黑的协议区上
    * 比正文还亮（截图里它是最扎眼的东西）。这里用令牌着色，
    * transparent 轨道让它在两套主题下都退到背景里。
@@ -1112,7 +1095,6 @@ body {
 .field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 
 /* 字段名用 ink-3 + 12px：标签是导航，不是内容。
-   实测 4.80–4.90:1（浅）/ 4.06–4.43:1（深）—— 过辅助文字的 3:1 线，
    但不到正文的 4.5：它是 12px 的标签，不是句子，这里按标签处理。
    原来是 13px/700 —— 靠字重把标签做得和正文一样重，标签就不再是标签。 */
 .field-label { font-size: 12px; letter-spacing: 0.02em; color: var(--ink-3); }
@@ -1128,8 +1110,6 @@ body {
   font-size: 12.5px;
   border: 1px solid rgba(var(--warm-rgb), 0.24);
   border-radius: 9px;
-  /* panel-4：浅色下是 90% 白，深色下退成实心面 #232019 ——
-     两套都是「比页面高一档的输入面」。正文实测 17.84:1（浅）/ 14.33:1（深）。 */
   background: var(--panel-4);
   color: var(--ink);
   outline: none;
@@ -1153,9 +1133,6 @@ body {
   gap: 6px;
   font-size: 12px;
   line-height: 1.6;
-  /* 同样是句子，取 ink-2：实测 6.07–6.12:1（浅）/ 6.78:1（深）。
-     ink-3 在这块底上深色只有 4.06:1（4.5 线以下），ink-4 只有 2.80:1 ——
-     两档都量过，才落在这里。 */
   color: var(--ink-2);
 }
 .hint i { font-size: 13px; margin-top: 1px; flex-shrink: 0; }
@@ -1168,10 +1145,6 @@ body {
 .progress-track {
   height: 8px;
   border-radius: 999px;
-  /* 轨道 14% 暖灰：对底色的对比实测只有 1.18:1（浅）/ 1.23:1（深），
-     达不到 1.4.11 对非文本组件的 3:1 —— 所以百分比数字必须常显，进度不能只靠轨道读。
-     有意如此：把轨道调到 3:1 得铺一整条深灰，「安装中」这一屏会被压成一条黑杠。
-     填充与轨道的对比是够的（浅色 13.8:1 / 深色 4.16:1），「装到哪」始终看得见。 */
   background: rgba(var(--warm-rgb), 0.14);
   overflow: hidden;
 }
@@ -1214,10 +1187,7 @@ body {
  * 深色下那三块写死的浅底会变成三块发光的色板，而语义色自己会变亮，派生底跟着走。
  *
  * ⚠ 正文**不能**用语义色当文字色：
- *   · .ok 的文字用 --ok 时，浅色下 #10b981 压 10% 绿底实测只有 2.08:1；
- *   · .err 的文字用 --danger 时，深色下 #e5534b 压 6% 红底实测 4.49:1（≈4.5，
  *     但不达标）。浅色那侧是 5.33:1，两侧不一致 —— 说明这条路本身不稳。
- * 所以：语义色只给图标，正文一律 --ink —— 实测 14.71:1（错误块，浅）/ 14.82:1（完成块，浅）
  * / 13.2:1（深色按令牌算）。语义色自己只承担图标与描边。
  * 主程序里 --ok 也只用在图标上，正文始终是墨色。
  */
@@ -1256,7 +1226,6 @@ body {
   align-items: center;
   background: var(--warn-tint);
   border: 1px solid var(--warn-line);
-  /* warn 压 warn-tint：浅色实测 4.51:1（正好在 AA 正文线上）/ 深色 5.59:1（按令牌合成算） */
   color: var(--warn);
 }
 .status.warn > i { font-size: 18px; }
@@ -1371,7 +1340,6 @@ body {
  * 而这一屏没有别的主操作，实心红会跟「安装」按钮抢同一个位置的含义。
  *
  * ⚠ 危险色**只给图标和描边，文字用 --ink**。
- *   实测：--danger 当文字压在 12% 红底上，浅色 5.85:1（读得清），
  *   深色只有 3.84:1 —— 深色下 --danger #e5534b 太暗，既压不住浅字也亮不过红底。
  *   改用 --ink 之后是 14.7:1 / 13.2:1，两套主题一致；危险语义交给
  *   红色图标 + 红色描边 + 红色底，与 .status.err 的处理保持同一套规则。
@@ -1400,7 +1368,6 @@ body {
 
 /*
  * 旋转图标。
- * ⚠ remixicon 4.6 **没有** ri-spin 这个类（实测 grep 它的字体 CSS：只有
  *   图标字形，没有任何 spin 关键帧），主程序是在 shared.css 里自己补的
  *   （.spin + @keyframes ri-spin）。安装器原来只写了 `.ri-spin { display: inline-block }`
  *   —— 于是「安装中…」「正在退出…」旁边的加载图标是一枚**静止**的图标，

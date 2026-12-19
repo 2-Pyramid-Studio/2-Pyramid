@@ -375,7 +375,6 @@ impl PackStructure {
 /// 版本写路径规则（现状语义）：目标 ≥ 69 只写 `min_format`/`max_format`，否则写 `pack_format`。
 ///
 /// **必须**经由 [`PackMeta::wants_min_max_format`]（`view.rs:84`）判断，不另写一份阈值：
-/// 阈值改动在现状是单一事实（`converters/version_converter.rs:363–390`），复制一份就会分叉。
 pub fn format_write_rule(target: u32) -> &'static str {
     if PackMeta::wants_min_max_format(target) {
         "min_max"
@@ -448,10 +447,6 @@ fn java_roots(roots: &[PackRoot]) -> Vec<&PackRoot> {
 ///   这条是**有意放宽**：放宽的收益是覆盖新式折叠目录，代价是 `21.1` 这类目录名会被
 ///   当成版本（现实中极少见）；`26.3` 这类在 26.3 的格式方案下确实会出现。
 ///
-/// 反例（必须不命中）：`foo` / `item` / `textures` / `gui` / `blocks` 这类名字在
-/// 「首段是 1 或 ≥20 的两位数、段数 2–3、段值 ≤ 99」的约束下天然被排除；
-/// 之所以要写下阈值而不是「全数字即版本」，是因为 `1.2.3.4.5.6`（构建号）与
-/// 段值 > 99（如 `2020.1`）都不是 MC 版本目录。
 fn looks_like_version_dir(name: &str) -> Option<String> {
     let lower = name.to_ascii_lowercase();
     // 非版本形态的字符先排除（避免 `#1.20` 之类被 `parse` 悄悄接受）

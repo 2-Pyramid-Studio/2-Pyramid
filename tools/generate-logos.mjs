@@ -5,7 +5,6 @@
 // UImage/ 是打包到最终安装目录的资源目录,会被 overlay_icons /
 // generate_crossbow / overlay_icons 等转换器当作资源包覆盖层读
 // 取。任何把 logo 误写到这里的行为都会让转换后的资源包被 logo
-// 污染(实测: 2-Pyramid logo 出现在 icons.png 上)。
 // 本脚本只允许写以下白名单位置,新增目标请先核对:
 import sharp from 'sharp';
 import { mkdir, copyFile } from 'node:fs/promises';

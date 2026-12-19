@@ -10,10 +10,6 @@
 //!   * The user explicitly asked for "desktop top-level" rendering, not
 //!     painting inside the main app window. A toast that lives inside
 //!     2-Pyramid's window gets clipped by `decorations: false` edges
-//!     and occluded by fullscreen conversion progress bars.
-//!   * A real OS-level top-level window survives main-window state
-//!     changes (minimize, focus loss) and reads as a
-//!     "real" notification to the user.
 
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, WebviewUrl,
@@ -129,8 +125,6 @@ pub async fn show_system_notification(
 /// conversion saturates the CPU) and freeze ALL window event handling
 /// and IPC — observed as "window buttons dead, dialogs frozen" right
 /// after a conversion. As an async command it runs on the async
-/// runtime and only dispatches the tiny main-thread parts through
-/// Tauri's channel.
 #[tauri::command]
 pub async fn show_toast(app: AppHandle, payload: ToastPayload) -> Result<(), String> {
     let n = TOAST_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
@@ -148,7 +142,6 @@ pub async fn show_toast(app: AppHandle, payload: ToastPayload) -> Result<(), Str
     //
     // 主题也走这条通道（`theme=`）：toast 页面是独立窗口，拿不到主窗口
     // <html> 上的 data-theme，得有人告诉它。每次通知都重新读一遍 —— 见
-    // read_theme_mode 的说明，这个值不能缓存。
     let theme_mode = read_theme_mode();
     let actions_param = if payload.actions.is_empty() {
         String::new()
@@ -438,8 +431,6 @@ fn evict_overflow(app: &AppHandle) {
 /// 文件是会被手改的，不能假设它总是干净的 —— 这一点与 config.rs 里
 /// `update_config` 的白名单式归一化同一个理由。
 ///
-/// 注意这里只传"模式"，不传"系统当前是深是浅"：system 档由页面用
-/// `prefers-color-scheme` 自己判，WebView2 的颜色偏好本来就跟随系统。
 fn read_theme_mode() -> String {
     crate::commands::config::read_config_file()
         .ok()

@@ -48,9 +48,6 @@ const BUILD_START: u64 = 20000;
 ///     re-invokes this `build.rs` for the same source tree (which it
 ///     does during build-script probing), we don't double-bump.
 ///
-/// Dev behaviour:
-///   * Read the current value and return it prefixed with `"dev."` so
-///     the UI can show a useful marker without mutating the file.
 fn inject_build_number(profile: &str) -> String {
     // CARGO_MANIFEST_DIR points at src-tauri/, so the BUILD file is one level up.
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();

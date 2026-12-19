@@ -25,7 +25,6 @@
 [CmdletBinding()]
 param(
     # 所有参数都收进这里再手动解析：用 `-File` 调用时，声明式的多个位置参数会
-    # 抢着绑定第一个路径（实测第一个位置参数会绑给 $Target），手动解析才能保证
     # 「路径永远被当成路径」，也允许开关出现在任意位置。
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$RawArgs

@@ -1,7 +1,6 @@
     use super::*;
     use crate::color::hue::adjust_hue_brightness;
 
-    /// 旧 `converters/ui/horse_v2.rs`。
     pub mod horse_v2 {
         use super::*;
 
@@ -23,7 +22,6 @@
         }
 
         pub fn run(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
-            // 旧实现：源目录不存在即整任务跳过
             if !tx.has_prefix(HORSE)? {
                 crate::log_info!("horse sprites dir not found, skip fix2_horse_ui");
                 return Ok(Outcome::default());
@@ -42,7 +40,6 @@
         }
     }
 
-    /// 旧 `converters/ui/sign_entities.rs`。
     pub mod sign_entities {
         use super::*;
 
@@ -86,7 +83,6 @@
                 outcome.changed += 1;
             }
 
-            // 旧实现：原图**改名**为 spruce（云杉 = 原图本身）；目标已存在时改为直接删源
             let spruce = format!("{SIGNS}/spruce.png");
             let bytes = tx.read(SIGN)?.unwrap_or_default();
             if tx.exists(&spruce) {

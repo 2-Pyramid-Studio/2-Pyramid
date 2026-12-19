@@ -18,13 +18,11 @@
         combined
     }
 
-    /// 旧 `converters/textures/crossbow.rs`。
     pub mod crossbow {
         use super::*;
 
         const ITEM: &str = "assets/minecraft/textures/item";
 
-        /// 旧实现的 (尺寸, 文件名) 映射；**顺序即语义**（按 bow 的宽度找基准图）
         const SIZE_TO_NAME: [(u32, &str); 5] = [
             (16, "crossbow_16.png"),
             (32, "crossbow_32.png"),
@@ -33,7 +31,6 @@
             (256, "crossbow_256.png"),
         ];
 
-        /// 旧实现的拉弓配对表——注意 `bow_pulling_2` 出现两次，对应四个输出。
         const BOW_PULLING: [&str; 4] = [
             "bow_pulling_0.png",
             "bow_pulling_1.png",
@@ -55,7 +52,6 @@
         }
 
         pub fn run(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
-            // 旧实现：**先解析 UImage**，失败即整任务返回（连 bow 分支都不看）
             let Some(dir) = uimage_dir() else {
                 crate::log_info!("UImage path not available, skip crossbow generation");
                 return Ok(Outcome::default());
@@ -118,7 +114,6 @@
                             outcome.changed += 1;
 
                             if *crossbow_file == "crossbow_arrow.png" {
-                                // 旧实现：先把上一步写出的 crossbow_arrow **拷成**
                                 // crossbow_firework，再看 firework 覆盖图是否存在
                                 let firework_path = format!("{ITEM}/crossbow_firework.png");
                                 let arrow_img: RgbaImage = (*tx.image(&output_path)?).clone();
@@ -159,11 +154,9 @@
         }
     }
 
-    /// 旧 `converters/textures/tipped_arrows.rs`。
     pub mod tipped_arrows {
         use super::*;
 
-        /// 源是**1.9 路径**（旧实现写死 `textures/items`），照抄
         const ITEMS_LEGACY: &str = "assets/minecraft/textures/items";
 
         pub fn decl() -> TaskDecl {
@@ -199,7 +192,6 @@
                 })?
                 .to_rgba8();
 
-            // 旧实现：按**较短者**停止（`zip` 语义），把头部不透明处的底图 alpha 清掉
             let mut base_out = base.clone();
             let limit = (
                 base_out.width().min(head.width()),
@@ -214,7 +206,6 @@
             }
             tx.put_image(&format!("{ITEMS_LEGACY}/tipped_arrow_base.png"), &base_out)?;
 
-            // 头部贴图是**拷贝**（旧实现 `fs::copy`），等价为原字节写入
             let head_bytes = std::fs::read(&head_path)
                 .map_err(|e| AromError::io(format!("read {}: {e}", head_path.display())))?;
             tx.put(&format!("{ITEMS_LEGACY}/tipped_arrow_head.png"), head_bytes)?;
@@ -227,7 +218,6 @@
         }
     }
 
-    /// 旧 `converters/textures/snow_bucket.rs`。
     pub mod snow_bucket {
         use super::*;
 
@@ -252,7 +242,6 @@
             }
 
             let powder = format!("{ITEMS}/powder_snow_bucket.png");
-            // 旧实现先 fs::copy，再（可选）叠加覆盖图
             let mut bucket = base.clone();
             tx.put_image(&powder, &bucket)?;
 

@@ -88,8 +88,6 @@ pub struct MixedRunOptions {
     /// 复现，因此按产品决策先默认关，需要的用户在转换页显式打开并自行实机验证。
     ///
     /// 代价：CI 的端到端覆盖不含 CIT 那条腿，因此 `modern_item_definitions_survive_the_whole_pipeline`
-    /// 显式打开它守住能力本身，默认值由 `cit_switches_default_to_off_on_off` 单独钉住。
-    /// 与 `delete_cit` 同开时以删除为准：见 [`Self::delete_cit`]。
     pub convert_cit: bool,
     /// **是否把两棵 CIT 源目录整个删掉**（默认 false，破坏性）。
     ///
@@ -166,7 +164,6 @@ pub struct MixedRunReport {
     pub plan_len: usize,
     /// 其中由 A-ROM 原生执行的个数。
     pub native_tasks: usize,
-    /// 其中经适配层跑旧闭包的个数。
     pub legacy_tasks: usize,
     pub native_names: Vec<String>,
     /// **原生任务主动跳过的次数**与**原因说明**。
@@ -176,7 +173,6 @@ pub struct MixedRunReport {
     /// 精确条件放宽成近似条件）。问题在于跳过之后**没有任何人告诉用户**——
     /// 用户看到的是"转换完了，但自定义外观没生效"，无从判断是没实现还是没条件。
     ///
-    /// 实测：一份 1.20.1 服务端材质包有 24 条 CIT 规则，全部因条件不可表达而跳过，
     /// 而这两个字段此前在 `finish_dispatch` 里被直接丢弃，用户一个字的解释都拿不到。
     pub skipped: usize,
     pub notes: Vec<String>,
@@ -186,7 +182,6 @@ pub struct MixedRunReport {
     ///
     /// 为什么要单独记一个数：这个开关是"删掉产物里的一整块"，而 `removed`/`stats.files`
     /// 都是全量口径，看不出"到底删了几条"。单测靠它钉住"开启时确实删到了东西"，
-    /// 日志也靠它回答用户"我的包里有 8 条 shaders，已经删了"。
     pub deleted_shaders: usize,
     /// **`delete_cit` 实际删掉的条目数**（0 = 没开，或包里本来没有 CIT 源目录）。
     ///
@@ -194,21 +189,15 @@ pub struct MixedRunReport {
     /// 看不出"到底删了几条 CIT"。单测靠它钉住"开启时确实删到了东西"，
     /// 日志靠它回答用户"包里的 24 条 CIT 规则已经删了"。
     pub deleted_cit: usize,
-    /// 声明阶段与活注册表不一致的原生任务（见 §9.40：阶段决定相对位置）。
     pub tier_mismatches: Vec<String>,
     /// **逐步读数**（诊断，`step_trace` 打开时才填充）：`(标签, 文件数, 总字节, 名字指纹)`。
-    /// 用来回答「分叉是哪一步先发生的」（§9.73）。
     pub step_trace: Vec<(String, usize, u64, u64)>,
     pub stats: SerializeStats,
-    /// **管线相位耗时（§9.142）**：驱动内部的粗粒度分段，用于逐步量化优化收益。
     ///
     /// 为什么需要它：`ConversionTiming` 只有 `pipeline_s` 一个总数，而任务画像只覆盖任务本身。
-    /// 真实包实测**任务只占流水线的约 13%**（0.76s / 5.8s），剩下 87% 在这些相位里——
-    /// 没有这个分解，任何"优化了多少"都只能靠猜（我也确实因此猜错过两次）。
     pub phases: PipelinePhases,
 }
 
-/// **管线相位耗时**（§9.142）：秒。全部由 `run_native` 内部打点，单位为秒。
 ///
 /// 分段与「什么优化能影响它」一一对应，这样每做一步优化都能立刻看出钱花在哪：
 /// * `open_s`   ← 构造 `Pack`（读输入容器并建索引）
@@ -226,7 +215,6 @@ pub struct PipelinePhases {
     pub materialize_s: f32,
     pub tasks_s: f32,
     /// `tasks` 之后的**直接步骤**（`cut_gui_direct` 与延迟删除）。Zip 路径上唯一
-    /// 非零的"收尾前"相位——勿与 `harvest_s` 混为一谈（§9.148）。
     pub direct_s: f32,
     /// `harvest`：把 workdir 的磁盘差异收成一层。**仅 `Output::Dir` 非零**。
     pub harvest_s: f32,
@@ -250,7 +238,6 @@ impl PipelinePhases {
 
 
 
-/// **产物去向**（§9.117）。
 ///
 /// 存在的理由：生产入口（`version_converter::process_zip_timed`）在管线跑完之后**还要继续
 /// 改工作目录**（写 `pack.mcmeta` 的 `pack_format`、可选的 Bedrock 边任务），最后才重打包。
@@ -265,14 +252,11 @@ pub enum Output {
 }
 
 
-/// **原生任务派发**（§9.129）：跑一个原生 `Tx` 任务、把层落进 `pack`、并做契约检查。
 ///
 /// 抽出来是为了让**同一个任务能在不同的计划槽位执行**：`cut_gui` 必须在批次内的
-/// `(15,18)` 槽位跑（§9.100），而驱动原先只能在「整批旧任务之前/之后」二选一，
 /// 因此它被迫绕道 `Scheduler::run_named` + 注册闭包。
 ///
 /// 阶段一致性检查放在这里（原先只在前阶段做）：`decl().tier` 必须与活注册表一致 ——
-/// 阶段决定相对位置，写错会**静默**改变执行顺序（§9.40 的谜题正是这样来的）。
 fn dispatch_native_into_pack(
     pack: &mut Pack,
     workdir: &Path,
@@ -281,11 +265,9 @@ fn dispatch_native_into_pack(
     name: &str,
     switches: &NativeSwitches,
     strict_scopes: bool,
-    // §9.144：是否把层镜像到 workdir。仅 `Output::Dir` 需要（Bedrock 边任务与部分单测）。
     mirror: bool,
 ) -> Result<crate::natives::Outcome, AromError> {
     let (label, decl, run) = native_for(name, switches).expect("dispatched from the plan");
-    // **§9.136：逐任务耗时打点。**
     //
     // 驱动按 `plan` 派发 `Tx`，因此这里是**唯一**能覆盖整条计划的位置。打点走的是引擎那边
     // 同一份 `TaskTiming` 记录（`pack::version_converter` 的 `take_task_timings()` 会取走），
@@ -305,7 +287,6 @@ fn dispatch_native_into_pack(
     if mirror {
         apply_layer_to_workdir(pack, workdir, &layer)?;
         check_layer_materialized(pack, workdir, &layer, name)?;
-        // §9.150：基线只服务 `Output::Dir`（harvest 的变更检测）。
         // Zip 路径上它唯一的读者是报告构造时的 `file_count()`/`dir_count()`，
         // 那一次在任务循环**之前**就已取值——之后的同步全是白做，
         // 而每次同步都要 `read_body`（克隆整块字节）+ SHA256。
@@ -323,7 +304,6 @@ fn dispatch_native_into_pack(
     finish_dispatch(report, name, outcome)
 }
 
-/// **§9.140：只跑任务体、产出层**——供并行批次使用。
 ///
 /// 与 [`dispatch_native_into_pack`] 的区别：它**不碰** workdir / 基线 / pack 的提交，
 /// 因此只需 `&Pack`，可以在同一波次里被多个任务**并发**调用（`Tx` 本就为此设计，
@@ -341,7 +321,6 @@ fn build_layer_for_task(
             .map_err(|e| AromError::internal(format!("native task `{label}` ({name}): {e}")))?;
         (outcome, tx.into_layer())
     };
-    // §9.131：阶段核对（与串行路径同一套判据）
     if let Some(live) = crate::task_registry::tier_of(name) {
         if live.as_str() != decl.tier.as_str() {
             return Err(AromError::internal(format!(
@@ -357,7 +336,6 @@ fn build_layer_for_task(
     let violations = scope_violations(&decl, &layer);
     // **打点不在这里做。** 并行批次的任务体是并发跑的，这里记的是"墙钟占用"而非该任务
     // 的真实成本；收尾（落盘/校验/基线/提交）由 `apply_parallel_layers` 串行完成并**统一打点**
-    // 一次。若这里也记一次，同一任务会出现两条记录（实测 46 个任务被记成 61 条），
     // 让 `task profile` 失去解释力。
     Ok((outcome, layer, violations.is_empty()))
 }
@@ -370,7 +348,6 @@ fn build_layer_for_task(
 /// **打点口径**：这里记**整批**一条（名字形如 `<tier> 并行批 N 项`），而不是逐任务记。
 /// 原因是并行批的"算层"是并发墙钟、落盘是串行墙钟，两者无法干净地拆到单个任务名下；
 /// 逐任务记会把同一批的时间重复计入每个任务，让 `task profile` 求和**超过**流水线总时长
-/// （实测曾把 46 个任务记成 61 条）。整批一条既准确又可解释。
 /// 逐任务成本仍可从 `--report` 的 profile 与冻结指纹的对比中间接验证。
 fn apply_parallel_layers(
     pack: &mut Pack,
@@ -424,7 +401,6 @@ fn finish_dispatch(
 
 
 /// **驱动**：按 `Scheduler::plan` 的顺序逐任务执行，每个任务派发一笔 `Tx`，
-/// 实现来自 [`crate::natives`]（46 个全部原生，**无适配层、无旧闭包**）。
 ///
 /// ## 两条输出路径
 ///
@@ -449,19 +425,14 @@ where
 
     ensure_empty_dir(workdir)?;
 
-    // **§9.142：相位打点。** 每段一个 `Instant`，末尾汇总进 `report.phases`。
     // 这是逐步量化优化的唯一可信依据（`pipeline_s` 太粗、任务画像只覆盖任务本身）。
     let mut phases = PipelinePhases::default();
     let pipeline_clock = std::time::Instant::now();
     let mut clock = pipeline_clock;
 
-    // **§9.145：输入可以是 zip，也可以是已解压的目录树。**
     //
     // 判据是文件类型而不是新参数：调用方本来就同时在用两种形态，类型判断可以避免
-    // 每个调用点都要多传一个"我这是目录"的布尔。`Pack::open_dir` 走 `DirSource`。
     //
-    // **注意：生产入口目前仍传 zip**，因为实测"直接吃预检解压好的树"在本包上**更慢**
-    // （纯转换 0.44 → 0.63s），详见 `version_converter.rs` 里 §9.145 的实测记录。
     // 这个分支仍有价值：单测与第三方调用方可以用目录形态，且 `DirSource` 有单测覆盖。
     let mut pack = if input.is_dir() {
         Pack::open_dir(input, &opts.limits, opts.blob_limit)?
@@ -471,45 +442,18 @@ where
     phases.open_s = clock.elapsed().as_secs_f32();
     clock = std::time::Instant::now();
 
-    // **§9.155：管线一开始就把 `pack.mcmeta` 写成目标格式。**
     //
     // ## 修的是什么
     //
-    // `adapt_java_shaders`（§9.85）与 1.21.4+ 物品定义两项都**从包里读目标格式**：
     //
     // ```ignore
     // let target = tx.view().mcmeta().ok().and_then(|m| m.effective_format()).unwrap_or(88);
     // ```
     //
-    // §9.85 的注释论证过这是安全的，理由是"驱动的收尾步骤把同一个 `target_version`
     // 写进 `pack.mcmeta`（`write_pack_format`），所以从包里读出的值与传进来的那个是**同一个数**"。
-    // **那段论证是错的，实测反例就在眼前**：收尾写 `pack.mcmeta` 的是传给 `run_native` 的
     // `tail` 回调，而它在**全部任务之后**才跑（本函数末尾的 `tail(&mut tx)`）。
     // 于是**任务执行期间**包里的 `pack.mcmeta` 仍然是**源**格式。
     //
-    // 实测（本次新增的 `modern_item_definitions_survive_the_whole_pipeline` 抓出）：
-    // fixture 源格式 34、目标 55，`generate_item_definitions` 里读到的目标是 **34**，
-    // 于是 `target < 46` 分支把整个任务空转掉——产物里一个 `items/*.json` 都没有，
-    // **全程没有任何错误或警告**。这正是"最坏的失败形态"。
-    //
-    // ## 为什么改成"管线开始时写成目标格式"
-    //
-    // 任务**需要**的是目标格式（它们在做目标格式的适配），而源格式在开始转换那一刻
-    // 就已经不再有意义——转换的定义就是"把源格式的包改成目标格式的包"。
-    // 把 `pack.mcmeta` 提前定成目标格式，让「任务读到的格式」与「`NativeContext` 里的
-    // `target_pack_format`」**恒等**，而不是靠"两处恰好会写成一样"这种巧合。
-    //
-    // ## 为什么不改驱动签名
-    //
-    // 备选方案是把 `target_version` 透传进执行体。但 `native_for` 有约 45 个返回点，
-    // 每个都要多带一个参数（§9.84 已经因为同类改动两次编译不过）；而本方案只动**一处**，
-    // 且顺带把 §9.85 那条"靠巧合正确"的论证换成了一条**结构性**保证。
-    //
-    // ## 产物是否变化
-    //
-    // 收尾的 `tail` 回调**照旧**把 `pack.mcmeta` 改成目标格式，因此**最终产物逐字节不变**。
-    // 中间态多了这一层写入，但没有任何序列化发生在它之前。
-    // 这一点由全套夹具闸门把关（内容指纹用例只报告，不再判定）。
     if opts.target_version != opts.source_version
         && pack.view().resolve("pack.mcmeta").is_some()
     {
@@ -526,7 +470,6 @@ where
     }
     phases.open_s += clock.elapsed().as_secs_f32();
     clock = std::time::Instant::now();
-    // **§9.144：workdir 只在 `Output::Dir` 时才是真源。**
     //
     // `Output::Zip` 由 `write_zip` 直接从 `pack` 视图序列化，**从不读 workdir**；
     // `Output::Dir` 需要一棵可继续被 Bedrock 边任务（与部分单测）使用的磁盘树，
@@ -539,8 +482,6 @@ where
         if mirror {
             materialize(&view, workdir)?
         } else {
-            // **§9.147**：Zip 路径不需要变更检测基线（没有 harvest），只数条目与目录。
-            // 原先这里调 `baseline_of`，它对全部 3631 条做 read + SHA256（实测 0.222s，
             // 即整包解压一遍），而那份指纹在这条路径上**没有任何读者**。
             crate::arom::pathview::baseline_counts_only(&view)?
         }
@@ -563,29 +504,7 @@ where
     //    让用户看到一条正常的任务记录，然后疑惑"为什么没生效"。
     // 2. `plan_len` / `native_names` 的口径是"本次执行计划里的任务"，过滤后它们
     //    与实际执行数一致；否则 `native_tasks + legacy_tasks == plan_len` 这条
-    //    不变式还在，但计划里会留下永远不执行的名字（§9.140 的并行分桶也会多算）。
     // 3. 过滤发生在 `native_placements` **之前**，因此不会留下"被判为 Early 但
-    //    从未执行"的条目；这与"任务自己按开关跳过"的产物完全等价（它本来也
-    //    不写任何字节），只是读数更诚实。
-    //
-    // 过滤规则三条：
-    //   * `convert_item_definitions == false` ⇒ 去掉 `generate_item_definitions`；
-    //   * `convert_cit == false` **或** `delete_cit == true` ⇒ 去掉
-    //     `generate_cit_item_definitions`。
-    //     **`delete_cit` 优先**：删除就是删除，不存在"先转一遍再删"。
-    //   * `adapt_shaders == false` ⇒ 去掉 `adapt_java_shaders`。
-    //     这条是**修回归**：M3 换计划表之后这个开关只被传递、没有消费者，
-    //     见 `plan_task_enabled` 的文档。
-    //   * `generate_content == false` ⇒ 去掉 Architect 阶段的内容生成任务
-    //     （`generate_*`，`generate_item_definitions` 除外，后者有自己的开关）。
-    //
-    // 默认组合（convert_item_definitions=true / convert_cit=false / delete_cit=false /
-    // adapt_shaders=true）下 **CIT 任务默认不派发**：这是 2026-10 的 A1 止血改动
-    // （理由见 `MixedRunOptions::convert_cit` 的字段注释）。其余两条过滤在默认下是
-    // 恒等，因此"不加新选项时产物与改动前一致"仍成立——差异只来自这个有意的默认值，
-    // 由 `cit_switches_default_to_off_on_off` 与 `cit_and_item_definition_switches_gate_only_their_own_output`
-    // 两条用例直接钉住。
-    // ══════════════════════════════════════════════════════════════════════
     let planned_len = planned.len();
     let mut plan: Vec<String> = planned
         .into_iter()
@@ -616,7 +535,6 @@ where
     // 放在纹理卫生之后、同一个注入点：注入任务同样进入 `native_placements`/report 口径。
     inject_legacy_models_task(&mut plan, opts);
 
-    // §9.93（M3）：包名与旧管线**同源**——`invoke_conversion_ex` 也是取
     // `target_path.file_stem()`（`target_path` 即输入包）。这样 Bedrock 任务在两条路径上
     // 看到同一个包名，产出的 `.mcpack` 文件名一致。
     let pack_name = input
@@ -629,7 +547,6 @@ where
         plan_len: plan.len(),
         ..MixedRunReport::default()
     };
-    // **逐步读数**（诊断，§9.73）：局部累积，末尾一次性写入报告（避免借用冲突）
     let mut trace: Vec<(String, usize, u64, u64)> = Vec::new();
     let trace_step = |label: &str, trace: &mut Vec<(String, usize, u64, u64)>| {
         if opts.step_trace {
@@ -640,32 +557,16 @@ where
 
     // ① 原生前阶段：只放「按语义就该最先跑」的任务（当前批次都是 Eraser 阶段的删除/改名）。
     //
-    // 为什么不做「逐任务交错」：实测证明按名字逐个跑旧闭包与生产**不等价**
     // （真实包上 105 个文件差异——`TexturePool` 的提交时机、延迟清理与阶段内并行分组
     // 相互耦合）。一次性批量执行旧任务则与生产逐字一致，因此把风险关在这一侧。
     //
-    // **放置规则（§9.52 再次修正）**：旧批次不可拆分（§9.42），因此每个原生任务只能在
     // 「整批旧任务之前」或「之后」二选一。选哪一侧**由依赖关系决定**，而不是由阶段名比较
-    // 决定（§9.49 的阶段比较在 `generate_smithing_ui` 上给了错答案：它的阶段 Architect
     // 高于旧批次里的 Eraser，于是被放到旧批次之后，结果**晚于**计划中消费它输出的
     // Surgeon 旧任务，顺序被反转）。判据：
     //
     // > 与某原生任务**有重叠**的旧任务，若在计划里排在它**之后**，该原生任务必须放前阶段
     // > （否则那一步会读到原生改动后的内容）；若排在它**之前**，则必须放后阶段
     // > （它自己必须读到旧任务的改动）。两侧都要求时属**歧义**，放后阶段并记录待裁决。
-    // **① 前置原生任务**（`Side::Early`）：这一批必须**先于**计划里的自然位置执行。
-    //
-    // 这不是历史包袱，而是 §9.52/§9.100 实测出来的**必要前置**：名单里的任务都是
-    // 「原位改写 GUI 图」或「生成 GUI 图」，而计划中消费它们的任务在计划里排得更早 ——
-    // 若按计划顺序跑，`convert_animated_textures` 会**先于** `fix_clock_compass`，
-    // 于是它把 `clock.png` 拆成 `clock_00..63` 并删掉原图，随后 `fix_clock_compass`
-    // 再也找不到 `clock.png`。
-    //
-    // **这是 §9.129 实测到的**：把前置删掉、改成纯计划顺序后，产物条目 4018 → **4117**，
-    // 指纹 `0x75bb3260e7f578a6` → `0xbbbf2f19b473817c`；逐条 diff 显示
-    // **多 105 条** `textures/item/*`（`clock_00..63`、`acacia_boat.png` …）、
-    // **少 6 条**原图（`clock.png`、`clock.png.mcmeta`、`compass.png`、`compass.png.mcmeta`、
-    // `entity/equipment/humanoid{,_leggings}/copper.png`）。恢复前置后指纹回到冻结值。
     let native_placements = native_placements(&plan, &opts.native);
     let early_natives: Vec<String> = plan
         .iter()
@@ -695,34 +596,18 @@ where
         trace_step(&format!("pre:{name}"), &mut trace);
     }
 
-    // **② 逐任务执行**（§9.129）。
     //
     // 历史上这里分三段：原生「前阶段」→ 旧任务**一次性批次**（`Scheduler::run_named`）
-    // → 原生「后阶段」。批次之所以整体喂给旧引擎，是因为 §9.42 实测「旧批次不可拆分」
     // （一次提交 + 一次清理），于是每个原生任务只能在批次**之前或之后**二选一
     // （`native_placements` 的 `Side::Early/Late`）。
     //
-    // §9.128 送走旧转换器后，46 个任务**全部**是原生 `Tx`；
-    // §9.129 又把 `cut_gui` 也并入派发表（它原先绕道注册闭包，就为了能跑在批次内部）。
     // 于是批次里**一个名字都不剩**，"不可拆分"这个约束随之消失 ——
     // 现在按 `plan` 顺序**逐任务**执行即可，每个任务都跑在它的**精确计划槽位**上
     // （前置那一批已在 ① 跑过，这里跳过）。
     //
-    // 判据是冻结指纹（§9.129 实测：4018 条目 / `0x75bb3260e7f578a6`）。
     //
-    // **§9.140：恢复并行（按阶段分批）。**
     //
     // 旧引擎在同一 tier 内把 `TaskType::Parallel` 的任务用 `rayon` 并发跑，`Hybrid`/`Exclusive`
-    // 仍然串行（`engine/scheduler.rs` 的 `execute_parallel_capable_tier`：先并行批、后串行）。
-    // §9.129 改逐任务派发后这层并行**丢失**了，实测真实包 46 个任务体从 1.48s 涨到 3.48s。
-    //
-    // 这里按同一套语义恢复：`plan` 已按 tier 有序，因此连续切出「同 tier 段」，
-    // 段内再按类型分成并行批与串行批。
-    //
-    // **关键在于并行只作用于"算层"**：`Tx` 只持 `&Pack`（`into_layer` 的文档明说
-    // "同一波次的任务可以并发持事务"），因此批内任务可以并发产出各自的 `Layer`；
-    // 而**落盘与提交仍然串行、且顺序 = 计划顺序**，产物与逐任务串行执行一致。
-    // 判据同前：冻结指纹。
     let plan_rest: Vec<String> = plan
         .iter()
         .filter(|n| !early_natives.contains(n))
@@ -730,7 +615,6 @@ where
         .collect();
 
     // 契约检查：计划里的每个名字都必须有原生实现。**这是永久不变式**——全部 46 个任务
-    // 都是原生实现，且已无旧执行路径可回落（§9.129 起）。因此本条真正防的是"往计划表里
     // 加了一个没有实现的名字"：必须显式失败，而不是静默跳过该任务、产出错误结果。
     for name in &plan_rest {
         if native_for(name, &opts.native).is_none() {
@@ -835,37 +719,26 @@ where
     phases.tasks_s = clock.elapsed().as_secs_f32();
     clock = std::time::Instant::now();
 
-    // **§9.144：这里原本有一次 `harvest`，已删除。**
     //
     // `harvest` 的语义是「把 workdir 与基线对比，把磁盘上的差异收成一层」。它存在的前提是
-    // 任务把 workdir 当真源、在磁盘上改文件。而 §9.128/§9.129 之后 46 个任务全是 `Tx`，
     // 收尾步骤（`cut_gui_direct`、延迟删除、`tail`）也都已改为包原生，workdir 在转换期间
     // **没有任何读者**，因此本轮不再物化它（见上方 `baseline_of` 的说明）。
     //
-    // 保留这次 harvest 的后果**实测过**：workdir 是空目录，harvest 把基线里全部文件
     // 判为"已删除"，产出一个删除层——产物从 4018 条目掉到 **3654**
     // （指纹 0xeeddcdc1806f7d1a ≠ 0x75bb3260e7f578a6）。
     //
     // 删除它是**语义上正确**的：驱动现在每一步都直接提交进 `pack`，pack 的视图
     // 就是最终状态，不存在"只存在于磁盘、尚未进包"的改动需要收获。
     //
-    // **§9.148：这里不要写 `phases.harvest_s = 0.0;`。** 它本来就由
     // `PipelinePhases::default()` 初始化为 0；而在这个位置写一句会**掩盖计时 bug**：
-    // 紧随其后的"直接步骤 + 延迟删除 + tail"会被算进 `harvest` 相位
-    // （实测 Zip 路径上出现 `harvest 0.07s`，而该路径根本不跑 harvest）。
-    // 计时器 `clock` 在上一段末尾已重置，删掉这句后各相位才各归其位。
 
     // 注册表之外的直接步骤（GuiSurgeon sprite 手术）——生产管线在任务之后、
-    // 清理之前执行它；漏掉它会整片丢失 sprite 产物（本步实测：真实包少了 3861 个文件）。
     //
-    // 注意它**依然执行**（不是被计划里那次 `cut_gui` 取代）：§9.90/§9.91 实测过，
     // 计划内的 `cut_gui` 与这里的这步**各自都是必需的**，删任何一个都会丢 sprite。
     // 区别只在**输入状态**（本步在全部任务之后），不在实现——两者都调 `gui_surgeon_tx::run`。
     //
-    // **§9.135：本步改为 pack 原生**（原先经 `surgeon_cut_gui::run_in_workdir`，那层
     // "读 gui 子树 → 建内存包 → 写回磁盘"的桥已整体删除）。
     //
-    // **保留旧实现的两个门槛**（Bedrock 中间态跳过 sprite 手术，避免干扰 j2b；目标 < 34 也跳过）：
     let direct_started = std::time::Instant::now();
     if opts.run_gui_surgeon && opts.target_version >= 34 {
         let (outcome, layer) = {
@@ -875,11 +748,9 @@ where
             (outcome, tx.into_layer())
         };
         // 与其它原生任务同一套收尾：基线同步 → 提交进 pack。
-        // §9.144：层落 workdir 只在 `Output::Dir` 时需要（Zip 路径直接从 pack 序列化）。
         if mirror {
             apply_layer_to_workdir(&pack, workdir, &layer)?;
             check_layer_materialized(&pack, workdir, &layer, "cut_gui_direct")?;
-            // §9.150 的遗漏补齐：基线只服务 harvest 的变更检测，Zip 路径没有 harvest。
             // 逐任务那两处当时已条件化，这里漏了——而本步写 209 条，
             // 每条都要 `read_body`（克隆整块字节）+ SHA256。
             sync_baseline_with_layer(&pack, &layer, &mut baseline)?;
@@ -901,50 +772,6 @@ where
     //     **完全不碰**它（它的 `SHADERS` 常量是 `assets/minecraft/shaders`），
     //     所以"适配"救不了这类包，只能整删。
     //
-    // 用 `tx.remove()` 登记 tombstone：层对**子树**生效（`Layer::lookup` 连祖先一起判、
-    // `entries_uncached` 里 `map.retain(!is_under)`），因此一个前缀就能带走目录里全部文件；
-    // 包若带**显式目录条目**（真实包实测：`assets/minecraft/shaders/` 与
-    // `.../shaders/core/` 都是独立 zip 条目），精确命中同样会被移除。
-    //
-    // ## 为什么放在这个位置（时序是这个功能的**全部难点**）
-    //
-    // 这里正是既有**延迟删除的清理点**（下面那段 `deferred_removals`）：全部任务 +
-    // `cut_gui_direct` 之后、`harvest` 与 `tail` 之前。三个理由，每一个都有实测教训：
-    //
-    // 1. **不能更早**：`adapt_java_shaders` 在计划里出现十几次（每条着色器边界一次），
-    //    它的 `walk_dir` 每轮都 `tx.list(SHADERS)`。若在任务阶段中途删掉，后续那几轮会
-    //    静默看到"空目录"——不报错、不提示，`Outcome.changed` 直接归零。这不是"反正要删，
-    //    早删无所谓"能解释的：日志会说话，而它说的话是假的。
-    // 2. **不能晚于 `harvest`**（`Output::Dir` 路径）：`harvest` 拿 workdir 与基线对比产出
-    //    一层。若先 harvest 再删，删除只落在 `pack` 上、磁盘上的 shaders 还在，二者不一致；
-    //    而这条路径的目录接下来还要被 Bedrock 边任务读（`j2b` 的
-    //    `adapt_java_shaders_for_bedrock` 会读 `assets/minecraft/shaders` 并搬到
-    //    `shaders/glsl|hlsl`）——删在 harvest 之后等于**没删**。
-    // 3. **不能晚于 `tail`**：`tail` 之后就是 `write_zip`/`materialize`，是产物的定义；
-    //    在那里插一步会让"产物 = 视图"这条不变量多出一个例外。
-    //
-    // 复用清理点（而不是新写一层）还有一个白拿的好处：`apply_layer_to_workdir` +
-    // `sync_baseline_with_layer` 已经在这条路径上处理了「层 → 磁盘 → 基线」三者同步，
-    // 我只要把两个前缀塞进 `report.deferred_removals` 即可，不必再抄一遍。
-    //
-    // ## 关闭时与改动前逐字节相同
-    //
-    // 只有 `opts.delete_shaders == true` 才进入本段；默认 false 时这段**一条语句都不执行**
-    // （不建事务、不提交层、不改 report），下面的清理点看到的输入与改动前完全一样。
-    // 包本来就没有 shaders 时同样不登记（`deleted_shaders` 保持 0，产物不变）——
-    // 真实包实测（`[Java 26.3]TapL 16x.zip`，4138 条目）里根本没有 `shaders/`。
-    //
-    // ## Bedrock 目标（`--to 1000`）的**连带效果**（不是 bug，但必须写下来）
-    //
-    // Bedrock 目标先转 Java 26.4-26.4.1（104）再跑 j2b，而删除发生在**Java 中间态**：j2b 里的
-    // `bedrock_convert::shaders::adapt_java_shaders_for_bedrock` 读不到
-    // `assets/minecraft/shaders`，会在第一个判断就返回——于是 **`shaders/glsl|hlsl`
-    // 与引用它们的 `materials/*.material` 都不会生成**。实测（源 15 → 目标 1000，开/关各一次）：
-    // 858 → 834 条目，少的 24 条全是 `shaders/**` 与 `materials/**`（材质桩只被着色器引用，
-    // 没有 shaders 时它们就是悬空引用）。因此这个开关在 Bedrock 目标上删的**不止两个根**。
-    // 想要"删顶层光影但保留 Bedrock 材质桩"的用户不适用本开关——这条边界写在这里，
-    // 免得后来的人以为是漏删或多删。
-    // ══════════════════════════════════════════════════════════════════════
     if opts.delete_shaders {
         // 先数一遍：既用于"存在才登记"（避免给不存在的路径留 tombstone），
         // 也用于日志与报告里的"删掉了几条"。这次 `entries()` 走包级缓存。
@@ -984,29 +811,8 @@ where
     //   * `assets/minecraft/mcpatcher/cit` —— 1.7 时代的旧名字，老包仍在用。
     //     **现代转换路径不经过 `(7,8)` 的 `rename_mcpatcher_to_optifine`**
     //     （34→55 走的是 34→42→46→55），所以这个根会原样留到产物里——只删
-    //     `optifine` 那一棵等于对老包完全没有效果（实测：布吉岛包里 24 条规则
     //     全在 `optifine/cit`，但 `mcpatcher/cit` 的包同样存在）。
     //
-    // 用 `tx.remove()` 登记 tombstone：层对**子树**生效（`Layer::lookup` 连祖先
-    // 一起判、`entries_uncached` 里 `map.retain(!is_under)`），因此一个前缀就能
-    // 带走目录里全部文件；包若带**显式目录条目**（真实包实测：`optifine/cit/`
-    // 与 `.../cit/bow0/` 都是独立 zip 条目），精确命中同样会被移除。
-    //
-    // ## 位置与 `delete_shaders` 完全相同（全部任务之后、清理点之前）
-    //
-    // 理由逐条相同（见上一段），额外多一条**本开关专属**的理由：
-    // `delete_cit == true` 时 `generate_cit_item_definitions` **已经在计划阶段被
-    // 过滤掉**（见 `plan_task_enabled`），所以这里删源文件不会让任何任务看到空目录。
-    // 若将来有人把过滤挪回任务体内，就必须保持"跳过"发生在删除之前——反过来
-    // （先删再跳过）在产物上其实等价，但任务会读到空目录并把 `changed` 记成 0，
-    // 日志里就分不清"没规则"和"规则被删了"。
-    //
-    // ## 关闭时与改动前逐字节相同
-    //
-    // 只有 `opts.delete_cit == true` 才进入本段；默认 false 时这段**一条语句都不
-    // 执行**（不建事务、不提交层、不改 report）。包本来就没有 CIT 时同样不登记
-    // （`deleted_cit` 保持 0，产物不变）。
-    // ══════════════════════════════════════════════════════════════════════
     if opts.delete_cit {
         let entries = pack.view().entries()?;
         let mut total = 0usize;
@@ -1034,22 +840,16 @@ where
         }
     }
 
-    // **§9.129：`ctx.execute_cleanup()` / `pool.clear_unused()` 已删除。**
     //
     // 原先这里调用旧引擎的清理：旧任务的 `defer_remove_*` 登记在 `HurrayContext` 的清单里，
     // 生产管线在 `invoke_conversion_ex` 末尾统一执行（漏掉会让 `assets/minecraft/font`
     // 之类的目录在产物里复活）。
     //
     // 现在两件事都不需要了：
-    //   * `cut_gui` 是**最后一个**往 `ctx` 登记清理的东西（§9.128 已改成回传 `Outcome`）；
-    //   * 计划里的 46 个任务**全部**是原生 `Tx`，没有旧闭包会去 `ctx.defer_remove_*`；
-    //   * `TexturePool` 也只被旧闭包用过。
     //
     // 于是 `ctx` 恒为空、`pool` 恒为空转 —— 保留它们只会让"这里还有旧引擎在做事"的假象留存。
     // 所有延迟删除现在只有一条路径：下方 `report.deferred_removals` 的 tombstone。
 
-    // 原生任务登记的**延迟删除**：与旧实现的 `defer_remove_*` **同一时机**（清理点）统一应用。
-    // 早删会让更晚的任务看不到文件（实测：反向改名搬不动已被删的源，§9.23）。
     if !report.deferred_removals.is_empty() {
         let deferred = std::mem::take(&mut report.deferred_removals);
         let layer = {
@@ -1067,14 +867,10 @@ where
         report.deferred_removals = deferred;
     }
 
-    // **§9.144：`harvest` 必须先于 `tail`。**
     //
     // `harvest` 的语义是「把 workdir 的磁盘差异收成一层」，它只在 `Output::Dir` 时有意义
-    // （Zip 路径下 workdir 是空的，收获会产出"全部删除"的错误层——实测产物 4018 → 3654）。
     //
-    // **顺序很关键，而且我一开始放反了**：若 `harvest` 跑在 `tail` 之后，它会拿 workdir 里
     // **旧**的 `pack.mcmeta`（那是 `materialize` 写进去的原始内容）覆盖 `tail` 刚改好的版本，
-    // 产物退回 `pack_format: 1`。实测由 `native_output_dir_matches_zip_on_a_real_pack` 抓出
     // （Zip 路径有 `max_format: [97,1]` / `[104,0]`，Dir 路径却是 `pack_format: 1`）。
     //
     // 语义上也应当如此：`harvest` 收的是**任务阶段**在磁盘上留下的差异，
@@ -1088,7 +884,6 @@ where
         report.undeclared = harvested.undeclared.clone();
         pack.commit(harvested.layer);
     }
-    // **§9.148：诚实的相位归属。**
     //
     // 这一段（`tasks` 之后到 `tail` 之前）实际包含两件事：
     //   1. **直接步骤**（`cut_gui_direct`）与延迟删除——Zip 路径上也会跑；
@@ -1102,7 +897,6 @@ where
     phases.harvest_s = (clock.elapsed().as_secs_f32() - phases.direct_s).max(0.0);
     clock = std::time::Instant::now();
 
-    // 收尾步骤：**§9.144 起直接在包上工作**（原先读 workdir 的 `pack.mcmeta`）。
     {
         let mut tx = pack.tx("tail");
         tail(&mut tx).map_err(AromError::internal)?;
@@ -1142,14 +936,11 @@ where
             write_zip(&pack, &view, path, &opts.serialize)?
         }
         Output::Dir(dir) => {
-            // §9.117：把 A-ROM 的最终视图**直接物化回目录**——生产入口拿到的就是
             // 「跑完整条 A-ROM 管线之后的工作目录」，随后它照旧改 `pack.mcmeta` / 跑 Bedrock /
             // 重打包。序列化统计（`SerializeStats`）是 zip 特有的，这里留默认值；
-            // 需要"产物规模"的判据请用 §9.91/§9.115 的内容契约（它们比这组统计更强）。
             //
             // **必须先清空目标目录**：`materialize` 只做 `create_dir_all` + 写文件，
             // **不会**删除目标里已有的条目。而生产传进来的目录**正是它自己解压出的源树**
-            // （§9.116），若不清空，源树中"新视图里已不存在"的文件会残留下来 ⇒ 产物分叉。
             if dir.exists() {
                 for e in std::fs::read_dir(dir)
                     .map_err(|e| AromError::io(format!("read {}: {e}", dir.display())))?
@@ -1182,7 +973,6 @@ where
     // 逐条 warn（不拼成一行：原因可能几十条，拼起来日志里读不了），再给一个总数。
     // 注意**不要**给这些说明统一加「跳过」前缀：`notes` 里既有跳过原因，
     // 也有普通进展（"写出 12 个物品模型定义"、"defer removal of …"）。
-    // 一律标成「跳过」会让日志说谎 —— 实测第一次就这么写错了，
     // 于是 21 条非跳过说明被当成跳过，读日志的人会以为转换失败了一大片。
     for note in &report.notes {
         crate::log_warn!("{}", note);
@@ -1237,27 +1027,6 @@ pub(crate) const CIT_ROOTS: [&str; 2] = [
 /// | Architect 的 `generate_*`（除上表） | `generate_content` |
 ///
 /// 其余任务一律 `true`。**默认组合（convert_item_definitions=true / convert_cit=false /
-/// delete_cit=false / adapt_shaders=true）下 `generate_cit_item_definitions` 默认不派发**
-/// （2026-10 A1 止血，理由见 [`MixedRunOptions::convert_cit`]），因此"不加新选项时产物
-/// 逐字节相同"只对没有 CIT 转换需求的包成立；默认值本身由
-/// `cit_switches_default_to_off_on_off` 钉住，能力本身由显式打开 CIT 的
-/// `modern_item_definitions_survive_the_whole_pipeline` 守住。
-///
-/// **`adapt_shaders` 是一条历史遗留的修复（2026-10）**：它在 2.1.3 引入时确实
-/// 门控着任务注册，但 M3 把任务注册表换成 `Scheduler::plan` 之后，这个字段只剩
-/// 传递、没有任何消费者——UI 上的「着色器适配」开关**看起来能关、实际关不掉**
-/// （§9.130 起的回归，之前没人发现）。本次把它接进计划过滤，恢复 UI 文案承诺的
-/// 语义。默认 true，所以默认产物不变；只有显式关过它的用户会看到差异（这正是
-/// 他们当初点那个开关想要的结果）。
-///
-/// 注意 `delete_cit` 与 `convert_cit` **同开时删除优先**：这里直接把 CIT 任务
-/// 过滤掉，而不是让它跑完再删——删除就是删除。
-///
-/// **`fix_alpha_layers`（图层修复）不在这里处理**：它的任务
-/// `fix_alpha_layers_in_textures` 根本不来自 `Scheduler::plan`（历史实现从未进入版本边表，
-/// 以前只有 bool 透传、没有实现），而是由 [`inject_hygiene_tasks`] 在过滤之后按开关
-/// **注入**计划。开关关闭时计划里根本没有这个名字，效果等价于"过滤"，但更干净：
-/// 不会出现"计划里有、又被删掉"的中转状态，也不会让 `plan_len` 先增后减。
 fn plan_task_enabled(name: &str, opts: &MixedRunOptions) -> bool {
     match name {
         "generate_item_definitions" => opts.convert_item_definitions,
@@ -1295,36 +1064,6 @@ fn is_content_generation_task(name: &str) -> bool {
 /// * **A2** 只看 `source_version <= 1 && target_version >= 2`（format 1 = 1.6–1.8，
 ///   1.9 起 = 2），与具体跨几条边无关。
 /// * **A7** 只看用户开关 `MixedRunOptions::fix_alpha_layers`。
-///
-/// 塞进版本边表意味着按边复制 N 份，还会污染那张表"这条边该做什么"的可审计性。
-///
-/// ## 为什么注入点必须在「过滤之后、`native_placements` 之前」
-///
-/// * 过滤之后：`plan_task_enabled` 的口径是"原计划里的任务"，注入任务不参与过滤
-///   （A7 的开关由本函数自己消费，见 `plan_task_enabled` 的文档）；
-/// * `native_placements` 之前：注入任务要与原计划任务一样被分到 Early/Late 侧
-///   （A1 是 Eraser→Early；A2/A7 是 Surgeon→Late），走同一套放置判据；
-/// * 并行分段之前：`run_native` 按相邻 tier 切段，`insert_task_by_tier` 保证注入后
-///   计划仍 tier 非降序，否则同一 tier 会被切成两段、并行语义改变。
-///
-/// ## 顺序（依赖 + 历史）
-///
-/// 1. **A1 `fix_mislabeled_textures`**（Eraser）→ 计划**最前**。它修正的是"字节层面的
-///    伪 PNG"，越早越好（后续任务可能按扩展名处理并静默失败）。Eraser 是最低 tier，
-///    插最前天然保持有序。
-/// 2. **A7 `fix_alpha_layers_in_textures`**（Surgeon）→ Surgeon 段**最前**。历史注册表里
-///    它就排在 Surgeon 第一项（`fix_clock_compass` 之前），保持与历史实现相同的相对顺序。
-/// 3. **A2 `fix_item_transparency`**（Surgeon）→ 同样插 Surgeon 段最前，且**在 A7 之后
-///    插入**（头插 ⇒ 最终位于 A7 之前），即：先清假透明背景、再跑图层修复。
-///    两者对 alpha 图等价（A7 的规则从不变更 alpha 值），顺序只影响被清像素的 RGB，
-///    而 A2 自己会把它们置 0。
-///
-/// ## 开关与"旧管线等价"
-///
-/// 三个任务都没有旧闭包实现；`NativeSwitches::textures == false` 时**既不注入也不派发**，
-/// 保持 `NativeSwitches`「关掉某模块 = 该模块行为回到旧管线」的语义，也避免
-/// "计划里有名字、`native_for` 却拿不到实现"的契约失败。生产入口永远是 `all()`，
-/// 因此 A1 在真实转换里**始终执行**。
 fn inject_hygiene_tasks(plan: &mut Vec<String>, opts: &MixedRunOptions) {
     if !opts.native.textures {
         return;
@@ -1353,22 +1092,6 @@ fn inject_hygiene_tasks(plan: &mut Vec<String>, opts: &MixedRunOptions) {
 /// ```
 ///
 /// 四个条件同时满足才注入；其余组合（1→34、2→2、4→34、2→bedrock、默认 34→55…）计划
-/// 与改动前**完全一致**，默认产物因此不变。
-///
-/// **注意（生产 Bedrock 目标的已知边界）**：`version_converter` 为 Bedrock 目标把
-/// `MixedRunOptions::target_version` 设成 **Java 中间态 104**（再跑 j2b），所以
-/// `!= 1000` 这条在**生产 Bedrock 转换里不会生效**——`2/3 → bedrock` 实际会按 104 注入。
-/// 让 j2b 消费不到 Java models/blockstates 是 Bedrock 边任务自身的事（它读贴图/清单）；
-/// 这里保持数据契约要求的条件语义，边界写进报告。直接以 `target_version=1000` 调
-/// `run_native` 的调用方（测试/未来驱动）则不会注入。
-///
-/// ## 位置与顺序
-///
-/// 用与纹理卫生相同的 [`insert_task_by_tier`] 插到 **Eraser 段最前**（不移动任何原有任务）。
-/// 它与 A1 `fix_mislabeled_textures` 同为 Eraser 级；本函数在 `inject_hygiene_tasks`
-/// **之后**调用 ⇒ 头插后它排在 A1 **之前**：先停用"会覆盖新版语义的旧原版 JSON"，
-/// 再修贴图字节。两者读写对象不相交（models/blockstates vs textures），顺序无依赖，
-/// 这样排只是让"删掉覆盖定义"尽量早发生。
 fn inject_legacy_models_task(plan: &mut Vec<String>, opts: &MixedRunOptions) {
     let source = opts.source_version;
     let target = opts.target_version;
@@ -1398,13 +1121,6 @@ fn inject_legacy_models_task(plan: &mut Vec<String>, opts: &MixedRunOptions) {
 /// * A1（Eraser，最低 tier）→ 计划最前；
 /// * A7/A2（Surgeon）→ 第一条 Surgeon 任务之前（与历史执行顺序"Surgeon 段里 A7 第一"
 ///   的近似；`native_run` 按计划顺序执行，而不是旧引擎的 tier 分桶）。
-///
-/// **"后插入者更靠前"**：连续对同一个 tier 调用时，最后插入的任务排在同段最前——
-/// `inject_hygiene_tasks` 正是利用这一点让 A2 排在 A7 之前。
-///
-/// **为什么不会破坏并行分段**：插入点之前的所有任务 tier 都 < 新任务、之后都 >=，
-/// 因此插入只是在该边界新增一个元素，**不会把任何一对"相邻且同 tier"的原有任务拆开**
-/// （`run_native` 的并行分段只依赖"相邻 tier 是否相同"）。
 fn insert_task_by_tier(plan: &mut Vec<String>, name: &str, tier: Tier) {
     let position = plan
         .iter()
@@ -1445,7 +1161,6 @@ const EARLY_NATIVES: [&str; 10] = [
 ];
 
 /// 原生任务相对**整批旧任务**的落点：之前还是之后。///
-/// 旧批次不可拆分（§9.42），因此每个原生任务只有这两个位置可选；选哪一侧由
 /// **依赖相对次序**决定（详见 `native_placements`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Side {
@@ -1455,39 +1170,27 @@ enum Side {
 
 /// 为每个**已派发**的原生任务决定落点（前阶段 / 后阶段）。
 ///
-/// 判据（保留 §9.49 的阶段窗口，并补上显式名单）：
 ///
 /// 判据（**不依赖任何"最小阶段"基准**，因此不会随迁移进度漂移）：
 ///
 /// - 阶段 **== Eraser** → 前阶段。删除/改名类在生产顺序里就排最前；把它们挪到后面会让
-///   早阶段生成的新格式产物**不再被删除**（§9.76 实测：产物多 57 个文件，读数第一处偏离
 ///   就是 `pre:delete_blockstates_models` 从首位消失）；
-/// - 或者列在 [`EARLY_NATIVES`] 里（**实测证据**见该常量）→ 前阶段；
 /// - 其余 → 后阶段。
 ///
 /// **历史**：这条判据曾经写作「阶段**严格早于**旧批次里最小的阶段」。当时旧批次的基准是
 /// `Architect`，Eraser 级恰好满足，于是"碰巧"正确；但该基准**会随迁移进度漂移**——
 /// 真实包上派发 `generate_shulker_box_ui` 之后基准变成 `Surgeon`，`generate_boat` /
-/// `generate_potion_lingering` / `generate_tipped_arrow_images` / `generate_furnace`…
-/// 全部被挪到前阶段，立刻复现 §9.53 的 8 项 `OnlyInB`（§9.74 的逐步读数里直接可见）。
-/// 改成「整批计划的最小阶段」又让 Eraser 级**不再满足** `stage < min`（因为 `min` 就是
-/// `Eraser`），于是出现上面那条 57 个文件的偏差（§9.76）。两次实验合起来给出现在的形式。
-///
-/// 注意「同级或更晚一律提前」这类更"整齐"的判据**已被实测否决**：`generate_boat` 与
-/// `rename_blocks_items` 一旦提前，真实包立刻分叉（§9.53 记录了 8 项 OnlyInB 的产物）。
 fn native_placements(
     plan: &[String],
     switches: &NativeSwitches,
 ) -> std::collections::HashMap<String, Side> {
     // **Eraser 级原生任务必须最先跑**——它们是删除/改名类，生产顺序里就排在最前（阶段 1–12 之前）。
     //
-    // 这一条**必须写成「阶段 == Eraser」而不是任何"最小阶段"比较**：§9.76 用逐步读数实测到，
     // 一旦把 Eraser 级原生任务挪到后阶段，早阶段生成的新格式产物（`poplar_*`、铜灯泡族、
     // `breeze_rod`…）就**不再被删除**，最终产物多出 57 个文件（`pre:` 读数的第一处偏离即
     // `pre:delete_blockstates_models` 从首位消失）。
     //
     // 之前写成「阶段**严格早于**旧批次里最小的阶段」时，Eraser 级恰好满足（旧批次的基准是
-    // `Architect`），于是"碰巧"正确；而这个基准**会随迁移进度漂移**（§9.73/§9.75）。
     // 现在把它写成**不依赖任何基准**的显式判据：Eraser → 前阶段。
     let mut out = std::collections::HashMap::new();
     for name in plan {
@@ -1512,7 +1215,6 @@ fn native_placements(
 pub(crate) fn native_for_probe(
     name: &str,
 ) -> Option<(&'static str, TaskDecl, crate::natives::PilotFn)> {
-    // `generate_shulker_box_ui` 的实现在闭包里**但不在派发表里**（§9.51：它的正确位置在
     // Architect 旧任务之后、Surgeon 旧任务之前，那个位置要等 Surgeon 原生化后才存在）。
     // 夹具正题可以直接验证它的算法，因此这里额外暴露；生产路径不受影响。
     if name == "generate_shulker_box_ui" {
@@ -1525,10 +1227,8 @@ pub(crate) fn native_for_probe(
     native_for(name, &NativeSwitches::all())
 }
 
-/// **逐步读数**（诊断用，§9.73 的建议）：每一步之后对 workdir 取一个廉价的指纹。
 ///
 /// 目的：当真实包分叉时，能回答「**是哪一步先偏离**」，而不是只知道终点不同——
-/// §9.73 卡住的原因正是缺这份读数。
 ///
 /// 指纹 = workdir 的（文件数, 总字节, 名字+大小序列的 FNV-1a）。**不读文件内容**，
 /// 所以很便宜；对「多一个文件 / 少一个文件 / 大小变了」这类分叉足够敏感。
@@ -1572,7 +1272,6 @@ fn digest_workdir(workdir: &Path) -> (usize, u64, u64) {
 
 /// 逐步读数的细粒度一档（**已就绪、暂未接线**）：对**指定前缀**下的每个文件取
 /// `名字→(大小, 内容 FNV-1a)`，用来在两份粗粒度读数之间做**逐文件**对比、
-/// 直接指出分歧出现在哪些文件上。下一轮定位 §9.73 的分叉时会用到。
 #[allow(dead_code)]
 fn digest_scope(workdir: &Path, prefix: &str) -> Vec<(String, u64, u64)> {
     let root = workdir.join(prefix);
@@ -1612,7 +1311,6 @@ fn digest_scope(workdir: &Path, prefix: &str) -> Vec<(String, u64, u64)> {
 /// 已迁移任务的派发表：**任务名 → (标签, 声明, 原生实现)**。开关关闭即返回 `None`（走旧路径）。
 ///
 /// **这里是「谁已经原生化」的唯一来源**：`native_placements`、`native_names`、前/后阶段三处
-/// 都只通过 `native_for` 判断。§9.73 的教训：若另外单开一条分支返回实现（例如只给
 /// `native_for_probe` 特判），就会出现「能执行但不算原生」的分裂状态，
 /// `EARLY_NATIVES` 也随之对它失效——真实包立刻分叉。
 fn native_for(
@@ -1686,7 +1384,6 @@ fn native_for(
     }
     // **S2-B：旧原版模型/blockstate 指纹停用**。任务名不来自 `conversion_maps`，由
     // `inject_legacy_models_task` 注入；因为 models/blockstates **不属于** `NativeSwitches`
-    // 的任何模块分组（它只有 textures/ui/reverse 三组，且本任务没有旧闭包实现），
     // 所以派发放在模块开关之外、**无条件可用**——注入条件本身已经收窄到 2/3→4+。
     if let Some((decl, run)) = crate::natives::legacy_defaults::lookup(name) {
         return Some(("legacy_defaults", decl, run));
@@ -1726,7 +1423,6 @@ fn native_for(
         // `generate_item_definitions`（1.21.4+ 物品模型定义）：计划里挂在 `(42,46)`。
         // 与其它生成类任务同在 `switches.textures` 之下——它的读写对象是
         // `assets/minecraft/models/item` 与 `assets/minecraft/items`，同属"资源"侧。
-        // 目标格式由任务自己从 `pack.mcmeta` 读（同 `adapt_java_shaders`，§9.85），
         // 因此不需要改驱动签名。
         if let Some((decl, run)) = crate::natives::item_definitions::lookup(name) {
             return Some(("item_definitions", decl, run));
@@ -1781,7 +1477,6 @@ fn native_for(
     }
     match name {
         // 只登记**活注册表里存在**的任务名；`convert_old_texture_paths` 与
-        // `convert_animated_textures` 不出现在任何版本映射段里（见细则 §9.12），
         // 因此不派发。
         "delete_font_folder" => Some((
             "drop_font",
@@ -1808,7 +1503,6 @@ fn native_for(
             crate::natives::drop_glint::decl(),
             crate::natives::drop_glint::run,
         )),
-        // `rename_blocks_items` 已派发。早年在真实包上与旧实现有差异（§9.13），根因是
         // `ConversionMaps` 的 `HashMap::insert` 同一区间被写第二次而**静默覆盖**前一次，
         // 2.6.0 已修复（见 `CHANGELOG`），此后真实包上运行正常。
         "rename_blocks_items" => Some((
@@ -1821,7 +1515,6 @@ fn native_for(
             crate::natives::mcpatcher_optifine::decl(),
             crate::natives::mcpatcher_optifine::run,
         )),
-        // `adapt_java_shaders`（§9.85）：**目标 pack_format 由任务自己从包里读**
         // （`run_from_pack`），因此不需要改驱动签名——真实包里没有 `shaders/`，
         // 生产路径上它是「源缺失 → 跳过」，与原实现一致。
         "adapt_java_shaders" => Some((
@@ -1829,27 +1522,21 @@ fn native_for(
             crate::natives::shader_adapt::decl(),
             crate::natives::shader_adapt::run_from_pack,
         )),
-        // `fix_smithing2_villager2_ui`（§9.87）：铁砧/村民 GUI 的第二步重排。
         "fix_smithing2_villager2_ui" => Some((
             "surgeon_smithing2",
             crate::natives::surgeon_smithing2::decl(),
             crate::natives::surgeon_smithing2::run,
         )),
-        // `convert_animated_textures`（§9.88）：动画 mcmeta 升级。
-        // 它此前**不在任何 plan 段**里（注册了却永不执行，见 §9.88），补段后本包会真的跑到它。
         "convert_animated_textures" => Some((
             "animated",
             crate::natives::animated::decl(),
             crate::natives::animated::run,
         )),
-        // **`cut_gui`（§9.129）**：以前它**不在本表里** —— 因为驱动只能在「整批旧任务之前/之后」
-        // 二选一，而它的槽位在批次**内部**（`(15,18)`，§9.100 实测：挪出去就少 3 个 sprite）。
         // 于是它绕道 `Scheduler::run_named` + 注册闭包，闭包里调 `run_in_workdir`
         // （读 gui 子树 → 内存包 → 跑 `Tx` → 写回 workdir 的一层往返桥）。
         //
         // 现在 46 个任务全部是原生 `Tx`，驱动改按 `plan` 顺序**逐任务**执行，因此
         // `cut_gui` 可以直接以 `Tx` 形态跑在它的精确槽位上，那层往返桥随之取消。
-        // 派发**与 `NativeSwitches` 无关**（§9.102：它的实现无条件就是原生模块）。
         "cut_gui" => Some((
             "surgeon_cut_gui",
             crate::natives::surgeon_cut_gui::decl(),
@@ -1882,9 +1569,7 @@ pub(crate) fn apply_layer_to_workdir(
     // 顺序与 `entries()` 一致：先套用本层改名规则，再套用本层写入
     apply_renames_to_workdir(workdir, layer)?;
 
-    // **§9.137：目录缓存。**
     //
-    // 原先每个写入条目都调一次 `create_dir_all(parent)`。实测一个任务可写 **1614** 个条目
     // （`rename_blocks_items`，占全部 2096 次写入的 77%），其中绝大多数目录**早就存在**，
     // 于是这变成 1600+ 次白跑的系统调用。缓存"本次调用里已确认存在的目录"后，同样的
     // 目录只查一次。
@@ -1965,10 +1650,8 @@ fn is_under(path: &str, prefix: &str) -> bool {
 
 /// 契约检查：原生层**写出的文件**必须已经在 `workdir` 里就位。
 ///
-/// 为什么值得一次 stat：驱动让 A-ROM 层与旧实现**共用同一个 workdir**，而
 /// **直接步骤**（GuiSurgeon / cut_gui）与旧批次一样是直接读盘的。若某处漏了
 /// `apply_layer_to_workdir`，它们会读到**上一阶段**的内容，产物静默分叉——
-/// `generate_smithing_ui` 的 4 个 sprite 就是这样丢的（§9.52）。
 /// 这里比对磁盘文件大小与层里 blob 的大小：漏写会命中「文件不存在」，
 /// 写了旧内容多半命中「大小不符」，两者都直接**自报任务名与路径**。
 fn check_layer_materialized(
@@ -2017,14 +1700,11 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 /// 把一层的**改名规则**落到 workdir（Move = 磁盘移动，Copy = 复制）。
 ///
-/// 逐条规则处理：`from` 是文件时按单条移动（旧实现里文件级改名很常见，早先这里漏了分支、
 /// 直接 `read_dir` 会 panic）；是目录时先深后浅移动，最后清掉空的源目录。
 ///
-/// **§9.141：`Move` 且目标不存在时，整目录一次 `fs::rename`。**
 ///
 /// 原实现把目录改名展开成**逐条目移动**：先 `collect_paths` 遍历整棵树、按深度排序，
 /// 再对每个文件调一次 `move_or_copy`（其中还各带一次 `create_dir_all`）。
-/// 真实包实测：`rename_mcpatcher_to_optifine`（mcpatcher → optifine，约 1600 个文件）
 /// **2.16s**——这是全流水线最贵的单步，而它在语义上只是**一次同卷目录改名**。
 ///
 /// `Move` + 目标不存在 ⇒ 两者等价（含子目录结构），因此走快路径；
@@ -2283,7 +1963,6 @@ mod tests {
     /// `delete_shaders` 的用例使用。
     ///
     /// 为什么带上**显式目录条目**（`assets/minecraft/shaders/` 与 `.../core/`）：
-    /// 真实包（实测 `濯卿觎1.20.1布吉岛材质 (1).zip`）里这两级目录是独立的 zip 条目，
     /// 不是"只由文件隐含"。`tx.remove(前缀)` 的 tombstone 对精确路径与子路径都生效，
     /// 但**这条性质必须有测试守**——只测隐含目录的话，将来"优化"成按文件枚举删除
     /// 就会把目录条目留在产物里，而游戏恰好也可能因为空目录继续报错。
@@ -2358,13 +2037,10 @@ mod tests {
     /// "关闭时源文件保留"与"删除时目录消失"的差别。
     ///
     /// 刻意写入**显式目录条目**（`optifine/cit/`、`optifine/cit/test/`、
-    /// `mcpatcher/cit/`）：真实包（实测 `濯卿觎1.20.1布吉岛材质 (1).zip`）里
     /// 这三层都是独立 zip 条目，删除必须连目录条目一起带走。
     ///
     /// 两条 CIT 规则分别来自两个根，且都用数字 `CustomModelData`：
     /// * `optifine/cit/test/cmd.properties` → `items/stick.json` 的 7 档；
-    /// * `mcpatcher/cit/old.properties` → 同一物品的 9 档。
-    /// 两条并进同一张 `range_dispatch` 表，正好覆盖"两个根都读到"。
     fn fixture_cit(path: &Path) {
         let f = std::fs::File::create(path).expect("create cit fixture");
         let mut zip = zip::ZipWriter::new(f);
@@ -2463,17 +2139,11 @@ mod tests {
     }
 
 
-    /// **放置规则的回归测试**：这条规则是本项目最贵的教训沉淀（§9.42/§9.48/§9.50/§9.52），
     /// 却一直没有单测护着——只有真实包闸门兜底（跑一次 40 秒）。这里用**真实计划**把它钉住。
     ///
     /// 断言三件事：
     /// 1. `EARLY_NATIVES` 里的任务确实被判为 `Early`（**名单不是装饰**）；
-    /// 2. **Eraser 级的每个已派发原生任务都判为 `Early`**——这是 §9.76 定稿的判据，
-    ///    且实测是**载荷**的：删到后阶段会让早阶段生成的产物不再被删除（多 57 个文件）；
-    /// 3. 曾被误判的**必须留在 `Late`**：`fix_clock_compass`（§9.59 的 100 项差异）
-    ///    与 `generate_boat`（§9.53 的 8 项 OnlyInB）——将来谁"顺手提前"会当场红。
     ///
-    /// **历史（§9.73/§9.75/§9.76）**：判据曾经是「阶段严格早于旧批次最小阶段」，而那个基准
     /// 会随迁移进度漂移；改用「整批计划最小阶段」又让 Eraser 级不再满足 `stage < min`。
     /// 两次实验合起来给出现在的显式形式：**Eraser → 前阶段，名单 → 前阶段，其余 → 后阶段**。
     #[test]
@@ -2485,7 +2155,6 @@ mod tests {
         fixture(&input);
 
         let mut scheduler = Scheduler::new();
-        // §9.125：**不需要旧闭包**——本用例只用 `plan()`（来自 `ConversionMaps`）与
         // `task_tier()`（元数据表）。因此默认构建下它照样守得住「Eraser → 前阶段」这条
         // 最贵的教训（这正是「元数据与闭包拆开」的直接收益）。
         crate::invoke_conversion::register_tasks(
@@ -2518,16 +2187,13 @@ mod tests {
                 );
             }
         }
-        // **阶段判据的真实边界**（§9.76 定稿）：判据**不再依赖任何"最小阶段"基准**，
         // 而是直接的「阶段 == Eraser → 前阶段」。所以这里断言：凡是 Eraser 级的已派发原生任务
-        // 都必须判为 Early——§9.76 的实测表明这条是**载荷**的：把它们挪到后阶段，
         // 早阶段生成的新格式产物就不再被删除，真实包产出会多 57 个文件。
         let mut saw_eraser = false;
         for name in &plan {
             if native_for(name, &NativeSwitches::all()).is_none() {
                 continue;
             }
-            // §9.131：与生产路径同源——驱动现在直接读 `task_registry`，不再经 `Scheduler`。
             let is_eraser = matches!(crate::task_registry::tier_of(name), Some(Tier::Eraser));
             if is_eraser {
                 saw_eraser = true;
@@ -2541,7 +2207,6 @@ mod tests {
         assert!(saw_eraser, "计划里应当至少有一个 Eraser 级原生任务");
     }
 
-    /// **逐步读数**（默认忽略，§9.73 的诊断工具）：
     /// `AROM_REAL_PACK=<包> cargo test --lib trace_stepwise -- --ignored --nocapture`
     ///
     /// 它做两件事：
@@ -2877,7 +2542,6 @@ mod tests {
             );
         }
 
-        // `NativeSwitches` 关闭 textures：一个都不注入（旧管线等价，也避免派发契约失败）。
         let mut plan: Vec<String> = base.iter().map(|s| s.to_string()).collect();
         inject_hygiene_tasks(
             &mut plan,
@@ -3162,14 +2826,6 @@ mod tests {
     /// 3. **开**：一条不剩——包括**显式目录条目**；`deleted_shaders` 必须等于关闭时
     ///    那两棵树的条目数（含目录），否则说明"数出来的"和"删掉的"不是同一批东西。
     /// 4. **删除走延迟删除的清理点**：`report.deferred_removals` 里能看到两个根。
-    ///    这条是"时机正确"的可观测证据：早删（任务阶段内）不会出现在这个清单里。
-    ///
-    /// 另外断言"非 shaders 条目逐条相同"：这个开关只该删 shaders，不该顺手改动
-    /// 其它任何字节（例如提前删导致后续任务看不见文件、进而改变产物）。
-    ///
-    /// 源 34 → 目标 55 是刻意的：这条路径上 `adapt_java_shaders` 会跑三次
-    /// （34→42→46→55）。若删除被提前到任务阶段，那三次会看到空目录而静默跳过，
-    /// 用例的 3/4 两点就会红。
     #[test]
     fn delete_shaders_removes_both_roots_and_nothing_else() {
         assert!(
@@ -3812,10 +3468,7 @@ mod tests {
     }
 
     /// **8c 的第一批验收**：把 textures 已迁移任务改为原生执行，产物必须与「全走适配层」
-    /// 以及旧管线都逐项一致；开关关闭时行为必须与打开前完全相同。
     ///
-    /// §9.125：`off` / `legacy` 两配置的实现是**旧闭包**，默认构建里不存在，因此
-    /// 「与旧实现对照」的部分随旧实现一起删除（`legacy-oracle` feature 从未实现）；保留 **`on` 自身的一致性**
     /// （每个计划任务恰好执行一次、原生数 ≥ 1），它与夹具闸门一起构成默认判据。
     #[test]
     fn native_switch_keeps_the_output_identical_on_a_fixture() {
@@ -3827,7 +3480,6 @@ mod tests {
         let (on, on_report) =
             native_output_v2(&input, tmp.path(), 97, 1, NativeSwitches::all(), false, "on");
 
-        // §9.102：`cut_gui` 的实现**无条件**是原生模块（§9.101，由注册闭包直接调用），
         // 不受 `NativeSwitches` 影响；而本夹具（1→97）的计划里**确实含** `cut_gui`，
         // 因此「开关全关」时原生数为 **1**（就是它）、适配层为 `plan_len - 1`。
         assert_eq!(
@@ -3843,11 +3495,9 @@ mod tests {
 
     }
 
-    /// **真实包上的绝对产物契约**（默认忽略，§9.91）。
     ///
     /// **为什么必须有这个用例**：其余真实包用例都是「legacy vs mixed」的**相对**对照——
     /// 如果某个改动让**两条路径一起**少产出文件，它们仍然彼此相等、全部报绿。
-    /// §9.91 实测到过这个盲区：把 `cut_gui` 移出计划后产物从 **4018 文件 / 19294735 字节**
     /// 掉到 **4015 / 19293011**（少 3 个文件、1724 字节），而**全部 18 个忽略用例依然通过**。
     ///
     /// 因此这里把**绝对值**钉住（文件数 / 字节数）。这些数字是「TapL 16x + 目标 97」这一
@@ -3876,8 +3526,6 @@ mod tests {
         };
 
         let tmp = tempfile::tempdir().expect("tempdir");
-        // §9.125：本用例原先用 `native_output`（= 开关全关 `off`）。默认构建里 `off` 没有实现
-        // （旧闭包已被删除），因此改为**生产口径 `on`**——这正好落实
         // 交接文档第 4 步：「默认（无 feature）时，`on` 配置与真实包对照」。
         // 判据强度不变：绝对计数是**独立于任何配置**的产物契约。
         let (_mixed, report) =
@@ -3900,13 +3548,8 @@ mod tests {
         );
     }
 
-    /// **②-a 内容指纹**：报告真实包产物的内容指纹（§9.115；**已不再冻结**）。
     ///
-    /// **为什么必须有它**（§9.112/§9.114 的结论）：第 ② 项"移除旧闭包路径"的**真正阻塞
-    /// 不是功能，而是验证依赖**——闸门一直靠"与旧管线 `legacy` 对照"来定义正确性，
-    /// 因此**旧闭包不能删**（删了就是拆掉自己的尺子）。
     ///
-    /// 本用例给出**独立于旧实现**的判据：把产物 zip 的
     /// `(条目名, 长度, 内容 FNV-1a)` 排序后聚合成**一个 u64 指纹**。
     ///
     /// **它现在只报告，不判定。** 原先与一个冻结常量比对，用来在产物内容变化时报红；
@@ -3914,27 +3557,9 @@ mod tests {
     /// 每次都要先改常量，哨兵就成了「改代码时必须同步更新的数字」。
     /// 需要判定时导出清单与上一版逐行 diff —— 那才回答「这版和上版差在哪」。
     ///
-    /// **它比 §9.91 的绝对契约强在哪**：绝对契约只钉 `files` / `bytes` 两个**计数**——
     /// 若某次改动让两个文件互换内容（计数不变），绝对契约**看不见**，而本用例会红。
     ///
     /// 用 `AROM_BASELINE_DUMP=<路径>` 导出**逐条目清单**；
-    /// 两份清单逐行 diff 即可定位是哪些文件变了。仓库内 `tools/arom-baseline.txt`
-    /// 是 2.201.0 时期的一份快照，仅作历史参考，不再被断言。
-    /// **1.21.4+ 物品模型定义的整条管线验收**（两段合成一条）。
-    ///
-    /// 为什么必须有这一条：两个新任务的**单元测试各自都过了**，但单元测试证明的是
-    /// 「任务自己写对了文件」，证明不了「它们在真实计划里挂对了位置」——
-    /// 而这块能力最容易错的就是**位置**：
-    ///
-    /// * `generate_item_definitions` 挂在 `(42,46)`：早一步（42 还没到）或晚一步
-    ///   （进旧批次）都会让产物分叉；
-    /// * `generate_cit_item_definitions` 挂在 `(46,55)`：它读 `optifine/cit/**`，
-    ///   而该目录由 Eraser 级的 `rename_mcpatcher_to_optifine`（槽位 8→9）从
-    ///   `mcpatcher/cit/**` 改名而来。**若挂早一个阶段，它就永远看不到文件**——
-    ///   而这种错误在单元测试里根本不会暴露（单元测试直接造好 `optifine/` 目录）。
-    ///
-    /// 因此本用例**只从 `mcpatcher/cit/` 出发**（不预置 `optifine/`），走完整的
-    /// `34 → 55` 计划，要求两条链都真的跑通。
     #[test]
     fn modern_item_definitions_survive_the_whole_pipeline() {
         let tmp = tempfile::tempdir().expect("tempdir");
@@ -4017,7 +3642,6 @@ mod tests {
             .view()
             .json("assets/minecraft/items/diamond_sword.json")
             .expect("CIT 生成的物品定义必须存在");
-        // 数字 CMD 必须是 range_dispatch（旧实现写 select + 数字 when，客户端
         // 解析失败 ⇒ 紫黑格；这条断言就是防止回归的形状守卫）。
         assert_eq!(sword["model"]["type"], "minecraft:condition");
         assert_eq!(sword["model"]["property"], "minecraft:has_component");
@@ -4042,7 +3666,6 @@ mod tests {
                 .is_some(),
             "CIT 贴图必须被搬进 assets/minecraft/textures/（否则客户端加载不到）"
         );
-        // **旧路径原样保留——这是实测出来的事实，不是"应该"。**
         //
         // `rename_mcpatcher_to_optifine` 挂在 `(7,8)` 边上，而 34→55 的转换路径是
         // 34→42→46→55，**根本不经过那条边**。所以 `mcpatcher/cit/**` 会留在包里，
@@ -4083,8 +3706,6 @@ mod tests {
         };
 
         let tmp = tempfile::tempdir().expect("tempdir");
-        // §9.125（交接文档第 4 步的落点）：**默认构建下本用例与 `on` 配置对照**，
-        // 而不是与 `off` 对照——`off` 的实现（88 个旧闭包）已被删除，
         // 默认构建里没有它。`on` 正是**生产配置**，所以这条对照反而更贴近真实产物。
         //
         // 旧的 `--features legacy-oracle` 对照路径已不存在；`on` 与 `off` 曾产出同一份内容（由
@@ -4124,7 +3745,6 @@ mod tests {
 
         // **不设冻结常量。**
         //
-        // 这里原本钉着一个实测值（TapL 16x → 97，2026-10-05，4018 个条目），
         // 用来在产物内容变化时报红。它后来挡住的不是回归，而是**有意的改动** ——
         // 修九宫格边厚、加物品模型定义，每一次都要先去改那个常量，
         // 于是「基线」变成了「改代码时必须同步更新的数字」，失去了哨兵的意义。
@@ -4164,7 +3784,6 @@ mod tests {
         out
     }
 
-    /// **`Output::Dir` 与 `Output::Zip` 必须产出同一份内容**（默认忽略，§9.117）。
     ///
     /// 这是生产入口改道（②-b）的**前置判据**：生产要的不是 zip，而是
     /// 「跑完整条 A-ROM 管线之后的**工作目录**」（它随后还要写 `pack.mcmeta`、跑 Bedrock、重打包）。
@@ -4194,7 +3813,6 @@ mod tests {
         };
 
         let tmp = tempfile::tempdir().expect("tempdir");
-        // §9.125：`legacy_output` 需要旧闭包 ⇒ 默认构建下不做「旧管线 ↔ 两个形态」的三方对照，
         // 改为 **Zip 形态 ↔ Dir 形态** 两方对照——生产改道（②-b）关心的正是这一条。
 
         // ① Zip 形态 → 解到目录
@@ -4211,7 +3829,6 @@ mod tests {
 
         // ② Dir 形态
         // **刻意先往目标目录塞"陈旧文件与陈旧子目录"**：生产传进来的目录正是它自己解压出的
-        // 源树（§9.116），里面必然有"新视图里已不存在"的条目。若 `Output::Dir` 不清空目标，
         // 这些残留会留在产物里 ⇒ 本用例会红。这是对"清空"这一步的真实检验。
         let dir_out = tmp.path().join("dir_out");
         std::fs::create_dir_all(dir_out.join("assets/minecraft/textures/stale_dir")).expect("mkdir stale");
@@ -4240,7 +3857,6 @@ mod tests {
             .expect("run_native into dir");
         }
 
-        // 对照：Zip 形态 ↔ Dir 形态（开 feature 时另加旧管线一侧）
         let _ = assert_equivalent(&zip_dir, &dir_out);
         println!("Output::Zip 与 Output::Dir 逐项一致");
     }

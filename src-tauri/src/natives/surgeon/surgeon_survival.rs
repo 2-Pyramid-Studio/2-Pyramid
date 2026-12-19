@@ -45,7 +45,6 @@
         let tx = ((x1 as i32 + dx).max(0) as f32 * s) as u32;
         let ty = ((y1 as i32 + dy).max(0) as f32 * s) as u32;
 
-        // 旧实现：取**目标位置**（此时仍是原图背景）的颜色，填掉源区，再贴过去
         let bg = *img.get_pixel(tx, ty);
         fill_rect(img, sx, sy, sw, sh, bg);
         // 贴上用 `paste_region`（原始覆盖、失败仅记录）
@@ -109,7 +108,6 @@
 
     pub fn decl() -> TaskDecl {
         // 写三处（container/、mob_effect/、gui/sprites/…）——**必须用 `with_prefix` 组合**：
-        // `TaskDecl::writes()` 是覆盖不是累加（§9.66 的教训）。
         TaskDecl::new("fix_ui_survival", Tier::Surgeon)
             .reads(
                 ScopeSet::prefix("assets/minecraft/textures/gui")

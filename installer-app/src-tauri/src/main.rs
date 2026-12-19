@@ -516,7 +516,6 @@ fn get_github_url() -> String {
     GITHUB_URL.to_string()
 }
 
-/// 经典（GitHub EXE）安装：写在我们自己的 Uninstall 注册表键，且路径不在 WindowsApps。
 fn is_classic_installed() -> bool {
     match registry_install_dir() {
         Some(d) => {
@@ -534,7 +533,6 @@ fn is_windows_apps_path(p: &Path) -> bool {
     s.contains("\\windowsapps\\") || s.starts_with("c:\\program files\\windowsapps")
 }
 
-/// Microsoft Store / MSIX 包是否已装（用于规避：商店版不走我们的覆盖更新）。
 fn is_store_installed() -> bool {
     // 1) 包身份目录（MSIX 会写入 Packages）
     if let Some(local) = dirs::data_local_dir() {

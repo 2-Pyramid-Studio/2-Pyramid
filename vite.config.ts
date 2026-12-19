@@ -22,9 +22,6 @@ const host = process.env.TAURI_DEV_HOST;
 //
 // 后果不是报错而是**静默降级**：字体 404 ⇒ 图标渲染成方框（看起来像"图标库没了"）。
 //
-// 注意**不能写死 ".."**：worktree 的深度不固定（`code/.worktrees/astray` 的依赖在
-// 上两层）。这里按 Node 自己的规则向上找第一个含 `node_modules` 的目录——
-// 主 checkout 里它就在项目根内，找到了也只是重复放行一次。
 function depsRoots(from: string): string[] {
   const found: string[] = [];
   let dir = resolve(from);

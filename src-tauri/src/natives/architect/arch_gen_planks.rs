@@ -73,7 +73,6 @@
     pub mod redwood_cherry_bamboo {
         use super::*;
 
-        /// (源, 目标, 色相, 明度, 饱和) —— 逐条照抄旧实现的 10 次调用
         const JOBS: [(&str, &str, f32, f32, f32); 10] = [
             ("oak_planks.png", "mangrove_planks.png", -59.0, -15.0, 0.0),
             ("oak_planks.png", "cherry_planks.png", -45.0, 45.0, -18.0),

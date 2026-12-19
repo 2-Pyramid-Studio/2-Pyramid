@@ -1,7 +1,6 @@
     use super::*;
     use image::imageops;
 
-    /// 一条 sprite 的切图定义（与 `converters/ui/gui_surgeon.rs::GuiSpriteDef` 字段一致）。
     struct SpriteDef {
         source_name: &'static str,
         target_path: &'static str,
@@ -9,7 +8,6 @@
         base_width: u32,
     }
 
-    /// 与旧 `SPRITE_MAP` **逐条一致**（§9.97 记过：一个字节错就会改变产物）。
     /// 顺序即语义（同名 target 会被后者覆盖），故照抄原顺序。
     const SPRITE_MAP: &[SpriteDef] = &[
         SpriteDef { source_name: "anvil", target_path: "container/anvil/error", rect: (176, 0, 204, 21), base_width: 256 },
@@ -98,9 +96,6 @@
         width as f32 / base as f32
     }
 
-    /// **裁剪守卫**（§9.122）：`crop_imm` 越界时返回**空图**，而 PNG 编码器拒绝 0 宽/0 高。
-    /// 旧实现里这个错误发生在并行 `commit_all` 内部并被吞掉；`Tx` 形态若直接 `?`
-    /// 会把**整次转换**打断。返回 `None` 表示"这次裁剪无意义，跳过"，与旧实现的净效果一致。
     fn crop_checked(
         img: &RgbaImage,
         x: u32,
@@ -135,7 +130,6 @@
 
     /// **主循环**（旧 `execute_transformation` 的第一个 `for def in SPRITE_MAP` 段）。
     ///
-    /// 语义与旧实现逐条对应：源图缺失**静默跳过**（`tx.image(..).ok()`）；
     /// 缩放按 `def.base_width`；裁剪后写 `sprites/<target_path>.png`。
     pub fn cut_sprite_map(tx: &mut Tx<'_>) -> Result<usize, AromError> {
         let mut written = 0usize;
@@ -171,9 +165,7 @@
 
     /// 旧 `save_slices`：裁一块 → 按 `split` 切成 `names.len()` 片 → 逐片写 `sprites/<target_dir>/<name>`。
     ///
-    /// 与旧实现的对应关系：`base_path` 参数**删除**（`x` 直接是包内相对路径）；
     /// `pool` 换成 `tx`；旧签名里的 `_res` 本来就**未被使用**（旧代码就带下划线），故不保留。
-    /// `names` 里的元素**自带 `.png` 后缀**（与旧表一致）。
     fn save_slices(
         tx: &mut Tx<'_>,
         img: &RgbaImage,
@@ -186,10 +178,7 @@
         let scale = scale_from_image_base(img, 256);
         let (x1, y1, x2, y2) = crop;
         let (rx, ry, rw, rh) = scale_rect(scale, x1, y1, x2, y2);
-        // **零尺寸守卫**（§9.122）：`crop_imm` 在越界时返回**空图**，而 PNG 编码器
-        // **拒绝 0 宽/0 高**。旧实现里这个错误发生在并行的 `commit_all` 内部并被吞掉
         // （转换照常完成，只是少一个 sprite）；`Tx` 形态若直接 `?` 会把**整次转换**打断。
-        // 因此这里显式跳过并告警——与旧实现的净效果一致，且不再静默。
         if rw == 0 || rh == 0 {
             crate::log_warn!(
                 "save_slices: 裁剪越界（源 {}x{}，scale {:.3}，rect {rx},{ry},{rw},{rh}）——跳过",
@@ -276,7 +265,6 @@
     /// 旧 `process_slider`：由 `gui/slider.png`（vanilla 基准 200 宽）产出 3 个 widget sprite。
     ///
     /// 注意 `scale_from_image`（基准 **256**）与 slider 自身的 200 宽基准**不是一回事**——
-    /// 与旧实现一致，照抄。
     pub fn process_slider(tx: &mut Tx<'_>) -> Result<usize, AromError> {
         let src = "assets/minecraft/textures/gui/slider.png";
         let Ok(img) = tx.image(src) else {
@@ -340,7 +328,6 @@
     /// 旧 `process_title`：由 `gui/title/minecraft.png` 产出 `sprites/title/{realms,minecraft}.png`，
     /// **并且把拼接结果回写到源文件 `gui/title/minecraft.png` 本身**。
     ///
-    /// 那处"回写源文件"是旧实现的**刻意行为**（1.21 的 title 用法变了），照抄——
     /// 在 `Tx` 形态下它表现为"同一路径既读又写"，层会以最后一次写为准。
     pub fn process_title(tx: &mut Tx<'_>) -> Result<usize, AromError> {
         let src = "assets/minecraft/textures/gui/title/minecraft.png";
@@ -378,7 +365,6 @@
 
         tx.put_image("assets/minecraft/textures/gui/sprites/title/minecraft.png", &final_img)?;
         n += 1;
-        // 旧实现：把同一张图**回写源文件**
         tx.put_image(src, &final_img)?;
         n += 1;
 
@@ -418,7 +404,6 @@
         //   按钮失去倒角，看上去就是一张描边加粗、内缘发黑的方块。
         //
         // 九宫格的边厚应当由 sprite 的 `gui.scaling` 声明，不该去改像素。
-        // 因此直接输出裁剪结果 —— 与官方 1.21 包里的同名 sprite 一致。
         {
             let bscale = scale_from_image_base(&img, 256);
             for (crop_y, name) in [
@@ -433,7 +418,6 @@
             }
         }
 
-        // language.png：旧实现写两次（两段相同调用），照抄
         n += save_slices(tx, &*img, (3, 109, 18, 124), SplitMode::None, (15, 15), &["language.png"], "icon")?;
         n += save_slices(tx, &*img, (3, 109, 18, 124), SplitMode::None, (15, 15), &["language.png"], "icon")?;
 
@@ -521,7 +505,6 @@
                 Ok(k)
             };
 
-        // y 区间与旧实现逐条一致
         n += store_tabs(tx, 2, 30, [
             "tab_top_unselected_1.png", "tab_top_unselected_2.png", "tab_top_unselected_3.png",
             "tab_top_unselected_4.png", "tab_top_unselected_5.png", "tab_top_unselected_6.png",
@@ -547,11 +530,9 @@
     }
     /// 旧 `process_icons`：由 `gui/icons.png` 产出 HUD / icon / server_list 三组 sprite。
     ///
-    /// **本函数在旧实现里是纯声明式的**——17 次 `save_slices` 调用，没有任何直接的裁剪/写入，
     /// 因此移植是"逐条誊抄参数"，风险集中在**抄错数字或漏抄一条**。
     /// 夹具对照会逐文件比对，且数量断言能抓出"整段漏抄"。
     ///
-    /// 注意 `names` 里有一批 `wtf*.png`：那是旧实现里**刻意保留**的槽位名（对应 1.20 图集中
     /// 1.21 已不用的小格），照抄——改名会改变产物。
     pub fn process_icons(tx: &mut Tx<'_>) -> Result<usize, AromError> {
         let src = "assets/minecraft/textures/gui/icons.png";
@@ -630,16 +611,11 @@
 
         Ok(n)
     }
-    /// **`GuiSurgeon` 的完整 `Tx` 形态入口**（§9.111）。
     ///
     /// 顺序与旧 `execute_transformation` **完全一致**：主循环 → 7 个 `process_*` → 登记延迟删除。
-    /// （旧实现在 `commit_all()` 之后才登记删除，此处等价：`Tx` 形态下删除**必须延迟**，
-    /// 早删会让更晚的任务看不到文件——§9.23 的坑。）
     ///
     /// **清理清单逐条照抄，尤其两点**：
     /// 1. **不含 `container/inventory.png`**——1.21 客户端仍需要它渲染生存/创造背包背景，
-    ///    删掉会让背包 GUI 消失（旧注释专门写了这段，§9.96 也记过）；
-    /// 2. 用 `tx.has_prefix` 判断"此刻是否存在"（对应旧实现的 `path.exists()`）。
     pub fn run(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
         let mut outcome = Outcome::default();
 

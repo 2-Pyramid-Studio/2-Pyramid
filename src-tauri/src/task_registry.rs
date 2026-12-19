@@ -1,12 +1,9 @@
-//! 任务注册表的**纯元数据**（M3 收口，§9.125）。
 //!
 //! **这是「谁跑什么、在哪个阶段跑」的单一来源**：生产驱动 `native_run` 用
 //! [`tier_of`] 决定每个任务的放置侧（早/晚阶段，见 `native_placements`），
-//! 旧闭包注册表（`invoke_conversion`）**已于 M3 删除**——它历史上按同一张表、同一顺序注册，
 //! 因此两份元数据不可能漂移；现在只剩这一份，漂移风险本身消失了。
 //!
 //! **顺序即语义**：同阶段内的执行顺序、`plan()` 选出的名字集合都依赖它。
-//! **本文件不依赖 `converters`**（旧转换器树），因此默认构建不含旧代码。
 //!
 //! 生成：`pwsh tools/gen-task-registry.ps1`（从 `invoke_conversion.rs` 机械提取）。
 
@@ -60,7 +57,6 @@ pub const REGISTRY: &[TaskMeta] = &[
     TaskMeta { name: "generate_tricky_trials_breeze", task_type: TaskType::Parallel, tier: Tier::Architect },
     // **这一次追加的是新能力，不是"补登记"**（与表里其它 88 项的来历不同）：
     // 1.21.4 物品模型定义此前在本仓库**完全不存在**（`item_definition` 全库 0 处命中），
-    // 因此它在旧闭包注册表里也从来没有过——这不是"漏抄一项"，而是"新增一项功能"。
     // 放在 Architect 段的**末尾**：它的读写对象（`models/item` / `items`）与前面每一项都不相交，
     // 顺序对它没有语义影响，放末尾就不会扰动既有 88 项的相对顺序。
     TaskMeta { name: "generate_item_definitions", task_type: TaskType::Parallel, tier: Tier::Architect },
@@ -138,8 +134,6 @@ pub const REGISTRY: &[TaskMeta] = &[
     // ════════════════════════════════════════════════════════════════════
     // **纹理卫生三个任务**（格式识别 / 假透明背景 / 图层修复）。
     //
-    // 它们**不属于**旧闭包注册表（A1/A2 是新增能力；A7 的历史实现
-    // `converters/textures/alpha_layers.rs` 从未原生化、也从未真正进入过生产注册表，
     // 见本文件末尾 `AUXILIARY` 的历史）。仍必须进这张表，因为：
     // * `native_run` 的**派发契约**要求计划里每个名字都能 `native_for` 解析，而
     //   `native_placements` / 并行分段都要 `tier_of` 取阶段；
@@ -148,9 +142,6 @@ pub const REGISTRY: &[TaskMeta] = &[
     //
     // **为什么追加在表尾而不是按 tier 插进对应段**：这张表的顺序语义是"旧注册表顺序"，
     // 三个任务在旧注册表里不存在，插进中段会破坏"与旧注册表逐字一致"这条可审计性质；
-    // 它们实际的**执行顺序由 `native_run::inject_hygiene_tasks` 按 tier 注入决定**，
-    // 与本表顺序无关（`plan()` 也不从本表选名字）。表尾追加 + 这段注释是唯一不破坏
-    // 原不变量的放法。
     TaskMeta { name: "fix_mislabeled_textures", task_type: TaskType::Exclusive, tier: Tier::Eraser },
     TaskMeta { name: "fix_item_transparency", task_type: TaskType::Exclusive, tier: Tier::Surgeon },
     // A7 从 `AUXILIARY` 移到本表：以前它只是"阶段查询兜底"的一行元数据，没有任何实现；
@@ -166,9 +157,7 @@ pub const REGISTRY: &[TaskMeta] = &[
 
 /// **不在** [`REGISTRY`] 里、但会出现在计划中的任务的阶段。
 ///
-/// 它们由别处注册（`bedrock_convert::register_tasks`；旧闭包注册表已删除），
 /// 因此不在上面那张表里；但 `native_placements` 仍需要它们的阶段来决定放置侧
-/// （§9.52/§9.76）。
 /// **注意**：这张表只提供**查询兜底**，不改变任何注册条件（尤其不改变 `adapt_shaders` 开关）。
 ///
 /// **历史**：这里曾有 `fix_alpha_layers_in_textures`——那时的"图层修复"开关只有
@@ -200,10 +189,8 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
-    /// **表形状守卫**（§9.125）：94 项、无重名，且三个阶段/三种并发类型都有实例。
     ///
     /// 为什么钉住这个数：这张表是「驱动取阶段的数据源」，**少一项就会让某个原生任务
-    /// 在 `native_placements` 里查不到阶段**，从而静默换到另一侧 ⇒ 产物分叉（§9.124 的风险）。
     /// 谁要动这个数，必须同时解释清楚上面那句话。
     ///
     /// **88 → 90 的理由（2026-10，1.21.4+ 物品模型定义）**：新增**两个**任务，
@@ -214,24 +201,6 @@ mod tests {
     /// * `generate_cit_item_definitions`（Surgeon / Exclusive）—— 把包里的 **OptiFine CIT**
     ///   （`optifine/cit/**/*.properties`）升成同一批物品定义里的 `select` 分支。
     ///
-    /// 这两条**不是**从旧闭包注册表里漏抄的项——1.21.4 物品定义在本仓库此前完全不存在
-    /// （`item_definition` / `custom_model_data` 全库 0 处命中），是**新能力**；
-    /// 它们仍必须进这张表，因为 `native_run` 只从这里取放置侧
-    /// （少了它，`native_for` 的派发永远不会被调用）。
-    ///
-    /// **90 → 93 的理由（2026-10，纹理卫生三任务）**：新增/转正三个任务
-    /// （表尾，理由写在表内那段注释里）：
-    ///
-    /// * `fix_mislabeled_textures`（Eraser / Exclusive）—— 内容是 JPEG 的 `.png` 重编码；
-    /// * `fix_item_transparency`（Surgeon / Exclusive）—— 旧包假透明背景清理；
-    /// * `fix_alpha_layers_in_textures`（Surgeon / Exclusive）—— 历史「图层修复」原生化，
-    ///   从 [`AUXILIARY`] 转正。
-    ///
-    /// **93 → 94 的理由（2026-11，旧原版模型指纹停用）**：新增一个任务
-    /// （表尾）：`drop_unmodified_legacy_models`（Eraser / Exclusive）——源 format 2/3
-    /// 升目标 ≥4 时，按数据表指纹停用"未修改的旧原版" `models/**`、`blockstates/**` JSON，
-    /// 避免它们覆盖新版定义（紫黑方块/错误几何/手持大小异常）。它不进旧注册表，
-    /// 由 `native_run::inject_legacy_models_task` 注入；进本表是为了派发与放置侧取阶段。
     #[test]
     fn registry_shape_is_pinned() {
         assert_eq!(
@@ -268,14 +237,11 @@ mod tests {
         assert_eq!(tier_of("no_such_task_at_all"), None);
     }
 
-    /// **驱动真正读的那条路**（§9.125 / §9.131）：`native_run` 用 `tier_of` 决定每个任务的
-    /// 放置侧，**没有任何任务实现被注册**（默认构建就是这样：旧闭包已随 §9.128 送走）
     /// 也必须给出表里的阶段。
     ///
     /// 这是「元数据是生产必需」这句话的可执行版本：若哪天有人让阶段改成从"已注册的实现"
     /// 推导，本用例会红——而不是等到真实包产物分叉。
     ///
-    /// §9.131 之前本用例走的是 `Scheduler::task_tier`（它在活注册表查不到时回落到本表）；
     /// `TaskTier` 合并进 `Tier` 之后，驱动直接读本表，因此改成直接验证 `tier_of`——
     /// **被测对象就是生产路径本身**，而不再是一条同义反复的回落链。
     #[test]

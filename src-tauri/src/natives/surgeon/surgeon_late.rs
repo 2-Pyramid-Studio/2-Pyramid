@@ -41,7 +41,6 @@
             .exclusive(true)
     }
 
-    /// 旧实现是 `fs::rename`（**覆盖**目标），这里等价为「读字节 → 写目标 → 删源」。
     fn move_one(
         tx: &mut Tx<'_>,
         src_name: &str,

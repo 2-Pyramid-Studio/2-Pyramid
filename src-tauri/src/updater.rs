@@ -73,9 +73,6 @@ pub struct DownloadProgress {
 //    机器可判的标记。哈希**确实对不上**绝不能和「校验文件缺失」共用一条
 //    回退分支 —— 靠匹配错误字符串里的中文关键词来区分，等于把边界写成注释。
 //
-// 所以错误拆两半：`kind` 给程序分支、也给界面选文案；`detail` 保留原始错误链
-// （HTTP 状态码、IO 原文、期望/实际哈希）。`detail` 里的英文原文是**故意**
-// 不翻译的 —— 翻译过的技术细节没法拿去搜索，而它存在的唯一用途就是排查。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum UpdateErrorKind {
@@ -111,7 +108,6 @@ impl UpdateErrorKind {
     /// 机器可判的「这条失败能否被用户显式跳过校验」。
     ///
     /// 只有「拿不到校验文件」这两种放行，理由：
-    ///   · 它通常是我们自己发布流水线的问题（忘了传 .sha256，或那个小文件
     ///     挂在 CDN 上取不到），安装包本身仍然过了域名白名单与文件名规范；
     ///   · 哈希**不匹配**则意味着落盘的字节和发布出来的不是同一份 —— 可能是
     ///     传输损坏，也可能被替换。此时放行等于把完整性校验整个作废，
@@ -471,7 +467,6 @@ fn is_allowed_download_url(url: &str) -> bool {
     }
 }
 
-/// 安装包文件名校验：必须是我们流水线的命名（2-Pyramid-Installer-…
 /// 且包含所选版本号），防止镜像/响应里塞入别的文件。
 fn is_expected_installer_name(name: &str, version: &str) -> bool {
     let lower = name.to_ascii_lowercase();
@@ -568,7 +563,6 @@ async fn fetch_expected_sha256(url: &str) -> Result<String, UpdateError> {
 }
 
 /// 取安装包的期望 SHA-256，并把两种失败按 kind 分开：
-///   · `ShaMissing`     —— release 里没有这个资产（我们发布时漏了）
 ///   · `ShaUnreachable` —— 资产在，但取不到 / 读不出 / 解析不了
 ///
 /// 界面上这两句措辞不同（「这个版本没有附校验文件」 vs 「校验文件下载失败」），
@@ -1158,7 +1152,6 @@ mod tests {
         assert_eq!(err.kind, UpdateErrorKind::Asset);
     }
 
-    // .exe 优先于 .msi：EXE 是我们自己的安装向导，MSI 只是兜底
     #[test]
     fn find_windows_asset_prefers_exe() {
         let r = fixture(

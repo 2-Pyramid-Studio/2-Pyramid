@@ -10,17 +10,6 @@
 //! Anything more (rename, delete, copy) belongs somewhere else; this module
 //! only answers "what is in this folder" and "where might I start".
 //!
-//! Design notes worth keeping:
-//!
-//! * **A bad entry must not kill the listing.** `read_dir` yields `Result`
-//!   per entry, and a single unreadable file (locked, permission denied) is
-//!   common on Windows. Entries that fail are skipped, not propagated.
-//! * **The listing is capped.** A folder with 100k files would otherwise
-//!   serialise into a multi-megabyte IPC payload and freeze the webview.
-//!   When the cap is hit the frontend is told via `truncated` so it can say
-//!   so instead of silently lying.
-//! * **Hidden is reported, not filtered.** The frontend owns the toggle;
-//!   the backend just says what is there.
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};

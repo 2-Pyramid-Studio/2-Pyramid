@@ -18,7 +18,6 @@
         }
     }
 
-    /// 旧 `converters/ui/slider.rs`。
     pub mod slider {
         use super::*;
 
@@ -41,7 +40,6 @@
             let (width, height) = img.dimensions();
             let (s, _exact) = determine_scale_factor(width, height);
 
-            // 旧实现：目标是**全透明**的同尺寸新图
             let mut slider_img = RgbaImage::new(width, height);
             let sc = |x: u32, y: u32| (x * s, y * s);
             let (x1, y1) = sc(0, 46);
@@ -52,8 +50,6 @@
             let (dx, dy) = sc(0, 20);
             copy_and_paste(&img, &mut slider_img, (x1, y1, x2, y2), (dx, dy));
 
-            // 旧实现**不创建目录**（`widgets.png` 存在即意味着 `gui/` 已在包里），
-            // 因此这里也不能写目录条目——多写一条会让「声明范围」契约当场报错（实测）。
             tx.put_image(SLIDER, &slider_img)?;
             Ok(Outcome {
                 changed: 1,
@@ -63,7 +59,6 @@
         }
     }
 
-    /// 旧 `converters/ui/clock_compass.rs`。
     pub mod clock_compass {
         use super::*;
 
@@ -107,7 +102,6 @@
                 written += 1;
             }
 
-            // 旧实现随后**删原图**（含 `.mcmeta` 附属）
             tx.remove(image_rel)?;
             let mcmeta = format!("{image_rel}.mcmeta");
             if tx.exists(&mcmeta) {

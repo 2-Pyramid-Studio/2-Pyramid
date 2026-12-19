@@ -10,29 +10,6 @@
 //! 性能优化前后的对比。
 //!
 //! `--folder`：产物为**文件夹**而不是 zip（目录名 = 同名 zip 去 `.zip`）。
-//! 只对 Java 目标有效；Bedrock 目标 + `--folder` 会明确报错（`.mcpack` 是单文件产物）。
-//! 目标目录已存在时**报错而不覆盖**（folder 输出会先清空目标，误删风险太高）。
-//!
-//! `--delete-shaders` 与 GUI 转换页上的同名开关是**同一个参数**（默认关）：
-//! 转完后把 `assets/minecraft/shaders` 与顶层 `shaders/` 整棵删掉。它存在的目的
-//! 之一是让这个行为能被**端到端对照**（同一个小包，开关两次，比条目数）。
-//!
-//! `--no-item-definitions` / `--cit` / `--delete-cit` 同样对应转换页的三个
-//! 新开关（默认：物品定义转换开、**CIT 转换关**、删除关）：
-//! * `--no-item-definitions`：不写 `assets/minecraft/items/*.json`（旧 overrides 不迁移）；
-//! * `--cit`：把 OptiFine CIT 转成物品定义。**默认关**（2026-10 A1 止血：CIT 的附魔
-//!   条件在 1.21.9+ 可能让整份物品定义失效 ⇒ 黑紫格，理由见
-//!   `native_run::MixedRunOptions::convert_cit`）。历史参数 `--no-cit` 仍被接受，
-//!   但默认关之后它不再改变任何行为（仅为旧脚本兼容保留，不报错）；
-//! * `--delete-cit`：跳过 CIT 转换并把两棵源目录整个删掉（**优先于** `--cit`）。
-//!
-//! `--no-content-gen`：不派发 Architect 阶段的近似内容生成任务（`generate_*` 贴图 / UI）。
-//! **默认生成**（与 GUI 一致）；物品定义与 CIT 各有自己的开关，不受本项影响。
-//!
-//! `--no-gen-metadata`：不在产物根写 `2pyr-gen.json`。**默认写**（与 GUI 一致）：
-//! 文件记录本次转换的版本/BUILD、源与目标格式、七个开关和 UTC 时间戳，不含任何
-//! 路径或用户名；Minecraft 不读取它。字段与关闭方式同时披露在 `legal/EULA.md`
-//! 与 `legal/PRIVACY.md`（中英各一份）——改行为要同步那四份。
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -204,8 +181,6 @@ pub fn run_convert(args: &[String], idx: usize) -> i32 {
         None => 104,
     };
 
-    // §9.138：可选处理项。**默认全开**（产物完整）。
-    // `--fast` 关闭 GUI sprite 手术——实测它是唯一能显著缩短耗时的处理项
     // （两次 `cut_gui`，各约 1.5s）。代价是丢失 GUI 切图产物（血条/护甲槽等）。
     let fast = args.iter().any(|a| a == "--fast");
     let run_gui_surgeon = !fast;
@@ -222,7 +197,6 @@ pub fn run_convert(args: &[String], idx: usize) -> i32 {
     let convert_cit = args.iter().any(|a| a == "--cit");
     // 历史脚本兼容：旧版 `--no-cit` 仍被接受（出现即忽略），不报"未知参数"。
     // 不删掉是因为它此前是**默认行为**的反向开关，很多拖放脚本里还留着；
-    // 新脚本请用 `--cit` 表达"我要开"。
     let _legacy_no_cit_ignored = args.iter().any(|a| a == "--no-cit");
     let delete_cit = args.iter().any(|a| a == "--delete-cit");
     // 内容生成默认开（与 GUI 一致）；`--no-content-gen` 关闭 Architect 的近似生成任务。
@@ -365,7 +339,6 @@ pub fn run_convert(args: &[String], idx: usize) -> i32 {
                     "    · 任务画像：{} 个任务，合计 {:.2}s（引擎纯转换 {:.2}s）",
                     task_count, task_sum_s, timing.pure_s
                 );
-                // §9.142：管线相位分解——任务只占流水线的一部分，找瓶颈要看这里。
                 println!(
                     "    · 管线相位：open {:.2}s · materialize {:.2}s · tasks {:.2}s · direct {:.2}s · harvest {:.2}s · tail {:.2}s · output {:.2}s · other {:.2}s",
                     timing.phases.open_s,
@@ -456,10 +429,7 @@ pub fn run_convert(args: &[String], idx: usize) -> i32 {
         summary.pure_sum_s, summary.total_sum_s, summary.io_sum_s
     );
     println!("墙钟时间：{:.2}s", summary.wall_clock_s);
-    // **测量提示（§9.146）**：只有**进程内**这几个数（纯转换 / 含 IO 总时间 / 墙钟）彼此可比。
     // 外部用 PowerShell `Start-Process -Wait` 计时会**每次虚增 2.4–2.7s**
-    // （实测：进程内 1.49s 被报成 3.93s；改用 `cmd /C` 同步执行则 1.52s ≈ 进程内 1.52s，
-    // 真实进程开销只有约 0.05s）。我据此做过一次错误的优化取舍，故把结论留在输出里。
     println!("  （外部计时请用同步方式：Start-Process -Wait 会虚增约 2.5s，以进程内数为准）");
     if summary.input_bytes > 0 {
         println!(
