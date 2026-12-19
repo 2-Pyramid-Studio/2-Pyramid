@@ -504,7 +504,7 @@ onMounted(async () => {
 <style scoped>
 /*
  * 这是个右侧抽屉，不是居中弹窗：沿用 sidebar-content + useSidebarSlide 的滑入实现，
- * 只把配色 / 字号 / 圆角 / 发丝线并到全局那一套语言上（见 docs/compose/spec/dialog-spec.md）。
+ * 只把配色 / 字号 / 圆角 / 发丝线并到全局那一套语言上（见 docs/dialog-spec.md）。
  *
  * 定位与遮罩必须留在这里：ConversionPage 里的 .sidebar-overlay / .sidebar-content 是 scoped 的，
  * 加过 data-v 后只作用于它自己那棵子树，别的组件拿不到（useSidebarSlide 的注释也写了这一条）。

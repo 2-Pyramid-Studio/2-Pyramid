@@ -1,21 +1,6 @@
 /**
- * In-app file picker — the front door for every file/folder choice.
- *
- * Replaces `@tauri-apps/plugin-dialog`'s `open` / `save`. The app used to
- * hand those choices to the OS dialog, which cannot be themed, cannot filter
- * the way the app wants, and looks like a different program.
- *
- * Shaped as a module-level singleton rather than a per-component state:
- * only one picker can be open at a time anyway, and a singleton means the
- * component is mounted once in `App.vue` instead of inside all ten call
- * sites. Call sites just `await pickFile(...)`.
- *
- *   const files = await pickFiles({ extensions: ['zip', 'mcpack'] })
- *   const dir   = await pickDirectory()
- *   const dest  = await pickSavePath({ defaultName: 'pack.zip' })
- *
- * Every one of them resolves to `null` when the user cancels — the same
- * contract the previous native calls had, so the call sites keep working.
+ * 应用内文件选择器，所有文件/目录选择都走这里。取代原生对话框是因为它无法套主题、
+ * 过滤规则也不合用；组件在 App.vue 里单例挂载，取消时一律 resolve `null`。
  */
 import { readonly, ref } from 'vue';
 

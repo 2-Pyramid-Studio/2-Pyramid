@@ -30,7 +30,6 @@
         </div>
 
         <div class="items-list-container">
-          <!-- 放大物品分类 -->
           <div v-if="filteredZoomInItems.length > 0" class="category-section">
             <h3 class="category-title">{{ t('dialog.itemSize.enlarge') }}</h3>
             <div class="items-grid">
@@ -54,7 +53,6 @@
             </div>
           </div>
 
-          <!-- 缩小物品分类 -->
           <div v-if="filteredZoomOutItems.length > 0" class="category-section">
             <h3 class="category-title">{{ t('dialog.itemSize.shrink') }}</h3>
             <div class="items-grid">
@@ -141,7 +139,6 @@ const settings = reactive<{
   small_item: {}
 });
 
-// Initialize reactive state
 zoomInItemsList.forEach(item => {
   settings.big_item[item] = { type: 'zoom_in', handheld_scale: '1x', dropped_scale: '1x' };
 });
@@ -185,7 +182,6 @@ const loadSettings = async () => {
 const saveAndClose = async () => {
   isSaving.value = true;
   try {
-    // Collect modified settings
     const finalSettings: any = {};
     
     const bigItems: any = {};

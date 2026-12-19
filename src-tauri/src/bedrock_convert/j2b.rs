@@ -62,11 +62,8 @@ mod tests {
         fs::create_dir_all(root.join("assets/minecraft/blockstates")).unwrap();
         fs::write(tex.join("item/golden_apple.png"), b"g").unwrap();
         fs::write(tex.join("block/stone.png"), b"s").unwrap();
-        // **§9.127 回归**：映射表里有**恒等项**（`bamboo_block → bamboo_block`、
-        // `crimson_stem → crimson_stem`，见 `mapping.rs`）。它们的作用是声明"这个名字在
-        // 覆盖范围内"，不是要改名。修 `rename_stems_in_dir` 之前，这类文件会让
-        // 「先删目标（= 源自身）、再 rename」把文件删掉并报 `NotFound`，**整条 j2b 中止**。
-        // 本用例此前只放了 `stone.png`（无映射），所以三年没碰到这个分支。
+        // 映射表里的恒等项（`bamboo_block → bamboo_block` 等）只是声明"这个名字在覆盖范围内"，
+        // 这类文件必须原样保留，不得触发改名。
         fs::write(tex.join("block/bamboo_block.png"), b"bb").unwrap();
         fs::write(tex.join("block/crimson_stem.png"), b"cs").unwrap();
         fs::write(tex.join("gui/icons.png"), b"i").unwrap();
@@ -84,14 +81,13 @@ mod tests {
         .unwrap();
         fs::write(root.join("assets/minecraft/blockstates/stone.json"), b"{}").unwrap();
 
-        // capture description before conversion removes mcmeta
         convert_java_to_bedrock(root, "测试").unwrap();
 
         assert!(root.join("pack_icon.png").exists());
         assert!(!root.join("pack.mcmeta").exists());
         assert!(root.join("textures/items/apple_golden.png").exists());
         assert!(root.join("textures/blocks/stone.png").exists());
-        // 恒等映射的文件必须**原样还在**（此前会被删掉并中止整条转换）
+        // 恒等映射的文件必须原样还在
         assert!(
             root.join("textures/blocks/bamboo_block.png").exists(),
             "恒等映射的 bamboo_block.png 被删掉了 —— rename_stems_in_dir 的 guard 失效"
@@ -108,7 +104,7 @@ mod tests {
         // textures/models（盔甲）不得被剥离，且层名已改
         assert!(root.join("textures/models/armor/iron_1.png").exists());
         assert!(root.join("textures/textures_list.json").exists());
-        // 不再生成 item/terrain atlas（可用包布局：仅文件路径覆盖）
+        // 不生成 item/terrain atlas：可用包布局仅按文件路径覆盖
         assert!(!root.join("textures/terrain_texture.json").exists());
         assert!(!root.join("textures/item_texture.json").exists());
         let m: serde_json::Value =

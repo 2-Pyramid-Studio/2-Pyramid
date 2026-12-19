@@ -87,19 +87,16 @@ use self::commands::{
 };
 
 pub mod arom;
-/// 基岩 ↔ Java 结构转换（生产功能：Bedrock 目标 / Bedrock 源预检，§9.125 移出 `converters/`）。
+/// 基岩 ↔ Java 结构转换（Bedrock 目标 / Bedrock 源预检）。
 mod bedrock_convert;
 mod commands;
-/// 资源包 I/O 与分析工具（原 converters/，§9.128 只保留生产必需的四块）。
+/// 资源包 I/O 与分析工具。
 mod pack;
 mod foray;
 mod gen_metadata;
 pub mod native_run;
-/// **原生实现主体**：46 个任务的 A-ROM 实现（原 `pilots/`，§9.127 改名 `natives/` 并分组）。
-///
-/// 名字即身份：这些模块**是生产实现**，不再是"试点"。目录按职责分六组
-/// （`native/` `eraser/` `architect/` `surgeon/` `reverse/` `tests/`），
-/// 模块路径仍是 `crate::natives::<任务名>`（分组用 `#[path]` 声明，不改路径）。
+/// 原生实现主体：各任务的 A-ROM 实现。目录按职责分六组（`native/` `eraser/` `architect/`
+/// `surgeon/` `reverse/` `tests/`），模块路径仍是 `crate::natives::<任务名>`（分组用 `#[path]` 声明）。
 pub mod natives;
 mod image_utils;
 mod color_utils;
@@ -108,16 +105,13 @@ mod logger;
 mod overlay;
 pub mod perf;
 mod resource_resolver;
-/// 箱子贴图区域变换（供原生实现使用，§9.124）
-/// 颜色/HSV 工具（供原生实现使用，§9.124）
+/// 箱子贴图区域变换（供原生实现使用）
+/// 颜色/HSV 工具（供原生实现使用）
 mod color;
 mod chest_region;
-/// 缩放因子（`determine_scale_factor`）：原生实现与测试共用，§9.125。
-///
-/// §9.128：文件已从 `converters/` 移到 crate 根（旧转换器树送走后，`converters/`
-/// 只剩生产四块，这个共享工具不该再挂在那里）。
+/// 缩放因子（`determine_scale_factor`）：原生实现与测试共用。
 mod scale_factor;
-/// **任务元数据表**（名字 / 并发类型 / 阶段）——生产驱动取阶段的唯一来源，§9.125。
+/// 任务元数据表（名字 / 并发类型 / 阶段）：生产驱动取阶段的唯一来源。
 mod task_registry;
 
 mod updater;

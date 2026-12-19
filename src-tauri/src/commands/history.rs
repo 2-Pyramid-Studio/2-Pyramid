@@ -1,10 +1,8 @@
-//! Conversion history — a small on-disk journal of recent batch
-//! conversion entries, shown on the Settings page.
+//! Conversion history — a small on-disk journal of recent batch conversion entries, shown
+//! on the Settings page.
 //!
-//! Stored separately from `settings.json` (which stays tiny): a plain
-//! JSON file at `~/.2pyr/history.json`, capped at 100 entries with the
-//! newest first. Recording is best-effort — a failed write never
-//! affects the conversion result.
+//! Kept out of `settings.json` at `~/.2pyr/history.json`, capped at 100 entries, newest
+//! first. Recording is best-effort — a failed write never affects the conversion result.
 
 use serde::{Deserialize, Serialize};
 
@@ -30,9 +28,8 @@ fn history_path() -> Result<std::path::PathBuf, String> {
     Ok(base.join(".2pyr").join("history.json"))
 }
 
-/// Append one entry at the front of the journal. Best-effort: IO
-/// failures are logged and swallowed so conversion results are never
-/// affected by history bookkeeping.
+/// Append one entry at the front of the journal. Best-effort: IO failures are logged and
+/// swallowed so conversion results are never affected by history bookkeeping.
 pub fn record_entry(entry: HistoryEntry) {
     let path = match history_path() {
         Ok(p) => p,

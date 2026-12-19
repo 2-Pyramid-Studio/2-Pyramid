@@ -7,8 +7,8 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 // 安装器没有主题设置界面，深色跟随系统；判据、核对过的权限与兜底见 theme.ts 文件头。
 import { initTheme } from "./theme";
-// 阶梯背景。与主程序 src/components/shell/StageBackdrop.vue 是同一块地面，
-// 但这里是**重写的一份**（安装器是独立构建，不跨项目 import），理由见该文件头。
+// 阶梯背景：与主程序 src/components/shell/StageBackdrop.vue 是同一块地面，这里是独立构建下
+// 重写的一份（不跨项目 import），理由见该文件头。
 import StageBackdrop from "./components/StageBackdrop.vue";
 
 interface InstallContext {
@@ -76,15 +76,8 @@ const brandTag = computed(() => {
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /**
- * 每一屏的标题与说明 —— 全部集中在这里，模板只渲染一次。
- *
- * 为什么从模板里搬出来：原来每个面板自己写一遍 `.panel-title` + `.panel-desc`，
- * 于是标题的字号、位置、留白在一屏之间各走各的（有的带说明、有的不带，
- * 有的居中、有的靠左）。切步骤时标题会「跳」一下，而这恰好是从「欢迎」
- * 到「协议」这一步最显眼的地方。集中之后标题只有一条基线，切步骤它不动。
- *
- * `counter: false` 只给卸载：卸载是单一动作，没有「第几件 / 共几件」可数，
- * 硬凑一个 01 / 01 只是噪音。
+ * 每一屏的标题与说明集中在这里，模板只渲染一次：标题因此只有一条基线，切步骤不会跳。
+ * `counter: false` 只给卸载 —— 单一动作没有「第几件 / 共几件」可数。
  */
 const stepMeta = computed<{
   kicker: string;
@@ -113,11 +106,9 @@ const stepMeta = computed<{
         desc: "用新版本覆盖程序文件。设置、转换记录与自定义背景都会保留。",
       };
     }
-    // 进度页不给说明：「正在写入程序文件」是进度条本身在说的事，
-    // 再写一行「请稍候…」只是把版面填满。
+    // 进度页不给说明：进度条本身就在说「正在写入」，再写一行只是把版面填满。
     if (step.value === 1) {
-      // 失败时标题要跟着变：固定写「正在更新」时，面板里已经是一条红色错误，
-      // 标题还在说「正在」，读起来像没停过
+      // 失败时标题要跟着变：面板里已经是一条红色错误，标题还写「正在」会读成没停过
       return { kicker: "UPDATE / STEP", counter: true, title: failed.value ? "更新失败" : "正在更新" };
     }
     return {
@@ -146,8 +137,7 @@ const stepMeta = computed<{
         desc: "默认安装到当前用户目录，无需管理员权限。",
       };
     case 3:
-      // 同上：失败时标题改为「安装失败」，否则「正在安装」+ 红色错误 + 一个禁用的
-      // 「安装中…」按钮会读成「还在装」，用户不知道已经停了。
+      // 同上：失败时标题改为「安装失败」，否则禁用的「安装中…」按钮会读成「还在装」。
       return { kicker: "SETUP / STEP", counter: true, title: failed.value ? "安装失败" : "正在安装" };
     default:
       return {
@@ -159,34 +149,21 @@ const stepMeta = computed<{
 });
 
 /**
- * 面板的切换键。只由「模式 + 步骤」决定，**不含 failed / 进度** ——
- * 否则安装失败或进度刷新会让整块面板重新挂载，输入框失焦、进度条回零。
+ * 面板的切换键：只由「模式 + 步骤」决定，不含 failed / 进度 ——
+ * 否则失败或进度刷新会让整块面板重新挂载，输入框失焦、进度条回零。
  */
 const panelKey = computed(() => `${uninstallMode.value ? "u" : updateMode.value ? "g" : "i"}${step.value}`);
 
 const progressLabel = computed(() => (updateMode.value ? "更新进度" : "安装进度"));
 
-/**
- * 底部导航是否有按钮。
- *
- * 原来没有这个判断：完成屏（step 4）与更新完成屏（update step 2）里，
- * 底部那一串 v-if 全都落空，于是渲染出一个**空药丸** —— 一块 14px 高的
- * 圆角底板浮在窗口底部，什么都没装。它不是「留白」，是一个可见的残件。
- */
+/** 底部导航是否有按钮：完成屏的 v-if 全落空时，会渲染出一个空的药丸底板。 */
 const showFooter = computed(() => {
   if (updateMode.value) return step.value === 0 || step.value === 1;
   if (uninstallMode.value) return step.value !== 4;
   return step.value < 4;
 });
 
-/**
- * 「上一步」只在安装流程的 1、2 两步出现。
- *
- * 原来的条件是 `!uninstallMode && step > 0 && step < 4`，在**更新完成屏**
- * （update step 2）上也成立：按下它 step 变成 1 —— 那是「正在更新」面板，
- * 一个 100% 的静态进度条加一个禁用的按钮，退无可退，死在那里。
- * 完成屏的出口是面板里的「启动 / 关闭」，不是返回。
- */
+/** 「上一步」只在安装流程的 1、2 两步出现：更新完成屏退回去只会停在「正在更新」面板。 */
 const showPrev = computed(() => !updateMode.value && !uninstallMode.value && step.value > 0 && step.value < 3);
 
 const canStartUpdate = computed(() => !busy.value && !!dir.value.trim() && !appRunning.value);
@@ -200,11 +177,9 @@ async function refreshAppRunning() {
 }
 
 onMounted(async () => {
-  // 主题先定下来再拉安装上下文：它决定首屏配色，晚一步用户就会看到一次色闪。
-  // 首帧那次已由 index.html 的内联脚本做完（同步、不走 IPC），
-  // 这里补的是 Tauri 窗口主题那一路判据与「系统切换时跟着变」。
-  // 外面再包一层 try：配色是装饰，绝不能让「装不上」由它引起 ——
-  // initTheme 内部已经吞掉了 IPC 异常，这里是给以后改动留的保险。
+  // 主题先定下来再拉安装上下文：它决定首屏配色。首帧那次已由 index.html 的内联脚本做完
+  // （同步、不走 IPC），这里补 Tauri 窗口主题那一路判据与「系统切换时跟着变」。
+  // 外面再包一层 try：配色是装饰，绝不能让「装不上」由它引起。
   try {
     unlistenTheme = await initTheme();
   } catch (e) {
@@ -406,17 +381,13 @@ const retryFromUpdateOverview = () => {
 
 <template>
   <div class="installer-root">
-    <!-- 阶梯背景。与主程序四个页面同一块地面 —— 安装器是用户看到的第一个界面，
-         它如果踩在自己的渐变上，读起来就是「另一个产品」。 -->
+    <!-- 阶梯背景：与主程序四个页面同一块地面 —— 安装器是用户看到的第一个界面，
+         踩在自己的渐变上会读成「另一个产品」。 -->
     <StageBackdrop />
 
     <!--
-      无边框窗口（tauri.conf.json 里 decorations: false）没有系统标题栏，
-      拖动全靠这条带子。它必须是 fixed + 高层级：
-        · 层级低于内容 ⇒ 内容吃掉 mousedown，窗口拖不动；
-        · 层级高于内容 ⇒ 顶栏的文字点不到（顶栏只有品牌，没有可点的东西），
-          但关闭按钮必须再高一层，否则按不动。
-      高度 64px 覆盖顶栏品牌区（22px 上留白 + 28px 品牌块 + 余量），留足拖动热区。
+      无边框窗口没有系统标题栏，拖动全靠这条带子：必须 fixed 且层级高于内容（否则内容吃掉
+      mousedown、窗口拖不动），关闭按钮再高一层。高度 64px 覆盖顶栏品牌区。
     -->
     <div class="drag-region" data-tauri-drag-region="true"></div>
     <button class="window-close" @click="closeWindow" aria-label="关闭窗口" title="关闭">×</button>
@@ -425,10 +396,8 @@ const retryFromUpdateOverview = () => {
     <header class="top">
       <div class="brand">
         <!--
-          小尺寸用品牌包的 **favicon 加粗版**（brand/2-pyramid-favicon.svg）：
-          viewBox 40 40 430 430、描边 20/16，与主程序 StartupPage 同一份几何。
-          因为 viewBox 与 28px 显示尺寸同档，描边按 viewBox 单位缩放即可得到设计
-          线宽（约 1.3px），不再需要旧稿的 non-scaling-stroke 亚像素补丁。
+          小尺寸用品牌包的 favicon 加粗版（brand/2-pyramid-favicon.svg）：viewBox 40 40
+          430 430、描边 20/16，与主程序 StartupPage 同一份几何；按 viewBox 单位缩放即得设计线宽。
         -->
         <svg class="brand-mark" viewBox="40 40 430 430" fill="none" xmlns="http://www.w3.org/2000/svg">
           <g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
@@ -448,10 +417,7 @@ const retryFromUpdateOverview = () => {
       <div class="subject">
         <span class="kicker">{{ stepMeta.kicker }}</span>
         <!--
-          步骤计数 01 / 05，取代原来的「5 个圆点 + 连线」。
-          圆点表达的是「比例」，计数表达的是「第几件 / 共几件」—— 主程序的
-          首页模块与 OOBE 都用后者（见 StartupPage.vue:291 的注释），
-          安装器是用户第一次见到这个软件的地方，两处不该是两套语言。
+          步骤计数 01 / 05：与主程序首页模块 / OOBE 同一语言（「第几件 / 共几件」）。
           计数刻意做弱：它是导航，不是内容。
         -->
         <div v-if="stepMeta.counter" class="counter">
@@ -465,8 +431,7 @@ const retryFromUpdateOverview = () => {
         <div class="panel" :key="panelKey">
           <!-- ══ 更新模式：0 覆盖更新确认 ══ -->
           <template v-if="updateMode && step === 0">
-            <!-- Store 版提示是「说明」不是「错误」：用 note 不用 err。
-                 原来这里挂的是 .status.err（红色语义），可它并不表示失败。 -->
+            <!-- Store 版提示是「说明」不是「错误」：用 note 不用 err。 -->
             <div v-if="storeInstalled" class="status note">
               <i class="ri-windows-line" aria-hidden="true"></i>
               <span>检测到 Microsoft Store 版本。本安装器只覆盖 GitHub 安装版，不会改动商店应用。</span>
@@ -573,13 +538,8 @@ const retryFromUpdateOverview = () => {
           <!-- ══ 安装模式：0 介绍 ══ -->
           <template v-else-if="!uninstallMode && step === 0">
             <!--
-              三行能力清单，不做成三张玻璃卡片。
-              卡片是「并排比较」的形态，而这三条是同质的说明；并排还会被
-              880 的窗口压成三列窄条，汉字逐字换行。
-              数字改过：原来写「26 个 Minecraft 版本目标」，实际是
-              code/src/data/minecraftVersions.ts 里的 28 个目标（27 个 Java
-              pack_format 档 + Bedrock Latest）。硬编码的数量每加一个 MC 版本
-              就错一次，所以这里只写区间。
+              三行能力清单，不做成卡片：这三条是同质的说明，并排卡片会被 880 的窗口压成三列窄条。
+              数量只写区间 —— 硬编码的目标数每加一个 MC 版本就错一次。
             -->
             <ul class="facts">
               <li class="fact">
@@ -678,14 +638,8 @@ const retryFromUpdateOverview = () => {
             <div v-if="failed" class="status err">
               <i class="ri-error-warning-line" aria-hidden="true"></i>
               <span class="status-text">{{ resultMessage }}</span>
-              <!--
-                安装失败必须能回去重试。
-                原来这一屏失败后没有任何出口：错误块只有文案，底部按钮是禁用的
-                「安装中…」，而唯一写着「返回重试」的按钮长在 step === 4 的分支里
-                —— 失败时 step 根本不会变成 4（只有成功才置 4），所以那个按钮
-                永不可达。用户能做的只有关掉窗口重来。
-                这里退回上一步（选目录），失败原因多半就在那里。
-              -->
+              <!-- 安装失败必须能回去重试：失败时 step 不会变成 4，那个分支里的「返回重试」永不可达。
+                   这里退回上一步（选目录），失败原因多半就在那里。 -->
               <button class="btn ghost sm" @click="prev">返回</button>
             </div>
           </template>
@@ -698,9 +652,7 @@ const retryFromUpdateOverview = () => {
             </div>
             <div class="actions">
               <template v-if="failed">
-                <!-- 失败时退回上一步重试。
-                     原来写的是 v-if="step === 3" 而这个面板本身在 step === 4 分支里，
-                     判断恒为假 —— 按钮从上线起从未渲染过。卸载没有「上一步」可退。 -->
+                <!-- 失败时退回上一步重试；卸载没有「上一步」可退。 -->
                 <button v-if="!uninstallMode" class="btn ghost" @click="prev">返回重试</button>
                 <button class="btn primary" @click="closeWindow">关闭</button>
               </template>
@@ -796,36 +748,11 @@ const retryFromUpdateOverview = () => {
 
 <style>
 /*
- * ══ 颜色全部走令牌 ════════════════════════════════════════════════════
- *
- * 令牌在 src/styles/tokens.css（安装器自带的一份，值与主程序 shared.css 对齐）。
- * 本文件（以及 components/StageBackdrop.vue）里**没有任何写死的颜色值** ——
- * 注释之外 grep `#[0-9a-f]{6}` 的结果是 0。
- *
- * 说明一下上一版的状态，免得后人以为这里还留着旧账：git HEAD 的那份 App.vue
- * 里有 24 处 hex，全部在注释里（是更早一次迁移留下的历史说明），样式规则本身
- * 已经是令牌了。这一版真正动的是排版与结构，颜色只是顺手补齐了两条：
- *   · 中性叠加一律 rgba(var(--ink-rgb), α) 或 rgba(var(--warm-rgb), α)，
- *     不写死黑/白 —— 深色下 --ink-rgb 会翻成浅色，写死的黑在近黑底上画不出东西；
- *   · 语义色 --danger / --warn / --ok 的淡底用 color-mix(…, transparent) 派生，
- *     但**语义色只给图标与描边**，正文一律 --ink（理由与实测见 .status 一节）。
- *
- * ══ 三条排版规则（来自 docs/compose/spec/dialog-spec.md）═════════════
- *
- * 1. 层级靠**字号 + 留白 + 字距**建立，不靠加粗：UI 文本字重上限 600，禁止 700+。
- *    git HEAD 那份里有 **10 处 700 / 800**（.panel-title 26px/800、品牌名 17px/800、
- *    .field-label 13px/700、.progress-meta 700、.pill-btn 700 …），这一版是 0 处。
- *    800 在 26px 的中文标题上不是「更清楚」，是把笔画糊成一团黑 —— 中文没有
- *    x-height 与小写字母的对比，靠字重提层级只会让整行变脏。
- * 2. **中文标题不用负字距**。负字距是拉丁大标题的收紧技巧（大写字母之间本有
- *    空隙）；中文是满 em 方块字，-0.5px 会把相邻笔画挤到一起。上一版
- *    .panel-title 是 26px/800/-0.5px，三件事都在这条线上；这一版是 32px/600/0。
- *    Latin 的品牌名「2-Pyramid」保留 -0.4px —— 那是拉丁字，跟随主程序顶部品牌块。
- * 3. 卡片、列表行、页内块**一律无投影**；只有真正脱离文档流的元素（底部药丸、
- *    主操作按钮的轻微抬升）保留投影。上一版的 .feature / .github-card /
- *    .update-version-card 三处玻璃卡片各带一层 0 8px 24px 的浮起阴影再叠
- *    backdrop-filter，整屏像四块飘着的磨砂玻璃；这一版把这些块改成了
- *    「行 + 发丝线」的清单，投影跟着消失。
+ * 颜色全部走令牌（src/styles/tokens.css）；中性叠加用 rgba(var(--ink-rgb), α) /
+ * rgba(var(--warm-rgb), α)，不写死黑/白（深色下 --ink-rgb 会翻成浅色）。
+ * 排版三条（docs/dialog-spec.md）：层级靠字号 + 留白 + 字距，字重上限 600；中文标题不用
+ * 负字距（满 em 方块字会挤在一起），拉丁品牌名保留 -0.4px；卡片与页内块一律无投影，只有脱离
+ * 文档流的底部药丸与主操作按钮保留投影。
  */
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -854,12 +781,8 @@ body {
 }
 
 /*
- * 主体三块必须自己建立层叠上下文。
- *
- * StageBackdrop 是 position: absolute，而顶栏 / 主体 / 底栏是**非定位元素** ——
- * 定位元素绘制在非定位内容之上，与 DOM 顺序无关。不写这两行，背景会把整个
- * 界面盖住（实测：元素的 rect、opacity、color 全部正确，就是一个像素都看不见，
- * 看起来像「页面没渲染」）。主程序 StartupPage.vue:858 踩过同一个坑。
+ * 主体三块必须自己建立层叠上下文：StageBackdrop 是 position: absolute，定位元素绘制在非定位
+ * 内容之上（与 DOM 顺序无关），不写这两行背景会把整个界面盖住（看起来像「页面没渲染」）。
  */
 .top, .stage, .foot { position: relative; z-index: 1; }
 
@@ -932,9 +855,8 @@ body {
   align-items: center;
   gap: 6px;
   font-size: 11.5px;
-  /* ink-2：这一行载着版本号，实测 6.67:1（浅）/ 7.44:1（深）。
-     第一版用 ink-4，实测只有 3.38:1 / 2.80:1 —— 深色下**连 3:1 都不到**，
-     而 ink-4 的定位本来就是「弱文本」，不该放版本号这种要读的信息。 */
+  /* ink-2：这一行载着版本号，实测 6.67:1（浅）/ 7.44:1（深）；ink-4 只有 3.38 / 2.80，深色下
+     不到 3:1，而它的定位本来就是「弱文本」，不该放版本号这种要读的信息。 */
   color: var(--ink-2);
   white-space: nowrap;
 }

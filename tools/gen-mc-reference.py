@@ -91,10 +91,8 @@ import sys
 import urllib.request
 import zipfile
 
-# ── 版本矩阵（Lead 定；改矩阵 = 改数据，必须同时跑 --check 并重新提交 json）────────
-#
-# legacy：旧格式 → 代表性客户端版本。两个小版本都要，因为「同一路径不同内容」必须都收录
-# （例：1.9.4 与 1.10.2 的 models/block/xxx.json 有差异）。
+# ── 版本矩阵（改矩阵 = 改数据，必须同时跑 --check 并重新提交 json）────────
+# legacy：旧格式 → 代表性客户端版本。两个小版本都要，因为同一路径在不同小版本内容可能不同。
 LEGACY_VERSIONS: dict[int, list[str]] = {
     2: ["1.9.4", "1.10.2"],
     3: ["1.11.2", "1.12.2"],

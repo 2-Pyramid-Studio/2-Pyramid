@@ -1,8 +1,7 @@
 //! A-ROM 统一错误类型。
 //!
 //! 命令层边界保留既有的 `Result<_, String>` 形状（见文件末尾的 `From<AromError> for String`），
-//! 因此引入这个枚举**不会**改动 87 个 Tauri 命令与 CLI 的对外签名——这是总纲 2.10
-//! 「对外承诺不得破」的直接落地。
+//! 因此引入这个枚举不会改动 Tauri 命令与 CLI 的对外签名。
 
 use std::fmt;
 
@@ -16,11 +15,11 @@ pub enum AromError {
     Limit(String),
     /// 路径非法（绝对路径 / `..` 逃逸 / NUL）。
     Path(String),
-    /// 类型化视图解析失败（L2，Step 5 使用）。
+    /// 类型化视图解析失败。
     View(String),
-    /// 内存预算不足且无法溢出（Step 4 使用）。
+    /// 内存预算不足且无法溢出。
     Budget(String),
-    /// 层合并冲突（Step 3 使用）。
+    /// 层合并冲突。
     Conflict(String),
     /// 内部不变量被破坏。
     Internal(String),

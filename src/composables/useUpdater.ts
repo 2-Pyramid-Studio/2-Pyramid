@@ -25,11 +25,9 @@ export interface UpdateCheckResult {
 }
 
 /**
- * 失败分类。**必须与 Rust 侧 `UpdateErrorKind` 的 serde camelCase 字面量一致** ——
- * 后端 `error_serializes_with_camel_case_kind` 那条单测就是钉这个契约的。
- *
- * 分类在前端几乎全部用于「选一句人话」；唯一的**分支**用途是
- * `skippableSha()`（见下）：只有「拿不到校验文件」才允许跳过校验。
+ * 失败分类。必须与 Rust 侧 `UpdateErrorKind` 的 serde camelCase 字面量一致
+ * （后端 `error_serializes_with_camel_case_kind` 单测钉这个契约）。
+ * 前端主要用它选措辞，唯一的分支用途是 `skippableSha()`。
  */
 export type UpdateErrorKind =
   | "network"

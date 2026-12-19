@@ -1,15 +1,6 @@
-// Desktop top-level toast entry point.
-//
-// Loads inside an independent, transparent, borderless, always-on-top
-// WebviewWindow that the Rust `show_toast` command spawns. The URL
-// query string carries the payload (title / body / kind / duration /
-// actions), which we read here and paint into the static HTML template
-// from `toast.html`. After `duration` ms we ask Rust to dismiss the
-// toast (which closes this window); the user can also click the close
-// button to dismiss earlier, click anywhere on the card to focus the
-// main window, or click any action button to focus the main window
-// and fire an `actions:run` invoke back to the main process so the
-// Rust side (or main app) can perform the action.
+// 桌面级置顶 toast 的入口：跑在 Rust `show_toast` 生成的独立透明无边框窗口里，
+// 从 URL 查询串读 payload（title / body / kind / duration / actions）画进 toast.html 的静态模板。
+// 到时长后请 Rust 关窗；点卡片聚焦主窗口，点操作按钮则关掉 toast 并把 id 交回主进程。
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";

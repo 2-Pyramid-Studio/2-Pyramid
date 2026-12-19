@@ -1,10 +1,7 @@
 /**
  * 右侧抽屉 enter/leave 钩子（与转换页版本选择器同一套实现）。
- *
- * 用 inline style + CSS transition 驱动，绕开 App.vue 全局
- * `.page-shell > * > *` 的 page-entry stagger（那条规则会锁 opacity）。
- * 侧栏需使用全局类 `sidebar-content`（或自带 equivalent 定位），
- * 且 `opacity: 1 !important`。
+ * 用 inline style + CSS transition 驱动，绕开 App.vue 全局 `.page-shell > * > *` 的
+ * page-entry stagger（那条规则会锁 opacity）；侧栏需带 `opacity: 1 !important`。
  */
 export function useSidebarSlide(options?: { shadow?: string }) {
   const shadow = options?.shadow ?? "-12px 0 36px rgba(28, 24, 18, 0.12)";

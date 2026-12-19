@@ -10,17 +10,11 @@
 
   <body>
     <!--
-      ══ 加载页 ══════════════════════════════════════════════════════════
-      构成照莱茵生命的 loading：品牌锁定 + 一条 1px 轨道。
-      重点是**背景色与首页完全相同**（#f4f2ee）—— 过渡时不需要换色，
-      于是加载页和首页读起来是同一个空间，而不是两张贴在一起的图。
-
-      标识必须和名字、标语一起出现。单放一个图形的话，
-      这个斜的形没有文字锚定，会被读成「一个歪掉的东西」而不是 logo。
-
-      .boot-mark 同时也是飞行动画的载体：App.vue 会量出首页 .brand-mark 的位置，
-      给这里加 transform 让它飞过去。所以两边的 logo 必须是同一份资源
-      （public/logo-mark.png，与 src/assets/logo-512.png 同图）。
+      ══ 加载页 ══
+      背景色与首页完全相同（#f4f2ee），过渡时不需要换色，两屏读起来是同一个空间。
+      标识必须和名字、标语一起出现：单放图形，这个斜的形没有文字锚定，会被读成「一个歪掉的东西」。
+      .boot-mark 同时是飞行动画的载体：App.vue 量出首页 .brand-mark 的位置后给它加 transform 飞过去，
+      所以两边的 logo 必须是同一份资源（public/logo-mark.png，与 src/assets/logo-512.png 同图）。
     -->
     <div class="boot" id="boot-screen">
       <div class="boot-mark"><img src="/logo-mark.png" alt="" /></div>

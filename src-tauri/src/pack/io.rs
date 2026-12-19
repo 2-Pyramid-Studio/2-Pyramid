@@ -5,11 +5,8 @@ use std::path::{Component, Path, PathBuf};
 
 use zip::write::FileOptions;
 
-// 解压限额的**单一来源**是 A-ROM 的 L0（`arom::limits::SafeLimits`，D24 已裁决）。
-// 取值 = 两套旧限额的宽松者 + 新限制默认关闭：
-//   总解压 1 GiB（旧常量 500 MB，本次**放宽**——这是裁决「取宽松者」的直接结果：
-//   任何今天能转的包都不会被拒，但 500 MB–1 GiB 之间的包从此可以转）、
-//   条目 100 000、深度 64（与旧常量一致）；单文件与压缩比在宽松档下不判定。
+// 解压限额的单一来源是 A-ROM 的 L0（`arom::limits::SafeLimits`）。
+// 取值：总解压 1 GiB、条目 100 000、深度 64；单文件与压缩比在宽松档下不判定。
 fn limits() -> &'static crate::arom::limits::SafeLimits {
     static LIMITS: std::sync::OnceLock<crate::arom::limits::SafeLimits> =
         std::sync::OnceLock::new();
@@ -78,10 +75,8 @@ const EXTRACT_MAX_WRITERS: usize = 8;
 /// 待写队列深度上限（限制峰值内存：深度 × 单条目上限）。
 const EXTRACT_QUEUE_DEPTH: usize = 32;
 
-/// 并行删除目录内容（Windows 上删除几千个小文件与杀软扫描同样昂贵）。
-///
-/// 做法：先并发删除一级子项（目录走 `remove_dir_all`、文件走 `remove_file`），
-/// 再删除根目录本身。比 `remove_dir_all` 的顺序遍历快数倍。
+/// 并行删除目录内容：先并发删一级子项，再删根目录，比 `remove_dir_all` 的顺序遍历快数倍
+/// （Windows 上删除几千个小文件与杀软扫描同样昂贵）。
 pub fn remove_dir_parallel(root: &Path) -> Result<(), String> {
     if !root.exists() {
         return Ok(());
@@ -120,9 +115,7 @@ pub fn remove_dir_parallel(root: &Path) -> Result<(), String> {
 pub const WORK_DIR_PREFIX: &str = ".2pyr-work-";
 
 /// 清理陈旧的临时工作目录（异常退出/后台删除未完成留下的残留）。
-///
-/// 只处理**本工具前缀**且修改时间早于 `max_age` 的目录，避免误删其他程序
-/// 的临时文件或正在使用的目录。返回清理数量。
+/// 只处理本工具前缀且修改时间早于 `max_age` 的目录，避免误删其他程序的临时文件或正在使用的目录。
 pub fn sweep_stale_work_dirs(root: &Path, max_age: std::time::Duration) -> usize {
     let Ok(read) = fs::read_dir(root) else {
         return 0;
@@ -169,7 +162,7 @@ pub enum CleanupMode {
     Sync,
     /// 后台线程删除；进程退出会中断，只适合 GUI 这类长命进程。
     Background,
-    /// 交给**脱离本进程**的系统子进程删除（`rmdir /S /Q`）：本进程立即退出，
+    /// 交给脱离本进程的系统子进程删除（`rmdir /S /Q`）：本进程立即退出，
     /// 删除在后台继续完成——短命进程（CLI/脚本）也不留残留、也不等待。
     Detached,
 }
@@ -265,11 +258,9 @@ pub fn remove_dir_detached(root: &Path) -> bool {
         .is_ok()
 }
 
-/// 后台异步删除工作目录：删除几千个小文件在 Windows 上要 1.5–2.5 s
-/// （杀软逐个扫描），把它挪出用户等待路径。返回是否成功派发。
-///
-/// 句柄会被登记，`wait_for_cleanups` 可在进程退出前等待它们完成——否则
-/// 短命进程（如 CLI）退出时会杀掉后台线程并留下残留目录。
+/// 后台异步删除工作目录：Windows 上删除几千个小文件要 1.5–2.5 s（杀软逐个扫描），
+/// 把它挪出用户等待路径。返回是否成功派发；句柄会被登记，`wait_for_cleanups` 可在进程退出前
+/// 等待它们完成，否则短命进程（CLI）退出时会杀掉后台线程并留下残留目录。
 pub fn remove_dir_in_background(root: &Path) -> bool {
     let path = root.to_path_buf();
     CLEANUP_PENDING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -318,13 +309,10 @@ pub fn wait_for_cleanups(timeout: std::time::Duration) -> bool {
     true
 }
 
-/// 通用 ZIP 解压函数（含 Zip Slip / ZIP bomb 防护 + 缓冲 I/O + 进度日志）。
-/// 项目中所有 ZIP 解压都应调用此函数或 `extract_resource_pack`。
-///
-/// 性能说明：对"几千个小文件"的资源包，瓶颈是**逐文件创建 + 杀软实时扫描**，
-/// 而不是 Deflate 解压本身。因此这里采用「读取线程顺序解压 → 有界队列 →
-/// 多个写线程并行落盘」：小文件并行写，大文件在读取线程内流式写（内存有界）。
-/// 输出与串行版本逐字节相同，只是写盘并发化。
+/// 通用 ZIP 解压函数（含 Zip Slip / ZIP bomb 防护）。项目中所有 ZIP 解压都应调用此函数
+/// 或 `extract_resource_pack`。
+/// 瓶颈是逐文件创建 + 杀软实时扫描而非 Deflate 解压本身，所以小文件经有界队列交给多个写线程
+/// 并行落盘，大文件在读取线程内流式写（内存有界）；输出与串行版本逐字节相同。
 pub fn extract_zip_to_dir(zip_path: &Path, dest_dir: &Path) -> Result<(), String> {
     crate::log_info!("extracting zip: {} -> {}", zip_path.display(), dest_dir.display());
 
@@ -381,8 +369,7 @@ pub fn extract_zip_to_dir(zip_path: &Path, dest_dir: &Path) -> Result<(), String
         );
     }
 
-    // 已创建目录缓存：避免对同一父目录重复 create_dir_all
-    // （3631 个文件往往只落在几百个目录里，重复调用纯属浪费）
+    // 已创建目录缓存：避免对同一父目录重复 create_dir_all（几千个文件只落在几百个目录里）
     let mut created_dirs: std::collections::HashSet<std::path::PathBuf> =
         std::collections::HashSet::new();
     let mut ensure_dir = |dir: &Path| -> Result<(), String> {
@@ -550,7 +537,6 @@ pub fn repack_resource_pack(source_dir: &str, target_zip: &str) -> Result<(), St
                 .map_err(|e| format!("failed to add zip directory entry {}: {}", name, e))?;
         }
 
-        // Emit progress more frequently
         if (i + 1) % 10 == 0 || i + 1 == total_entries {
             let percent = ((i + 1) * 100) / total_entries;
             crate::log_info!("Progress: {}/{} ({}%) - Repacking", i + 1, total_entries, percent);

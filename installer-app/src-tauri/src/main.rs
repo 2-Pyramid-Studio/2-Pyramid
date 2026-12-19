@@ -1,24 +1,13 @@
 //! 2-Pyramid 独立安装器（Tauri 2 + Vue 3，Windows 专用）。
 //!
-//! 内嵌 payload.zip（构建流水线生成，含主程序便携版全部文件）。
-//! 图形界面提供 OOBE 式分步安装流程（欢迎/GitHub 介绍 → 安装地址 →
-//! 实时进度 → 完成），并注册控制面板卸载入口。
+//! 内嵌 payload.zip（构建流水线生成，含主程序便携版全部文件）；图形界面提供 OOBE 式
+//! 分步安装流程，并注册控制面板卸载入口。
 //!
-//! Rust 侧命令：
-//!   * install(dir, shortcuts) —— 释放 payload（emit 实时进度）、
-//!     释放 uninstaller.exe、按需创建桌面/开始菜单快捷方式、
-//!     写安装信息与卸载注册表
-//!   * uninstall(dir) —— 删除文件与全部注册表（用户数据 ~/.2pyr 保留）；
-//!     卸载器自身在安装目录内时派出独立清理进程，于退出后删除自身
-//!   * launch_app / get_default_dir / get_version / get_channel / is_installed
-//!   * is_uninstall_mode —— 以 --uninstall 启动时前端展示卸载流程
-//!   * get_install_context / is_update_mode —— 应用内更新（--from-app + 已安装）
-//!     时前端进入覆盖更新页，而不是全新安装向导
-//!
-//! 静默模式：`installer.exe --silent|--quiet|/S [-s] [--dir|--install-dir <path>] [--relaunch] [--shortcuts]` 安装后退出（0=成功）
+//! 静默模式（自动更新器使用，不启动图形界面）：
+//! `installer.exe --silent|--quiet|/S [-s] [--dir|--install-dir <path>] [--relaunch] [--shortcuts]`
+//! 安装后退出（0=成功）。
+//! 应用内更新：`installer.exe --from-app` 打开覆盖更新向导；`--uninstall` 进入卸载流程。
 //! 帮助：`installer.exe --help`
-//! （自动更新器使用），不启动图形界面。
-//! 应用内更新：`installer.exe --from-app` 打开覆盖更新向导。
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -81,9 +70,7 @@ struct InstallProgress {
 
 // ── 快捷方式选项 ─────────────────────────────────────────────────
 
-/// 安装界面快捷方式勾选项：桌面 / 开始菜单。
-/// （「快捷栏 / 任务栏」选项已移除——任务栏固定受 Windows 版本限制且
-/// 无法稳定实现，不再提供。）
+/// 安装界面快捷方式勾选项：桌面 / 开始菜单（任务栏固定受 Windows 版本限制、无法稳定实现，不提供）。
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ShortcutOptions {
@@ -224,7 +211,6 @@ fn registry_install_dir() -> Option<PathBuf> {
     Some(PathBuf::from(dir))
 }
 
-/// 注册表里记录的已安装版本号。
 fn registry_installed_version() -> Option<String> {
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
@@ -402,8 +388,7 @@ where
     ))
 }
 
-/// 无窗口、不等待地启动一段 PowerShell 脚本（DETACHED，
-/// 父进程退出后脚本继续运行）。
+/// 无窗口、不等待地启动一段 PowerShell 脚本（DETACHED，父进程退出后脚本继续运行）。
 fn run_powershell_detached(script: &str) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -422,9 +407,8 @@ fn run_powershell_detached(script: &str) {
         .spawn();
 }
 
-/// 派生独立的清理进程：用进程句柄 WaitForExit 阻塞等待本卸载器
-/// 退出（事件驱动，不做任何轮询，也不会产生 ping 之类的网络
-/// 探测），随后删除卸载器自身与安装目录。
+/// 派生独立的清理进程：等本卸载器退出后删除卸载器自身与安装目录。
+/// 用进程句柄 WaitForExit 阻塞等待（事件驱动，不轮询，也不产生 ping 之类的网络探测）。
 fn spawn_self_delete_helper(self_path: &Path, dir: &Path) {
     let pid = std::process::id();
     let self_s = ps_quote(&self_path.to_string_lossy());
@@ -522,7 +506,6 @@ fn get_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
-/// 构建渠道：stable（正式版）/ beta（测试版）。
 #[tauri::command]
 fn get_channel() -> String {
     CHANNEL.to_string()
@@ -634,8 +617,7 @@ fn get_install_context() -> InstallContext {
     } else {
         None
     };
-    // 已安装即进覆盖更新：应用内 --from-app 或用户双击新安装包都走 3 步更新流，
-    // 不再依赖“旧主程序还在跑、用旧 updater 拉起”的假设。
+    // 已安装即进覆盖更新：应用内 --from-app 或用户双击新安装包都走 3 步更新流。
     let update_mode = !uninstall_mode && installed;
     let dir = if uninstall_mode || update_mode || installed {
         registry_install_dir()

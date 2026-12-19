@@ -45,11 +45,7 @@ async function load(): Promise<void> {
   }
 }
 
-/**
- * Lightweight composable exposing the app's runtime version + build
- * number. The first call to `load()` (or any consumer) fetches from
- * Rust; subsequent calls hit the in-memory cache.
- */
+/** 应用版本与构建号；首次调用从 Rust 取，之后走内存缓存。 */
 export function useAppInfo() {
   // Kick off the fetch eagerly; components can also await `load()`.
   void load();

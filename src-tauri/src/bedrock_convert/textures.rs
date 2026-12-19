@@ -69,8 +69,7 @@ pub fn reorganize_java_textures_for_bedrock(minecraft: &Path, textures_dst: &Pat
         }
     }
     // 清理空的 ui/sprites
-    let sprites = ui_dir.join("sprites");
-    if sprites.is_dir() {
+    let sprites = ui_dir.join("sprites");    if sprites.is_dir() {
         if fs::read_dir(&sprites).map(|mut d| d.next().is_none()).unwrap_or(false) {
             let _ = fs::remove_dir(&sprites);
         }

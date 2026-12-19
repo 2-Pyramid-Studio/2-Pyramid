@@ -17,7 +17,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
 const BRAND = resolve(ROOT, 'brand');
 
-// 品牌源(与 brand/README.md 中的资产用途表一一对应)
+// 品牌源（与 docs/brand.md 中的资产用途表一一对应）
 const SRC = {
   mark: resolve(BRAND, '2-pyramid-mark.svg'),                  // 512 画布,主标识(大尺寸)
   markOnDark: resolve(BRAND, '2-pyramid-mark-on-dark.svg'),    // 白色版,深色背景

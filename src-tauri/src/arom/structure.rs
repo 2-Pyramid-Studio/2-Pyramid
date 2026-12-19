@@ -1,33 +1,13 @@
 //! L3：结构层（只读）——把「包结构」当一等公民。
 //!
-//! 设计依据 `astray-arom-model.md` §7 与 D18：L3 在 M0 的交付范围是**多根 + overlays 只读**，
-//! 写路径留 M1。因此本模块**只回答结构问题**，不产生层、不写字节、不改变任何输入。
+//! 只回答结构问题：只吃 [`PackView`]，不产生层、不写字节、不改变任何输入。条目集合来自
+//! `BasePack` + 已提交层（`view.entries()`），mcmeta 正文走 L2 视图 `mcmeta_at()`（带缓存），
+//! 解压 / 遍历 / 路径归一化只在 L0/L1 定义一次。本文件末尾的交叉对照用例要求同一夹具下本模块
+//! 与 [`crate::pack::analysis`] 的结论逐项一致。
 //!
-//! 为什么存在：现状 [`crate::pack::analysis`] 已经把这些问题答对了一遍，
-//! 但它建立在「自己遍历一遍目录/zip」之上（`pack_analysis.rs:165` `analyze_zip` /
-//! `pack_analysis.rs:197` `analyze_dir`），与 A-ROM 的容器视图**互为第二真相**。
-//! 本模块改为只吃 [`PackView`]：条目集合来自 `BasePack` + 已提交层（`view.entries()`），
-//! mcmeta 正文走 L2 视图 `mcmeta_at()`（`view.rs:156`，带缓存）。于是：
-//!
-//! * **单一读取路径**：不再重复实现解压/遍历/路径归一化（那些已在 L0/L1 定义一次）；
-//! * **可交叉对照**：同一夹具两边各跑一遍，结论必须逐项一致（本文件末尾有该用例）——
-//!   这是 D18 的验收方式，也保证 L3 不会悄悄与现状语义分叉。
-//!
-//! 与本模块对齐的现状证据（实现时逐条核对过 `pack_analysis.rs`）：
-//!
-//! | 结论 | 现状位置 |
-//! |---|---|
-//! | 包根 = `pack.mcmeta` 所在目录；主根 = 层级最浅者 | `pack_analysis.rs:217–238` |
-//! | 覆盖层的 `overrides` = 覆盖层文件里与基础层同路径者 | `pack_analysis.rs:295–308` |
-//! | 折叠目录 = 路径段（非末段）形如版本号 | `pack_analysis.rs:328–340` |
-//! | 版本目录名的排除规则（≥3 段 / 段值 > 99 一律不认） | `pack_analysis.rs:144–160` |
-//! | `pack_format` ≥ 69 只写 min/max | `converters/version_converter.rs:363–390`，已在 [`PackMeta::wants_min_max_format`] |
-//!
-//! 容错契约：解析失败（非 UTF-8 / 非 JSON / 结构不对）**不 panic、不返回 `Err`**，
-//! 而是记进 [`PackStructure::warnings`] 并把对应字段留空——只读分析的价值在于
-//! 「脏包也能给出结论」，让调用方自己决定降级。失败原因按 `view.rs:9` 的既有规定
-//! 以 `AromError::View` 表达（`mcmeta_at` 的解析失败原样透传其 `Display` 文本），
-//! 因此告警文本与其它模块的错误文本同源，不会出现两套措辞。
+//! 容错契约：解析失败（非 UTF-8 / 非 JSON / 结构不对）不 panic、不返回 `Err`，而是记进
+//! [`PackStructure::warnings`] 并把对应字段留空——只读分析的价值在于「脏包也能给出结论」，
+//! 让调用方自己决定降级。失败原因以 `AromError::View` 表达，告警文本与其它模块同源。
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -36,8 +16,7 @@ use super::view::PackMeta;
 
 /// 一个包根：`pack.mcmeta`（Java）或 `manifest.json`（Bedrock）所在目录。
 ///
-/// `path` 是**相对视图根**的目录路径（视图根本身为空串），因为一包多根时
-/// 上层需要它来拼子路径（`{path}/assets/...`）。
+/// `path` 是相对视图根的目录路径（视图根本身为空串）：一包多根时上层需要它来拼子路径。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackRoot {
     /// 相对视图根的目录（根目录为 `""`）。
@@ -63,11 +42,8 @@ pub struct OverlayLayer {
     pub formats: Option<(u32, u32)>,
     /// 该目录下的文件数。
     pub file_count: usize,
-    /// 其中与**基础层**（覆盖层之外）同路径的文件数 —— 即会覆盖基础层的数量。
-    ///
-    /// 现状用同一口径算 `LayerInfo::override_count`（`pack_analysis.rs:301–307`），
-    /// 因为它决定「压平」时的信息损失。口径细节：基础层集合含各根本身的
-    /// `pack.mcmeta`，但比对时排除 `.mcmeta` 结尾者（同 `pack_analysis.rs:274`）。
+    /// 其中与基础层（覆盖层之外）同路径的文件数——即会覆盖基础层的数量，它决定「压平」时的
+    /// 信息损失。口径细节：基础层集合含各根本身的 `pack.mcmeta`，但比对时排除 `.mcmeta` 结尾者。
     pub overrides: usize,
 }
 
@@ -87,13 +63,13 @@ pub struct FoldedDir {
 pub struct PackStructure {
     /// 全部包根（Java + Bedrock，按路径排序；顺序确定）。
     pub roots: Vec<PackRoot>,
-    /// 声明覆盖层（来自**每个** Java 根；现状只看主根，多根包会漏）。
+    /// 声明覆盖层（来自每个 Java 根；现状只看主根，多根包会漏）。
     pub overlays: Vec<OverlayLayer>,
     /// 版本折叠目录（按路径排序）。
     pub folded_dirs: Vec<FoldedDir>,
     /// 任一根的 `supported_formats`（首个可解析者；`[a,b]` / `{min_inclusive,max_inclusive}` / 单数）。
     pub supported_formats: Option<(u32, u32)>,
-    /// 需要人工注意的问题（**不 panic、不返回 Err** 的代价就是这些要有人看）。
+    /// 需要人工注意的问题（不 panic、不返回 Err 的代价就是这些要有人看）。
     pub warnings: Vec<String>,
 }
 
@@ -159,7 +135,7 @@ impl PackStructure {
 
             if *bedrock {
                 // Bedrock 的格式不是数字，`min_engine_version` 与 pack_format 不可换算；
-                // 这里只定位根，不猜格式（对齐现状：`pack_analysis.rs` 根本不看 manifest.json）。
+                // 这里只定位根，不猜格式。
                 warnings.push(format!(
                     "发现 Bedrock 根（{mcmeta_path}）：其格式语义与 Java pack_format 不同，本分析只定位不换算"
                 ));
@@ -171,9 +147,9 @@ impl PackStructure {
                         if let Some(warn) = &meta.warn {
                             warnings.push(format!("{mcmeta_path}: {warn}"));
                         }
-                        // supported_formats 由 PackMeta::raw 再解析一次：PackMeta 只暴露
-                        // 「主版本」（`view.rs:89–100`），区间需要原文。用 raw 而不是重读字节，
-                        // 保证与 mcmeta() 看到的是同一份内容。
+                        // supported_formats 由 `PackMeta::raw` 再解析一次：PackMeta 只暴露
+                        // 「主版本」，区间需要原文。用 raw 而不是重读字节，保证与 `mcmeta()`
+                        // 看到的是同一份内容。
                         declared_formats.push((
                             dir.clone(),
                             parse_supported_formats(&meta.raw, &mcmeta_path, &mut warnings),
@@ -213,13 +189,10 @@ impl PackStructure {
             .map(|(root, dir, _)| join_path(root, &normalize_dir(dir)))
             .collect();
 
-        // 基础层文件：**按根分别**取其相对路径后的集合，覆盖层比对也用自己的根。
-        //
-        // 为什么必须分根：现状把包根前缀剥掉后再比对（`pack_analysis.rs:252–256` 的
-        // `strip_prefix(&root)` 与 `:272–276` 的 `base_files`），因此 `PackB/overlay_34`
-        // 里的 `assets/a.png` 只会与 `PackB/assets/a.png` 比较。若全局只留一份「视图根相对」
-        // 集合，嵌套根声明覆盖层时会把 `PackB/assets/a.png` 误判为不覆盖（或把
-        // `PackC` 的同名文件误判为覆盖）——这条差异是被本文件的交叉对照用例抓出来的。
+        // 基础层文件按根分别取其相对路径后的集合，覆盖层比对也用自己的根。必须分根：
+        // `PackB/overlay_34` 里的 `assets/a.png` 只应与 `PackB/assets/a.png` 比较；若全局只留
+        // 一份「视图根相对」集合，嵌套根声明覆盖层时会把 `PackB/assets/a.png` 误判为不覆盖
+        // （或把 `PackC` 的同名文件误判为覆盖）。
         let mut rel_overlay_dirs: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
         for (root, dir, _) in &overlay_decls {
             let rel = normalize_dir(dir);

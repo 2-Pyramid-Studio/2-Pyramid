@@ -1,17 +1,15 @@
 //! L1b：层与事务（copy-on-write）。
 //!
-//! 语义（`astray-arom-model.md` §5）：
+//! 语义：
 //!
-//! * **层 = 前缀改名规则 + 路径覆盖写入**，层内顺序固定为 **先改名（作用于上一层结果）再写入**，
-//!   因此任务写入的路径永远是**最终路径**；
-//! * **目录级改名用前缀规则**，不物化子条目（有单测断言「改名后写入表仍为空」）；
-//! * **未写入的路径自动字节透传**：`dirty` 概念不存在——不在任何层里出现就是未触碰；
-//! * **回滚 = 丢弃整层**；**并行隔离**由层提供；**冲突**在合并时检测（默认拒绝）；
-//! * 可观测性由层结构直接给出：谁在哪个层写了哪些路径。
+//! * 层 = 前缀改名规则 + 路径覆盖写入；层内顺序固定为「先改名（作用于上一层结果）再写入」，
+//!   因此任务写入的路径永远是最终路径；
+//! * 目录级改名用前缀规则，不物化子条目；
+//! * 未写入的路径自动字节透传：不在任何层里出现就是未触碰，不存在 dirty 概念；
+//! * 回滚 = 丢弃整层；并行隔离由层提供；冲突在合并时检测（默认拒绝）。
 //!
-//! 实现取舍（与总纲 §5 的差异，如实记录）：层的键用**路径字符串**而不是 `PathId`，
-//! 改名规则也用字符串前缀。原因是基础包（`BasePack`）的驻留表在构建后不可变，
-//! 若层要用 `PathId` 就得引入共享可变驻留表或克隆整张表；而层的写入量远小于基础条目量
+//! 实现取舍：层的键用路径字符串而不是 `PathId`，改名规则也用字符串前缀——`BasePack` 的驻留表
+//! 构建后不可变，用 `PathId` 就得引入共享可变驻留表或克隆整张表；而层的写入量远小于基础条目量
 //! （几十 vs 几千），字符串键的代价可以忽略，且让「反向映射」退化为纯字符串运算。
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,7 +25,7 @@ use super::store::BasePack;
 
 pub type BlobId = u32;
 
-/// 任务生成/改写后的字节仓库（Step 4 接溢出后端）。
+/// 任务生成/改写后的字节仓库。
 #[derive(Debug, Default)]
 pub struct BlobStore {
     blobs: Vec<std::sync::Arc<Vec<u8>>>,
@@ -44,7 +42,7 @@ impl BlobStore {
         }
     }
 
-    /// 写入一份新字节。超预算直接失败（溢出后端在 Step 4 接入）。
+    /// 写入一份新字节，超预算直接失败。
     pub fn put(&mut self, data: Vec<u8>) -> Result<BlobId, AromError> {
         let size = data.len() as u64;
         if let Some(limit) = self.limit {
@@ -163,9 +161,8 @@ impl Layer {
     }
 
     /// 反向映射（解析用）：把本层输出命名空间里的路径映射回输入命名空间。
-    ///
-    /// `Move` 与 `Copy` 都要映射：`Copy` 规则下新路径同样只由规则产生，
-    /// 而**原路径**不在任何规则的目标前缀之下，因此不会被误映射。
+    /// `Move` 与 `Copy` 都要映射：`Copy` 规则下新路径同样只由规则产生，而原路径不在任何
+    /// 规则的目标前缀之下，因此不会被误映射。
     fn map_back(&self, path: &str) -> String {
         let mut cur = path.to_string();
         for rule in self.renames.iter().rev() {
@@ -239,9 +236,8 @@ pub enum ConflictPolicy {
 
 /// 一个受管资源包：不可变基座 + 已提交的层 + 字节仓库 + 类型化视图缓存。
 ///
-/// `blobs` 与 `cache` 在 `Mutex` 后面：这样 `Tx` 只借用 `&Pack`，
-/// **同一波次里的多个任务可以各自持有事务并发写入**（层本身互不相交，
-/// 冲突由 [`Pack::commit_batch`] 在合并时检测）。
+/// `blobs` 与 `cache` 在 `Mutex` 后面：这样 `Tx` 只借用 `&Pack`，同一波次里的多个任务可以
+/// 各自持有事务并发写入（层本身互不相交，冲突由 [`Pack::commit_batch`] 在合并时检测）。
 pub struct Pack {
     base: BasePack,
     source: Box<dyn Source>,
@@ -269,10 +265,8 @@ impl Pack {
         Self::from_source(source, blob_limit)
     }
 
-    /// **§9.139：以一棵已解压的目录树为源。**
-    ///
-    /// 生产入口在预检阶段已经把输入 zip 解压到磁盘；此前驱动只吃 zip，于是被迫把那棵树
-    /// 重新打包成 zip 再读回来。走这条路可以直接吃现成的树，省掉一趟往返。
+    /// 以一棵已解压的目录树为源：预检阶段已经把输入 zip 解压到磁盘，直接吃现成的树，
+    /// 省掉「重新打包成 zip 再读回来」的一趟往返。
     pub fn open_dir(path: &Path, limits: &SafeLimits, blob_limit: Option<u64>) -> Result<Self, AromError> {
         let source = Box::new(DirSource::open(path, limits)?);
         Self::from_source(source, blob_limit)
@@ -295,7 +289,7 @@ impl Pack {
         &self.layers
     }
 
-    /// 每次提交自增；视图缓存（Step 5）以此为失效依据。
+    /// 每次提交自增；视图缓存以此为失效依据。
     pub fn version(&self) -> u64 {
         self.version
     }
@@ -308,14 +302,14 @@ impl Pack {
         }
     }
 
-    /// 已提交视图的**条目表缓存**读取（§9.153）。
+    /// 已提交视图的条目表缓存读取。
     pub(crate) fn entries_cached(&self) -> Option<Arc<Vec<Resolved>>> {
         let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         cache.sync(self.version);
         cache.get_entries()
     }
 
-    /// 写入条目表缓存（§9.153）。
+    /// 写入条目表缓存。
     pub(crate) fn store_entries(&self, entries: Arc<Vec<Resolved>>) {
         let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         cache.sync(self.version);
@@ -466,8 +460,8 @@ impl Pack {
         })
     }
 
-    /// 开始一个事务。只借用 `&self`：**多个任务可以同时持事务并发写**，
-    /// 各自的层互不相交，冲突在 [`Pack::commit_batch`] 合并时检测。
+    /// 开始一个事务。只借用 `&self`：多个任务可以同时持事务并发写，各自的层互不相交，
+    /// 冲突在 [`Pack::commit_batch`] 合并时检测。
     pub fn tx(&self, origin: &str) -> Tx<'_> {
         Tx {
             pack: self,
@@ -479,10 +473,8 @@ impl Pack {
     }
 }
 
-/// 在途视图的条目表缓存：`(本事务写入数, 条目表)`（§9.154）。
-///
-/// `RefCell` 而非 `Mutex`：`Tx` 只在一个线程里用（并行批里每个任务各持一个），
-/// 与 `image_cache` 同一理由。
+/// 在途视图的条目表缓存：`(本事务写入数, 条目表)`。用 `RefCell` 而非 `Mutex`：`Tx` 只在
+/// 一个线程里用（并行批里每个任务各持一个），与 `image_cache` 同一理由。
 pub(crate) type PendingEntriesCache =
     std::cell::RefCell<Option<(usize, std::sync::Arc<Vec<Resolved>>)>>;
 
@@ -491,13 +483,10 @@ pub struct PackView<'a> {
     /// 供同模块树的视图层（`view.rs`）访问缓存与基座。
     pub(crate) pack: &'a Pack,
     pending: Option<&'a Layer>,
-    /// **在途视图的条目表缓存**（§9.154）：`(本事务写入数, 条目表)`。
-    ///
-    /// 由 `Tx` 持有、与它的每个 `PackView` 共享，因此同一事务内的多次枚举能复用同一张表。
-    /// 键是"写入数"而非时间戳：已提交层在事务生命周期内不变（`Tx` 只持 `&Pack`），
-    /// 唯一的变量就是本事务层的写入数——它不变则条目表必然相同。
-    ///
-    /// `None` 表示这是**已提交视图**（`Pack::view()`），那种情况走包级版本缓存（§9.153）。
+    /// 在途视图的条目表缓存：`(本事务写入数, 条目表)`。由 `Tx` 持有、与它的每个 `PackView`
+    /// 共享，因此同一事务内的多次枚举能复用同一张表。键是"写入数"而非时间戳：已提交层在
+    /// 事务生命周期内不变（`Tx` 只持 `&Pack`），唯一的变量就是本事务层的写入数。
+    /// `None` 表示这是已提交视图（`Pack::view()`），那种情况走包级版本缓存。
     pub(crate) pending_cache: Option<&'a PendingEntriesCache>,
 }
 
@@ -506,7 +495,7 @@ impl<'a> PackView<'a> {
         self.pack.version
     }
 
-    /// 视图是否包含在途事务层。在途视图**不参与**类型化缓存。
+    /// 视图是否包含在途事务层。在途视图不参与类型化缓存。
     pub fn is_pending(&self) -> bool {
         self.pending.is_some()
     }
@@ -543,11 +532,10 @@ impl<'a> PackView<'a> {
                 }
                 Some(Slot::Tombstone) => return None,
                 None => {
-                    // 本层的改名规则可能把查询指到**本层自己的写入**（先写后改名）：
-                    // 映射后要在同一层里再查一次，否则会一路落到更旧的层与基座而查不到。
-                    //
-                    // 注意这里**不能**再问 `hides_path`：映射回的路径本来就落在规则的
-                    // `from` 之下（那正是「被改名走了」的意思），再判一次会把刚查到的写入否掉。
+                    // 本层的改名规则可能把查询指到本层自己的写入（先写后改名）：映射后要在
+                    // 同一层里再查一次，否则会一路落到更旧的层与基座而查不到。这里不能再问
+                    // `hides_path`：映射回的路径本来就落在规则的 `from` 之下，再判一次会把刚
+                    // 查到的写入否掉。
                     let mut mapped = layer.map_back(&cursor);
                     let mut hops = 0;
                     while mapped != cursor && hops < 8 {
@@ -593,12 +581,9 @@ impl<'a> PackView<'a> {
 
     /// 物化全部有效条目（顺序：路径排序，确定性）。枚举是 O(条目数)，解析仍是惰性的。
     pub fn entries(&self) -> Result<Vec<Resolved>, AromError> {
-        // **§9.153：已提交视图的条目表按包版本缓存。**
-        //
-        // 只在 `pending` 为空（"纯已提交视图"）时用包级缓存：那种视图的结果是版本的函数。
-        //
-        // 省下的是什么：真实包实测（debug）19 次 `entries()` 累计 **2.719s / 4.764s（57%）**，
-        // 每次都要遍历全部层重建整表。而 `has_prefix` → `list` 每次都会走到这里。
+        // 已提交视图的条目表按包版本缓存：只在 `pending` 为空（"纯已提交视图"）时用包级缓存，
+        // 那种视图的结果是版本的函数。每次 `entries()` 都要遍历全部层重建整表，而
+        // `has_prefix` → `list` 每次都会走到这里。
         if self.pending.is_none() {
             if let Some(hit) = self.pack.entries_cached() {
                 return Ok((*hit).clone());
@@ -608,14 +593,10 @@ impl<'a> PackView<'a> {
             return Ok(built);
         }
 
-        // **§9.154：在途视图按"本事务写入数"缓存。**
-        //
-        // 包级缓存救不了任务内部：`Tx` 的视图恒为 pending，而 `gui_surgeon_tx::run` 末尾的
-        // 清理循环会对 20 个候选路径调 `has_prefix` → `list` → `entries()`，
-        // 每次 143ms（46 层重建）⇒ **一次 run 光问"在不在"就花掉约 0.7s**。
-        //
-        // 键取写入数：已提交层在事务生命周期内不变，本事务层只在写入时变，因此
-        // 写入数相同 ⇒ 条目表必然相同。
+        // 在途视图按"本事务写入数"缓存：包级缓存救不了任务内部（`Tx` 的视图恒为 pending），
+        // 而一次 `run` 里的清理循环会对 20 个候选路径调 `has_prefix` → `list` → `entries()`，
+        // 每次都要重建整表。键取写入数：已提交层在事务生命周期内不变，本事务层只在写入时变，
+        // 因此写入数相同 ⇒ 条目表必然相同。
         let writes = self.pending.map(|l| l.writes().len()).unwrap_or(0);
         if let Some(cache) = self.pending_cache {
             let hit = cache.borrow();
@@ -720,55 +701,23 @@ pub struct Tx<'a> {
     pack: &'a Pack,
     layer: Layer,
     origin: String,
-    /// **本事务内的图片解码缓存**（§9.149）。
+    /// 本事务内的图片解码缓存。
     ///
-    /// ## 为什么 `Tx` 需要自己的缓存
+    /// `PackView::image` 的包级缓存条件是 `!is_pending()`，而 `Tx::view()` 恒为 pending
+    /// （它必须看到本事务的在途写入），于是所有任务都绕过了包级缓存，同一张 PNG 在每次
+    /// `tx.image()` 时重新解码——`gui_surgeon_tx` 对同一张图做几十次裁切就是典型来源。
     ///
-    /// `PackView::image` 带缓存，但它的条件是 `let cacheable = !self.is_pending();`——
-    /// 而 `Tx::view()` **恒为 pending**（它必须看到本事务的在途写入）。于是
-    /// **所有任务都绕过了包级图片缓存**，同一张 PNG 在每次 `tx.image()` 时重新解码。
-    ///
-    /// 真实包实测（debug，一次完整转换）：
-    ///
-    /// ```text
-    /// tx.image 调用 262 次 / 不同路径仅 75 个  ⇒ 重复 187 次
-    /// 累计解码 1.353s / 端到端 5.866s         ⇒ 占 23%
-    /// enchanting_table.png 被解码 18 次、villager2.png 18 次、loom.png 18 次
-    /// ```
-    ///
-    /// 典型来源：`gui_surgeon_tx` 的 `process_icons`/`process_widgets`/`process_tabs`
-    /// 对同一张图做几十次裁切，每次都重新解码整张图。
-    ///
-    /// ## 正确性
-    ///
-    /// 缓存键是路径，值是"从**包视图**解码出的图"。只有在包视图能解析出该路径时才写缓存；
-    /// 一旦本事务写入同路径，`view().resolve()` 会优先命中在途写入，因此 `image()` 走的是
-    /// 新的 blob 而不是缓存——所以写后读不会读到旧图。
-    ///
-    /// 用 `RefCell` 是为了让 `image()` 保持 `&self`：大量既有调用点把 `&Tx` 传给帮助函数
-    /// （`natives/mod.rs`、`arch_gen_metal.rs` 等），改成 `&mut self` 会无谓地扩散可变性。
-    /// `Tx` 不跨线程（在并行批里每个任务各持一个），因此这里无需同步原语。
+    /// 正确性：缓存键是路径、值是"从包视图解码出的图"，只有在包视图能解析出该路径时才写
+    /// 缓存；一旦本事务写入同路径，`view().resolve()` 会优先命中在途写入，因此写后读读到的是
+    /// 新的 blob 而不是旧图。用 `RefCell` 是为了让 `image()` 保持 `&self`（大量调用点把 `&Tx`
+    /// 传给帮助函数）；`Tx` 不跨线程，无需同步原语。
     image_cache: std::cell::RefCell<std::collections::HashMap<String, Arc<RgbaImage>>>,
-    /// **本事务内的条目表缓存**（§9.154）。
+    /// 本事务内的条目表缓存。包级缓存救不了这里：`Tx::view()` 恒为 pending，所以任务内部的
+    /// 枚举一律不缓存，每次都要遍历全部层重建整表。
     ///
-    /// ## 为什么包级缓存救不了这里
-    ///
-    /// §9.153 给 `PackView::entries()` 加了按包版本失效的缓存，条件是 `!is_pending()`。
-    /// 而 `Tx::view()` **恒为 pending**，所以任务内部的枚举**一律不缓存**。
-    ///
-    /// 后果实测（debug，真实包）：`gui_surgeon_tx::run` 末尾的清理循环会对 20 个候选路径
-    /// 调 `has_prefix` → `list` → `entries()`，而 `entries()` 每次都要遍历全部层重建整表
-    /// （46 层下约 143ms）。于是**一次 `run` 光问"这个路径在不在"就花掉约 0.7s**——
-    /// 这正是 `cut_gui` 记录 0.98s 而算法自身只 0.257s 的原因。
-    ///
-    /// ## 缓存键为什么是"写入数"
-    ///
-    /// 视图结果 = 已提交层 + 本事务在途层。已提交层在本事务生命周期内**不变**
-    /// （`Tx` 只持 `&Pack`，提交由 `Pack` 侧发起），因此**唯一的变量就是本事务层的写入数**。
-    /// 写入数不变 ⇒ 条目表必然相同，可直接复用；一旦本事务发生写入（`put`/`remove`/
-    /// 改名），写入数变化即作废。
-    ///
-    /// 用 `RefCell` 保持 `entries()` 的 `&self`（与 `image_cache` 同理）。
+    /// 缓存键是"写入数"：已提交层在本事务生命周期内不变（`Tx` 只持 `&Pack`，提交由 `Pack`
+    /// 侧发起），唯一的变量就是本事务层的写入数；写入数不变 ⇒ 条目表必然相同，一旦本事务
+    /// 写入（`put` / `remove` / 改名）即作废。用 `RefCell` 保持 `entries()` 的 `&self`。
     entries_cache: PendingEntriesCache,
 }
 
@@ -803,10 +752,8 @@ impl<'a> Tx<'a> {
         self.view().resolve(path).is_some()
     }
 
-    /// 「这个前缀里有东西吗」——显式条目**或**任意子条目。
-    ///
-    /// 容器里常常没有目录的显式条目（目录由文件隐含），因此判断「目录是否存在」
-    /// 不能只看 `exists`；旧任务在磁盘上看到的目录永远是存在的。
+    /// 「这个前缀里有东西吗」——显式条目或任意子条目。容器里常常没有目录的显式条目（目录
+    /// 由文件隐含），因此判断「目录是否存在」不能只看 `exists`。
     pub fn has_prefix(&self, prefix: &str) -> Result<bool, AromError> {
         if self.exists(prefix) {
             return Ok(true);
@@ -832,11 +779,9 @@ impl<'a> Tx<'a> {
         self.view().json(path)
     }
 
-    /// 解码贴图（**本事务内缓存**，见 [`Tx::image_cache`] 的说明）。
-    ///
-    /// **写后读的正确性**：若本事务已写过该路径，`view().resolve()` 指向新的 blob，
-    /// 此时候选图与缓存的**不是同一份内容**，因此层里有该路径时直接解码、不入缓存，
-    /// 避免读到过期图。
+    /// 解码贴图（本事务内缓存，见 [`Tx::image_cache`]）。写后读的正确性：若本事务已写过该
+    /// 路径，`view().resolve()` 指向新的 blob，候选图与缓存的不是同一份内容，因此层里有该
+    /// 路径时直接解码、不入缓存，避免读到过期图。
     pub fn image(&self, path: &str) -> Result<Arc<RgbaImage>, AromError> {
         let in_layer = self.layer.writes().contains_key(path);
         if !in_layer {
@@ -859,7 +804,7 @@ impl<'a> Tx<'a> {
         Ok(())
     }
 
-    /// 编码为 PNG 后写入。编码设置与 `image` 的默认保存路径一致（迁移转换器时需逐位核对）。
+    /// 编码为 PNG 后写入。编码设置与 `image` 的默认保存路径一致。
     pub fn put_image(&mut self, path: &str, img: &RgbaImage) -> Result<(), AromError> {
         let mut buf = Vec::new();
         image::DynamicImage::ImageRgba8(img.clone())
@@ -915,13 +860,7 @@ impl<'a> Tx<'a> {
 
     /// 取出层；交给 [`Pack::commit`] 或 [`Pack::commit_batch`] 合并。
     ///
-    /// 事务只持有 `&Pack`（这样同一波次的任务可以**并发**持事务），因此提交必须由
-    /// `Pack` 侧发起：
-    ///
-    /// ```text
-    /// let layer = tx.into_layer();
-    /// pack.commit(layer);
-    /// ```
+    /// 事务只持有 `&Pack`（同一波次的任务可以并发持事务），因此提交必须由 `Pack` 侧发起。
     pub fn into_layer(self) -> Layer {
         self.layer
     }
@@ -1003,8 +942,8 @@ fn ancestors_of(path: &str) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
 
-    /// **§9.155 前置**：证明「`DynamicImage::write_to(Png)`」与「`PngEncoder` 直写 `as_raw()`」
-    /// 产出**逐字节相同**的 PNG。只有相等才能用它替掉 `put_image` 里的整图克隆。
+    /// 证明 `DynamicImage::write_to(Png)` 与 `PngEncoder` 直写 `as_raw()` 产出逐字节相同的
+    /// PNG——只有相等才能用它替掉 `put_image` 里的整图克隆。
     #[test]
     fn png_encode_paths_are_byte_identical() {
         use image::ImageEncoder;

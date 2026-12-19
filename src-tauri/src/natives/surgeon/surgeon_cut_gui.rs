@@ -1,14 +1,7 @@
     use super::*;
 
-    /// `cut_gui` 的任务声明。
-    ///
-    /// 阶段与注册表一致：`invoke_conversion.rs` 把 `cut_gui` 登记为
-    /// `TaskType::Hybrid` / `Tier::Surgeon`。范围覆盖 gui 子树
-    /// （读 `container/*.png`、写 `sprites/**`）。
-    ///
-    /// **§9.135**：注释原先写着"`decl()` 没有调用者"——那是 §9.113 的实况（当时 `cut_gui`
-    /// 只能经注册闭包在旧批次内执行）。§9.129 把它并入驱动派发表之后本函数就是生产路径，
-    /// `#[allow(dead_code)]` 与那句说明随之删除。
+    /// `cut_gui` 的任务声明：范围覆盖 gui 子树（读 `container/*.png`、写 `sprites/**`），
+    /// 与 `invoke_conversion.rs` 里登记的 `TaskType::Hybrid` / `Tier::Surgeon` 一致。
     pub fn decl() -> TaskDecl {
         TaskDecl::new("cut_gui", Tier::Surgeon)
             .reads(ScopeSet::prefix("assets/minecraft/textures/gui"))

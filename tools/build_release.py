@@ -119,11 +119,9 @@ def collect_staging() -> None:
     collect_third_party_licenses()
 
 
-# 随包分发组件里，以下几种许可证要求**把条款正文随二进制一并提供**：
-#   * Apache-2.0 §4(a)：需给接收者一份许可证副本；
-#   * MPL-2.0 §3.1：需告知源码获取方式，且不得移除许可证声明；
-#   * MIT / BSD / ISC / Unlicense：需保留版权声明与许可声明。
-# 因此安装包里必须真的有这些正文，不能让用户自己去 node_modules 或 crates.io 找。
+# 随包分发组件里，以下几种许可证要求把条款正文随二进制一并提供：Apache-2.0 §4(a)（给接收者一份
+# 许可证副本）、MPL-2.0 §3.1（告知源码获取方式，不得移除声明）、MIT / BSD / ISC / Unlicense
+# （保留版权与许可声明）。安装包里必须真的有这些正文，不能让用户自己去 node_modules 或 crates.io 找。
 _LICENSE_FILE_RE = re.compile(
     r"^(licen[cs]e|copying|notice|copyright)(\.(md|txt|rst|html?))?$", re.IGNORECASE
 )
@@ -577,16 +575,9 @@ def main() -> None:
     channel_env = {"2PYR_CHANNEL": channel, "VITE_CHANNEL": channel}
 
     # ── BUILD 编号：默认不自增 ────────────────────────────────────────────
-    #
-    # 原先是「release 编译时由 build.rs 自增一次」。那让 BUILD 变成**编译的副产物**，
-    # 于是同一个版本在 CI 编译和本地编译会得到不同编号：CI 出一份 EXE、
-    # 本地再出一份 MSIX，两者的 BUILD 对不上，而它们是同一个版本的两半。
-    #
-    # 现在 BUILD 是**提交里的一个值**（仓库根 BUILD 文件），构建只读不写。
-    # CI 与本地读同一个数，于是天然一致；要推进编号就在提交里改它
-    # （tools/bump_build.py），和版本号一样是显式动作。
-    #
-    # 第二次编译（--features store）本来就强制跳过，这里统一由默认值覆盖。
+    # BUILD 是提交里的一个值（仓库根 BUILD 文件），构建只读不写：CI 与本地读同一个数，
+    # 同一版本的两半产物（CI 的 EXE 与本地的 MSIX）编号才对得上。
+    # 要推进编号就显式改它（tools/bump_build.py），和版本号一样是显式动作。
     if not args.bump:
         channel_env["2PYR_NO_BUMP"] = "1"
     build_number = read_build()
@@ -602,9 +593,8 @@ def main() -> None:
         print("           因此这个编号**不是**提交里的值，与 CI 产物会不一致。")
 
     # ── 版本号守门：七处 + 两个 Cargo.lock + README 徽章必须一致 ──────────
-    # 2026-10-03 的事故：installer-app 的版本漏改，导致「2.7.0 的安装包显示成
-    # 2.6.0」——更新程序界面、覆盖更新目标、控制面板登记版本全都取自它。
-    # 这里在编译前拦截：任何一处不一致直接拒绝出包。
+    # installer-app 的三处最容易漏：更新程序界面、覆盖更新目标、控制面板登记的已安装版本
+    # 全都取自它。编译前拦截：任何一处不一致直接拒绝出包。
     guard = subprocess.run(
         [sys.executable, str(TOOLS / "set_version.py"), "--check"],
         cwd=ROOT,
@@ -648,10 +638,7 @@ def main() -> None:
     if not args.skip_msix:
         try:
             # 商店包：feature=store，不含 updater / explorer 外部进程调用。
-            #
-            # 注意：这是同一版本的**第二次编译**（--features store）。
-            # 默认已经不自增（见 main 里的说明），这里再显式置一次是为了
-            # 万一有人加了 --bump：同一版本编译两次绝不能让编号 +2。
+            # 同一版本的第二次编译；再显式置一次 NO_BUMP，保证加了 --bump 也不会让编号 +2。
             store_env = {**channel_env, "2PYR_NO_BUMP": "1"}
             run(
                 ["npx", "tauri", "build", "--no-bundle", "--features", "store"],

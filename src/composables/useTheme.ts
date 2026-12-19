@@ -1,13 +1,7 @@
 /**
- * 主题：浅色 / 深色 / 跟随系统。
- *
- * 状态的**真源是配置文件**（`theme_mode`），不是 localStorage —— 它是用户
- * 偏好，应当跟着配置一起备份、重置、迁移。
- *
- * 但首帧不能等 IPC：配置文件要先 invoke 才能读到，那期间页面已经画出来了，
- * 深色用户每次启动都会先闪一下白。所以 localStorage 留一份**只读缓存**，
- * 由 index.html 里的内联脚本在首帧之前应用；App 启动后再从配置拉一次，
- * 以配置为准并回写缓存。两边不一致时配置赢。
+ * 主题：浅色 / 深色 / 跟随系统。真源是配置文件里的 `theme_mode`，localStorage 只是缓存。
+ * 首帧不能等 IPC（否则深色用户每次启动都先闪一下白），所以由 index.html 的内联脚本先按缓存应用；
+ * App 启动后再从配置拉一次，以配置为准并回写缓存。
  */
 import { computed, readonly, ref } from 'vue';
 import { invoke } from '@tauri-apps/api/core';

@@ -4,11 +4,8 @@ import { fileURLToPath } from "url";
 import { dirname, resolve } from "path";
 import { existsSync } from "fs";
 
-// `import.meta.url` gives us the config file's location at runtime,
-// which lets us derive `__dirname` without depending on the Node
-// global (which TS needs `@types/node` for). Works under both
-// `vite.config.ts` (loaded via tsx/esbuild at dev time) and the
-// compiled `vite.config.js` emitted by `tsc -b`.
+// 由 `import.meta.url` 推出 `__dirname`：不依赖 Node 全局（TS 要它得装 `@types/node`），
+// dev（tsx/esbuild 加载）与 `tsc -b` 产出的 vite.config.js 下都成立。
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const host = process.env.TAURI_DEV_HOST;

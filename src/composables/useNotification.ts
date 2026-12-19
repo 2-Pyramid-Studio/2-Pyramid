@@ -7,11 +7,8 @@ export type NotificationSource = 'conversion' | 'overlay' | 'update' | 'system';
 export type NotificationMode = 'system' | 'app' | 'both';
 
 /**
- * Action button descriptor attached to a toast. The toast page renders
- * one button per entry; clicking it closes the toast, fires
- * `run_toast_action(id)` on the Rust side, and Rust then emits a
- * `toast-action` event the main window listens for via
- * `registerToastAction`.
+ * Toast 上的操作按钮：点击后关闭 toast，由 Rust 侧 `run_toast_action(id)` 回送到主窗口里
+ * `registerToastAction` 注册的处理器。
  */
 export interface ToastAction {
   /** Stable identifier routed back to the registered handler. */

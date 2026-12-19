@@ -11,12 +11,6 @@
 //!
 //! 调度：通过 [`register_tasks`] 挂到 Scheduler（Exclusive + Surgeon），
 //! 版本边 (84,1000) / (1000,84) 触发，不在 invoke_conversion 里写转换逻辑。
-//!
-//! **§9.125（M3 收口）**：本模块原在 `converters/bedrock/`。它是**生产功能**
-//! （`process_zip_timed` 的 Bedrock 目标、Bedrock 源预检都要用它），因此随
-//! 「旧转换器树随 `legacy-oracle` 计划门控」一起移出 `converters/`（该 feature 未实现，旧树已直接删除）——否则
-//! `crate::converters` 无法整体按 feature 门控。两个任务的阶段登记在
-//! `crate::task_registry::AUXILIARY`。
 
 pub mod b2j;
 pub mod fsutil;
@@ -44,15 +38,7 @@ pub fn is_bedrock_resource_pack(root: &Path) -> bool {
 
 /// 注册 j2b / b2j 到调度器（Exclusive + Surgeon）。
 ///
-/// **§9.130：`workdir` 与 `pack_name` 改为注册期捕获**，不再经 `HurrayContext`。
-///
-/// 原先闭包从 `ctx.temp_dir()` / `ctx.pack_name()` 取值。但这两个值在**注册时就已经确定**
-/// （注册发生在转换开始前，`workdir` 与包名都不会再变），而 `ctx` 存在的唯一理由就是
-/// "任务之间共享可变状态"——§9.93 已经把 `shared_data` 删掉、§9.128 又把 `cut_gui` 的
-/// 清理登记改成回传 `Outcome`。于是这里成了**最后一个**读 `ctx` 的地方。
-///
-/// 改成捕获之后，`Scheduler` 执行任务时**不再需要 context**，
-/// `HurrayContext` 与 `TexturePool` 随之可以整体退场。
+/// `workdir` 与 `pack_name` 在注册期捕获：两者在转换开始前就已确定，任务体不需要共享上下文。
 pub fn register_tasks(scheduler: &mut Scheduler, workdir: &Path, pack_name: &str) {
     let workdir = workdir.to_path_buf();
     let pack_name = pack_name.to_string();
@@ -64,7 +50,6 @@ pub fn register_tasks(scheduler: &mut Scheduler, workdir: &Path, pack_name: &str
         TaskType::Exclusive,
         Tier::Surgeon,
         move || {
-            // §9.93（M3）：包名是**只读构造期值**，此处由注册期捕获。
             convert_java_to_bedrock(&temp, &name_for_j2b).map_err(|e| e)
         },
     );

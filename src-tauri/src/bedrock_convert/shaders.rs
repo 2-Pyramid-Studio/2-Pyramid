@@ -1,15 +1,8 @@
 //! j2b 着色器适配（尽力）。
 //!
-//! 参考 Bedrock Wiki《Shaders》：
-//! - Bedrock 自定义 shader 位于 `shaders/hlsl` 与 `shaders/glsl`，并由 `materials/*.material` 引用。
-//! - **Render Dragon 不兼容旧式自定义 shader**（Windows/主机 ≥1.16.200、其它平台 ≥1.18.30 无效）。
-//!
-//! 因此本模块只做「结构落盘」：
-//! 1. 将 Java `assets/minecraft/shaders/core` 的 `.vsh`/`.fsh` 复制到 `shaders/glsl/` 与 `shaders/hlsl/`
-//! 2. 按文件名生成最小 `materials/*.material`（引用 glsl 路径）
-//! 3. 日志提示 Render Dragon 限制
-//!
-//! 不尝试把 GLSL 语义自动翻成 HLSL。
+//! Bedrock 自定义 shader 位于 `shaders/hlsl` 与 `shaders/glsl`，由 `materials/*.material` 引用；
+//! Render Dragon 不兼容旧式自定义 shader（Windows/主机 ≥1.16.200、其它平台 ≥1.18.30 无效）。
+//! 因此只做结构落盘：复制着色器文件并生成最小 material，不尝试把 GLSL 语义翻成 HLSL。
 
 use std::fs;
 use std::path::Path;
@@ -115,7 +108,6 @@ fn write_materials_stub(materials: &Path, names: &[String]) -> usize {
         if path.exists() {
             continue;
         }
-        // 已有同名则跳过
         let body = format!(
             "{{\n  \"materials\": {{\n    \"version\": \"1.0.0\",\n    \"{}\": {{\n      \"vertexShader\": \"shaders/{}.vertex\",\n      \"fragmentShader\": \"shaders/{}.fragment\"\n    }}\n  }}\n}}\n",
             name, file_stem, file_stem

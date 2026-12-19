@@ -1,29 +1,9 @@
-//! M2：混合运行驱动。
+//! 原生运行驱动：按 `Scheduler::plan` 的顺序逐任务派发 `Tx`，任务实现来自 [`crate::natives`]。
 //!
-//! 目标：让 **A-ROM 接管一次真实转换的读入与写出**，而任务仍按既定节奏迁移。
-//! 第一版（本文件）刻意不要求迁移任何任务——全部旧任务经 [`pathview`](crate::arom::pathview)
-//! 适配层跑，用来回答一个必须先回答的问题：
+//! 流程：`Pack::open`（zip 或目录）→ 可选 materialize 到 workdir → 逐任务产层并提交 → 收尾
+//! （直接步骤 / 延迟删除 / `tail`）→ 序列化或物化产物。
 //!
-//! > 把「解压到临时目录 → 跑任务 → 重新打包」换成
-//! > 「建 Pack → 落盘给任务 → 收成层 → A-ROM 序列化」，
-//! > **产物是不是一模一样？**
-//!
-//! 流程：
-//!
-//! ```text
-//! Pack::open(输入)
-//!   → materialize(有效条目落盘 + 基线哈希)
-//!   → legacy_run(workdir)        // 旧执行器，签名不变：给它一个目录
-//!   → harvest(对比基线产出一层) → commit
-//!   → write_zip(A-ROM 序列化)
-//! ```
-//!
-//! 与旧管线的唯一差别就是「字节从哪里来、写到哪里去」，因此两者的产物必须逐项一致——
-//! 这正是本模块的验收方式（见文件末尾用例）。
-//!
-//! 迁移已完成：46 个任务**全部**是原生 `Tx` 实现（[`crate::natives`]），没有适配层、
-//! 没有回退路径。任务顺序来自 [`crate::arom::engine::scheduler::Scheduler::plan`]，
-//! 阶段来自 [`crate::task_registry`]。
+//! 任务顺序来自 [`crate::arom::engine::scheduler::Scheduler::plan`]，阶段来自 [`crate::task_registry`]。
 
 use std::path::{Path, PathBuf};
 
@@ -32,28 +12,22 @@ use crate::arom::serialize::{write_zip, SerializeOptions, SerializeStats};
 use crate::arom::task::{TaskDecl, Tier};
 use crate::arom::{AromError, Body, Layer, Materialized, Pack, SafeLimits, Slot};
 
-/// 逐模块迁移开关（**编译期**：默认全关，行为与旧管线逐字一致）。
-///
-/// 打开某模块后，该模块**已迁移**的任务由 A-ROM 原生执行，其余仍在 `workdir` 上跑旧闭包。
-/// 每个开关都能单独关回去——这是「每批可独立回退」的落点。
+/// 按模块分组的原生任务开关（默认全关）；关掉某模块后该模块的任务不再派发。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct NativeSwitches {
-    /// textures 模块：已迁移的三个活任务（`delete_font_folder` /
-    /// `rename_mcpatcher_to_optifine` / `convert_animated_textures`）。
+    /// textures 模块（贴图与生成类任务）。
     pub textures: bool,
-    /// ui 模块：已迁移的 `process_chest_folder`。
+    /// ui 模块。
     pub ui: bool,
-    /// reverse 模块：已迁移的 `reverse_process_chest_folder`。
+    /// reverse 模块。
     pub reverse: bool,
 }
 
 impl NativeSwitches {
-    /// 全关（等价于旧管线）。
     pub fn none() -> Self {
         Self::default()
     }
 
-    /// 全部已迁移任务。
     pub fn all() -> Self {
         Self {
             textures: true,
@@ -65,124 +39,87 @@ impl NativeSwitches {
 
 #[derive(Debug, Clone)]
 pub struct MixedRunOptions {
-    /// 读入限额。已裁决取宽松值（不改变今天能转的包）。
+    /// 读入限额；取宽松值以免拒绝今天能转的包。
     pub limits: SafeLimits,
     pub serialize: SerializeOptions,
-    /// 层内字节预算（`None` = 不限；溢出后端在后续里程碑接入）。
+    /// 层内字节预算（`None` = 不限）。
     pub blob_limit: Option<u64>,
     pub source_version: u32,
     pub target_version: u32,
-    /// 与 `invoke_conversion_ex` 的三个开关一致；驱动据此建**同一份**注册表。
+    /// 是否执行 GuiSurgeon 的 sprite 手术（任务之后的那一步直接步骤）。
     pub run_gui_surgeon: bool,
     pub fix_alpha_layers: bool,
     pub adapt_shaders: bool,
-    /// **彻底删除 shaders**（用户开关，默认 **false**）。
+    /// **彻底删除 shaders**（用户开关，默认 false）。
     ///
-    /// 存在的理由：`adapt_java_shaders` 只做**文本改写**（fog / `#moj_import` /
-    /// globals 注入 / core 组改名），它无法让一份**结构上**已经不兼容的着色器包
-    /// 变得能加载。用户的实测反馈是：部分包里即便开了适配，游戏仍在加载阶段失败，
-    /// 而唯一可控的做法是把 shaders 整棵拿掉——代价是包里的自定义光影不再生效，
-    /// 游戏改用原版渲染。所以这是一个**用户显式选择**，不是默认优化。
+    /// `adapt_java_shaders` 只做文本改写，救不了一份结构上已经不兼容的着色器包；唯一可控的做法是
+    /// 把 shaders 整棵拿掉，代价是包里的自定义光影不再生效、游戏改用原版渲染——所以这是用户显式
+    /// 选择，不是默认优化。语义见 [`run_native`] 里"shaders 全删"那一段（删两个根，走延迟删除的
+    /// 清理点）。
     ///
-    /// 语义：见 [`run_native`] 里"shaders 全删"那一段（删两个根：
-    /// `assets/minecraft/shaders` 与顶层 `shaders/`，走延迟删除的清理点）。
-    ///
-    /// **关闭时必须与改动前逐字节相同**：本项不参与任何任务、不改计划、不改
-    /// 序列化选项，只在为真时多提交一个 tombstone 层。
+    /// 关闭时不参与任何任务、不改计划与序列化选项，只在为真时多提交一个 tombstone 层。
     pub delete_shaders: bool,
-    /// **是否把旧 `overrides` 升成 1.21.4+ 物品定义**（`generate_item_definitions`，
-    /// 默认 **true**）。
+    /// **是否把旧 `overrides` 升成 1.21.4+ 物品定义**（`generate_item_definitions`，默认 true）。
     ///
-    /// 关闭 = 计划里**不派发**该任务：不写 `assets/minecraft/items/*.json`，包里的
-    /// `models/item/*.json` 一个字节都不动。代价是 1.21.4+ 不再读 `overrides`
-    /// （弓的拉弦、时钟帧动画、全部 `CustomModelData` 外观退回原版）——这是用户
-    /// 显式选择，不是优化。
-    ///
-    /// **只影响这条任务**：CIT 转换（[`Self::convert_cit`]）是另一条输入路径，
-    /// 它可以在没有默认定义时自己造一份（见 `merge_into_definition` 的 None 分支）。
+    /// 关闭 = 计划里不派发该任务：不写 `assets/minecraft/items/*.json`，包里的
+    /// `models/item/*.json` 一个字节都不动；代价是 1.21.4+ 不再读 `overrides`（弓的拉弦、时钟帧
+    /// 动画、全部 `CustomModelData` 外观退回原版）。只影响这条任务：CIT 转换
+    /// （[`Self::convert_cit`]）是另一条输入路径，可以在没有默认定义时自己造一份。
     pub convert_item_definitions: bool,
-    /// **是否在升级时近似生成目标版本新增的内容**（Architect 各 `generate_*` 任务，
-    /// 默认 **true**，保持既有行为）。
+    /// **是否在升级时近似生成目标版本新增的内容**（Architect 各 `generate_*` 任务，默认 true）。
     ///
-    /// 覆盖：1.9 的船 / 药箭 / 滞留药水 / 潜影盒 UI、1.13 的熔炉 / 鱼桶 / 弩、1.16 的
-    /// 下界合金 / 锻造 UI、1.19–1.20 的新木种、1.21 的试炼内容、26.3 的杨木，
-    /// 以及后续新增的 Architect 生成任务。
+    /// 覆盖 1.9 的船 / 药箭 / 滞留药水 / 潜影盒 UI、1.13 的熔炉 / 鱼桶 / 弩、1.16 的下界合金 /
+    /// 锻造 UI、1.19–1.20 的新木种、1.21 的试炼内容、26.3 的杨木，以及后续新增的 Architect
+    /// 生成任务；不包括 `generate_item_definitions`（属于外观定义迁移，见
+    /// [`Self::convert_item_definitions`]）与 `generate_cit_item_definitions`。
     ///
-    /// **不包括** `generate_item_definitions`（已有 [`Self::convert_item_definitions`]，
-    /// 属于外观定义迁移而不是新内容贴图）与 `generate_cit_item_definitions`。
-    /// 关闭时这些任务在计划阶段被过滤：已有条目与结构转换照常进行，新版本新增内容的
-    /// 贴图留给游戏原生资源，转换产物仍然可用。
+    /// 关闭时这些任务在计划阶段被过滤：已有条目与结构转换照常进行，新版本新增内容的贴图留给游戏
+    /// 原生资源，转换产物仍然可用。
     pub generate_content: bool,
-    /// **是否把 OptiFine CIT 转成 1.21.4+ 物品定义**（`generate_cit_item_definitions`，
-    /// 默认 **false**）。
+    /// **是否把 OptiFine CIT 转成 1.21.4+ 物品定义**（`generate_cit_item_definitions`，默认 false）。
     ///
-    /// 关闭 = 不生成定义，但 `optifine/cit/**` 与 `mcpatcher/cit/**` **原样保留**。
-    /// 这不是"删除"，装 OptiFine 的客户端仍会用那些文件；用户关它的典型理由是
-    /// "新版定义在自己这边不生效，不如留给 OptiFine"。
+    /// 关闭 = 不生成定义，但 `optifine/cit/**` 与 `mcpatcher/cit/**` 原样保留（不是删除，装 OptiFine
+    /// 的客户端仍会用那些文件）。
     ///
-    /// ## 为什么默认关（2026-10 止血，待实机验证）
+    /// ## 为什么默认关
     ///
-    /// 用户报告 1.20.1 布吉岛包转 1.21.9–1.21.10 后弓与钻石剑黑紫。2.203.0 已修掉
-    /// 一个**确定**的 codec 错误（`enchantments` 裸字符串 → 数组；修复前真实客户端
-    /// codec 报 `Not a json array`，与黑紫症状吻合），但修复后用户仍报告黑紫。
+    /// 用户报告 1.20.1 包转 1.21.9–1.21.10 后弓与钻石剑黑紫。已修掉一个确定的 codec 错误
+    /// （`enchantments` 裸字符串 → 数组），但修复后仍有黑紫报告；本仓库没有实机渲染验证，原因尚未
+    /// 复现，因此按产品决策先默认关，需要的用户在转换页显式打开并自行实机验证。
     ///
-    /// 离线复核（真实 1.21.5 / 1.21.10 客户端 codec）：修复后的
-    /// `condition(component, predicate=enchantments)` 在补上 `enchantment` 动态注册表
-    /// （RegistryOps，42 个从 jar 读出的真实附魔 id）后**解析通过**，形状不再是可复现
-    /// 的失败点；但本仓库没有实机渲染验证，用户报告的原因**尚未复现**。因此按用户
-    /// 要求先默认关——这是**产品决策**，不是 codec 硬约束。关闭时两棵 CIT 源目录原样
-    /// 保留；需要的用户在转换页显式打开并自行实机验证。
-    ///
-    /// 这个默认值有代价：CI 里 46 个任务的端到端覆盖不再包含 CIT 那条腿，因此
-    /// `modern_item_definitions_survive_the_whole_pipeline` 显式打开它来守住能力本身；
-    /// 默认值由 `cit_switches_default_to_off_on_off` 单独钉住。
-    ///
-    /// **与 `delete_cit` 同开时以删除为准**：见 [`Self::delete_cit`]。
+    /// 代价：CI 的端到端覆盖不含 CIT 那条腿，因此 `modern_item_definitions_survive_the_whole_pipeline`
+    /// 显式打开它守住能力本身，默认值由 `cit_switches_default_to_off_on_off` 单独钉住。
+    /// 与 `delete_cit` 同开时以删除为准：见 [`Self::delete_cit`]。
     pub convert_cit: bool,
-    /// **是否把两棵 CIT 源目录整个删掉**（默认 **false**，破坏性）。
+    /// **是否把两棵 CIT 源目录整个删掉**（默认 false，破坏性）。
     ///
-    /// 为 true 时做两件事，缺一不可：
-    /// 1. **不派发** `generate_cit_item_definitions`（`delete_cit` 优先于
-    ///    [`Self::convert_cit`]——先转一遍再删没有任何意义，只会让日志说谎）；
-    /// 2. 在全部任务之后的清理点把 `assets/minecraft/optifine/cit` 与
-    ///    `assets/minecraft/mcpatcher/cit` 整棵删掉（含显式目录条目）。
+    /// 为 true 时做两件事：不派发 `generate_cit_item_definitions`（删除优先于
+    /// [`Self::convert_cit`]——先转一遍再删只会让日志说谎）；在全部任务之后的清理点把
+    /// `assets/minecraft/optifine/cit` 与 `assets/minecraft/mcpatcher/cit` 整棵删掉（含显式目录条目）。
     ///
-    /// 为什么要删而不是只"不转换"：用户实测旧包里的 CIT 在新版本会让客户端加载失败
-    /// （缺失贴图 ⇒ 紫黑格）。只跳过转换时 OptiFine 的源文件还在，装 OptiFine 的
-    /// 客户端仍会读它们并复现同一个失败；只有删掉才能保证"这份包在任何客户端上
-    /// 都不再有 CIT"。
+    /// 为什么要删而不是只"不转换"：旧包里的 CIT 在新版本会让客户端加载失败（缺失贴图 ⇒ 紫黑格），
+    /// 只跳过转换时 OptiFine 的源文件还在，装 OptiFine 的客户端仍会读它们并复现同一个失败。
     ///
-    /// **范围**：只删这两个源根。本任务生成的 `models/cit/**` / `textures/cit/**`
-    /// 不在删除清单里——开关打开时 CIT 任务根本没跑，本次产物不会有它们；而输入包
-    /// 里若已存在上一次转换留下的同名文件，无法与作者自己的素材区分，宁可不碰
-    /// （误删作者素材比留几个孤儿文件更糟）。
-    ///
-    /// **关闭时必须与改动前逐字节相同**：不参与任何任务、不改计划、不改序列化选项，
-    /// 只在为真时多登记一次 tombstone。
+    /// 范围：只删这两个源根。输入包里若已存在上次转换留下的 `models/cit/**` / `textures/cit/**`，
+    /// 无法与作者自己的素材区分，宁可不碰（误删作者素材比留几个孤儿文件更糟）。
+    /// 关闭时不参与任何任务、不改计划与序列化选项，只在为真时多登记一次 tombstone。
     pub delete_cit: bool,
     /// **转换产物元数据**（包根 `2pyr-gen.json` 的内容），`None` = 不写（默认）。
     ///
-    /// ## 为什么放在驱动里，而不是让每个调用方自己在 `tail` 里 `tx.put`
+    /// 放在驱动里而不是让调用方自己在 `tail` 里 `tx.put`：`tail` 之后才是 Zip 序列化 / Dir 物化，
+    /// 写在这里天然覆盖两条输出路径；默认 `None` 则是产物不变性质的闸门——`run_native` 还有
+    /// overlay / foray / 单测等调用方，它们一个字节都不该变。
     ///
-    /// 1. **时机必须与 `pack.mcmeta` 改写同一处**：`tail` 之后才是 Zip 序列化 /
-    ///    Dir 物化，写在这里天然覆盖两条输出路径。如果写成"生产入口写完 zip 再
-    ///    往里塞一个条目"，要么重写 zip、要么漏掉 `Output::Dir`。
-    /// 2. **默认 `None` 是产物不变性质的闸门**：`run_native` 还有 overlay / foray /
-    ///    单测 / `process_extracted_dir_only` 等调用方，它们**一个字节都不该变**。
-    ///    只有生产入口（`version_converter::process_zip_timed`）在用户开启时显式
-    ///    填入（且只对 Java 目标填）。
-    ///
-    /// 内容构造与字段清单见 [`crate::gen_metadata`]；字段清单同时是
-    /// `legal/PRIVACY.md` / `legal/EULA.md` 披露的那一份，改任何一侧都要同步。
+    /// 内容构造与字段清单见 [`crate::gen_metadata`]；字段清单同时是 `legal/PRIVACY.md` /
+    /// `legal/EULA.md` 披露的那一份，改任何一侧都要同步。
     pub(crate) gen_metadata: Option<crate::gen_metadata::GenMetadata>,
     pub native: NativeSwitches,
-    /// 原生任务写出声明范围即报错（D12 契约）。关掉则只记录在
-    /// [`MixedRunReport::undeclared`] 里，便于诊断。
+    /// 原生任务写出声明范围即报错；关掉则只记录在 [`MixedRunReport::undeclared`] 里，便于诊断。
     pub strict_scopes: bool,
-    /// 实验模式：旧任务逐个执行（每个之后收层）。用于验证「同阶段内交错是否等价」。
+    /// 实验模式：任务逐个执行（每个之后收层），用于验证「同阶段内交错是否等价」。
     pub legacy_one_by_one: bool,
-    /// **逐步读数**（诊断）：每一步之后记录 workdir 的指纹，写入
-    /// [`MixedRunReport::step_trace`]。默认关闭（对产物无影响）。
+    /// 逐步读数（诊断）：每一步之后记录 workdir 的指纹，写入 [`MixedRunReport::step_trace`]；
+    /// 默认关闭，对产物无影响。
     pub step_trace: bool,
 }
 
@@ -199,15 +136,12 @@ impl Default for MixedRunOptions {
             adapt_shaders: true,
             delete_shaders: false,
             convert_item_definitions: true,
-            // 近似内容生成默认开：保持历史上"升级先把新版本内容补齐"的行为。
-            // 用户可在转换页关闭（只做结构与版本转换）。
+            // 内容生成默认开：升级时先把新版本内容补齐；用户可在转换页关闭。
             generate_content: true,
-            // A1 止血（2026-10）：默认关。CIT 的附魔条件可能让 1.21.9+ 的物品定义
-            // 整份解析失败（黑紫格），详见字段注释。
+            // 默认关：CIT 的附魔条件可能让 1.21.9+ 的物品定义整份解析失败（黑紫格），详见字段注释。
             convert_cit: false,
             delete_cit: false,
-            // 元数据默认不写：只有这样，"其它调用方的产物与改动前逐字节相同"
-            // 才不依赖调用方记得传 None。
+            // 元数据默认不写：不依赖调用方记得传 None，其它调用方的产物一个字节都不变。
             gen_metadata: None,
             native: NativeSwitches::none(),
             strict_scopes: true,

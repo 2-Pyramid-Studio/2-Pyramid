@@ -535,7 +535,6 @@ mod tests {
         convert_lang_java_to_bedrock(&mc, root);
         assert!(root.join("texts/zh_CN.lang").exists());
 
-        // wipe java lang, convert back
         let _ = fs::remove_dir_all(mc.join("lang"));
         convert_lang_bedrock_to_java(root, &mc);
         let back: serde_json::Value =

@@ -1,14 +1,8 @@
-//! A-ROM —— Astray ResourcePacks Object Model 的内核。
+//! A-ROM —— Astray ResourcePacks Object Model 的内核，生产上唯一的转换内核。
 //!
-//! **这是生产的唯一转换内核。** 旧引擎（`hurray`）与旧转换器树（`converters`）已整体删除；
-//! 46 个转换任务全部实现于 [`crate::natives`]，其声明与阶段来自
-//! [`crate::task_registry::REGISTRY`]。**没有"待迁移"的部分**——`Tx` 在本模块之外被引用
-//! 749 次、`Pack` 425 次，删掉它就不再有任何转换能力。
-//!
-//! 本模块是**新设计**、不是 Foray `rom` 的推广：Foray 的树是为「单包 · 单线程 ·
-//! 读多写少 · UI 展示」设计的，其形态（全量字节常驻、急切 SHA-256、嵌套目录树、
-//! 读完即关闭容器句柄）与转换引擎的需求正面冲突。设计依据见
-//! `docs/compose/spec/astray-summary.md`。
+//! 本模块是新设计、不是 Foray `rom` 的推广：Foray 的树是为「单包 · 单线程 · 读多写少 ·
+//! UI 展示」设计的，其形态（全量字节常驻、急切 SHA-256、嵌套目录树、读完即关闭容器句柄）
+//! 与转换引擎的需求正面冲突。设计依据见 `docs/architecture.md`。
 //!
 //! 分层（自下而上）：
 //!
@@ -20,17 +14,12 @@
 //! L0 Sources    ZipSource（句柄常开，可取原始压缩字节） · BlobSource · DirSource
 //! ```
 //!
-//! `engine/` 是**计划与分桶执行**（版本对 → 该跑哪些任务、按阶段分桶），不持有转换实现。
-//! 驱动 [`crate::native_run`] 自己按 `plan` 顺序逐任务派发 `Tx`；真正的执行者是
-//! [`crate::natives`]。
+//! `engine/` 只做计划与分桶执行，不持有转换实现；转换实现在 [`crate::natives`]，
+//! 任务声明与阶段来自 [`crate::task_registry::REGISTRY`]。
 
-/// **计划与分桶执行**：版本对 → 该跑哪些任务（`conversion_maps`）、按阶段分桶执行
-/// （`scheduler`）、错误类型。
-///
-/// 它**不持有任何转换实现**——实现在 [`crate::natives`]，元数据在
-/// [`crate::task_registry`]。本模块是从旧 `crate::hurray` 里**保留下来的那部分**
-/// （旧引擎的 `HurrayContext` / `TexturePool` / `TaskTier` / `TaskFn(&ctx)` 均已删除），
-/// 现在只做计划与执行，是 A-ROM 的一部分。
+/// 计划与分桶执行：版本对 → 该跑哪些任务（`conversion_maps`）、按阶段分桶执行
+/// （`scheduler`）、错误类型。它不持有任何转换实现——实现在 [`crate::natives`]，
+/// 元数据在 [`crate::task_registry`]。
 pub mod engine;
 pub mod error;
 pub mod layer;

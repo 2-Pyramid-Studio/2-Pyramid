@@ -6,26 +6,10 @@
     <title>2-Pyramid Toast</title>
     <script>
       /*
-       * 首帧之前定主题。
-       *
-       * 这个窗口是**每条通知新建一个**、活几秒钟就关掉的，所以主题没有地方可以
-       * 缓存：Rust 侧的 `show_toast` 每次重新读一遍配置里的 `theme_mode`，和其它
-       * payload 一起塞进 URL（`?theme=light|dark|system`）。在 Rust 侧缓存的话，
-       * 用户在设置里换了主题之后，新弹出的通知还会按旧主题画 —— 窗口是新的，
-       * 值却是旧的。
-       *
-       * 这里读 URL 而不是让 Rust 用 initialization_script 注入，有两个原因：一是
-       * payload 本来就全走 URL 这一条通道，为了一个值再开一条就多一份要同步的
-       * 东西；二是初始化脚本在文档刚创建时执行，DOM 还没解析完，`data-theme`
-       * 未必挂得上，退到 DOMContentLoaded 又晚于首帧 —— 那正是这里要避免的。
-       *
-       * "system" 交给 prefers-color-scheme 判：WebView2 的颜色偏好本来就跟系统
-       * 走，和 index.html 里主窗口的首帧脚本用同一个判据，两边不会出现一个跟
-       * 系统、一个不跟的情况。
-       *
-       * 这段必须在 <style> 之前（index.html 同一条规矩）：挂晚了，深色用户会先
-       * 看到一帧白卡。也**不监听** matchMedia 的 change —— 这张卡最多活 15 秒
-       * （配置里 toast_duration_ms 的上限），为它挂一个常驻监听只会多一份分支。
+       * 首帧之前定主题。窗口每条通知新建一个、几秒就关，主题没地方缓存，所以由 Rust 侧 `show_toast`
+       * 每次重读配置里的 `theme_mode` 塞进 URL（?theme=light|dark|system）；在 Rust 侧缓存的话，
+       * 用户换主题后新弹的通知还会按旧主题画。不走 initialization_script：它在文档刚创建时执行，
+       * DOM 还没解析完，data-theme 未必挂得上。必须在 <style> 之前，且不监听 matchMedia 的 change。
        */
       (function () {
         var mode = new URLSearchParams(window.location.search).get('theme') || 'system';
