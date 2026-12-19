@@ -1,20 +1,18 @@
-# Microsoft Store 提交材料（tools/store）
+# Microsoft Store 提交材料
 
-这里存放**提交 Microsoft Store 时粘贴的文案**，按版本归档：
+提交 Microsoft Store 时粘贴的文案按版本归档在 `docs/`：
 `whats-new-<版本>.md` = Partner Center 的「**此版本的新增功能 / What's new in this version**」字段内容。
 
-> 本目录只放**待粘贴的文本**。MSIX 包体、测试签名证书等本地材料放在仓库根 `store/`（已被 `.gitignore` 忽略，不入库）。
+> 这里只放**待粘贴的文本**。MSIX 包体、测试签名证书等本地材料放在仓库根 `store/`（已被 `.gitignore` 忽略，不入库）。
 
 ## 字段归属（**两个字段不要互相写对方的内容**）
 
 | 字段 | 位置 | 更新时机 |
 |---|---|---|
-| **说明 / Description** | `docs/compose/ms-store-listing-{zh,en}.md`（**本地保留，不入库**） | **产品能力变了才改**。它描述"这个软件能做什么"，与版本无关。 |
-| **此版本的新增功能** | 本目录 `whats-new-<版本>.md` | **每次提交都换**。 |
+| **说明 / Description** | `docs/store-listing-{zh,en}.md`（随仓库入库） | **产品能力变了才改**。它描述"这个软件能做什么"，与版本无关。 |
+| **此版本的新增功能** | `docs/whats-new-<版本>.md` | **每次提交都换**。 |
 
-**这条规则是有来历的**：`ms-store-listing-*.md` 原先在「说明」之外**又内嵌了一份 2.5.0 的「此版本的新增功能」**，
-于是每发一版要改两处，结果第一处必然漂移——2.200.0 提交前发现它还写着 2.5.0 的 Foray 内容与
-`2-Pyramid-2.5.0.msix`。现在该文件只保留「说明」并指向本目录，**版本相关内容一律以本目录为正本**。
+两个字段曾被写进同一份文件，每发一版要改两处、必然漂移；现在「说明」只描述产品能力，**版本相关内容一律以 `whats-new-<版本>.md` 为正本**。
 
 ## 字段规则（提交前自查）
 
@@ -40,15 +38,11 @@
 
 | 版本 | 文件 | 主题 |
 |---|---|---|
-| 2.203.0 | [`whats-new-2.203.0.md`](whats-new-2.203.0.md) | **跨三版文案**：商店上一版是 2.200.0，用户直跳 2.203.0，故覆盖 2.201.0–2.203.0 （深色模式、界面重做、1.21.4+ 物品外观、更新页重做、按钮描边修复） |
-| 2.200.0 | [`whats-new-2.200.0.md`](whats-new-2.200.0.md) | 转换内核重写（可比口径约 6.0s → 约 3.6s）、输出不变、批量与长任务提速、许可证正文随包 |
-| 2.7.0 | [`whats-new-2.7.0.md`](whats-new-2.7.0.md) | 无损提速（真实包 2.23×）、性能档位、结构分析 |
+| 2.203.0 | [`whats-new-2.203.0.md`](./whats-new-2.203.0.md) | **跨三版文案**：覆盖 2.201.0–2.203.0（深色模式、界面重做、1.21.4+ 物品外观、更新页重做、按钮描边修复） |
 
-## 提交流程（与 `tools/release/README.md` 配套）
+## 提交流程（与 [release.md](./release.md) 配套）
 
-1. 用 `release\2-Pyramid-<版本>.0.msix`（Partner Center → 新提交 → 程序包）——2.200.0 对应
-   `release\2-Pyramid-2.200.0.0.msix`（本版已构建并核验 `AppxManifest Version=2.200.0.0`、
-   `Identity=2-PyramidStudio.2-Pyramid`；GitHub Releases 侧只发 EXE，不发 MSIX）；
+1. 用 `release\2-Pyramid-<版本>.0.msix`（Partner Center → 新提交 → 程序包）；GitHub Releases 侧只发 EXE，不发 MSIX；
 2. Identity `2-PyramidStudio.2-Pyramid`、Publisher `CN=7BC328FB-A6A3-42E9-A750-326D3BDC3F5F`、版本 `x.y.z.0`；
-3. 「此版本的新增功能」按本目录对应文件粘贴（中英各一份）；
+3. 「此版本的新增功能」按 `docs/whats-new-<版本>.md` 粘贴（中英各一份）；
 4. 提交后记录审核结果；若被要求改措辞，以**同一约束**（纯文本 / 1500 字符）重写后归档为新版本条目。

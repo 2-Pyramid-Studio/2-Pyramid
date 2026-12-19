@@ -83,7 +83,7 @@
   - **该修复改变产物字节**：2.203.0 的产物与 2.202.0 不再逐字节相同，差异集中在 `assets/minecraft/textures/gui/sprites/widget/` 下的按钮图。
 - **`--warn` 用作正文句时对比度不足**：`#b45309` 压在浅色纸面上实测 4.45（最差 4.12），低于正文 4.5 阈值 → 改 `color-mix(in srgb, var(--warn) 84%, var(--ink))`，实测 5.56 / 5.15；同一表达式在深色自动提亮（6.86 / 6.00），不必写两套。
 - **跳过校验时误报「正在校验」**：原实现在进度 100% 无条件切到 verifying，与用户刚跳过校验的选择自我矛盾；现在停在「下载中」并落到「本次未校验」。
-- **文档口径跟随**：`legal/SECURITY.md` 与英文版原写「更新完整性（强制）…一律拒绝更新」，`legal/DISCLAIMER.md`、`README.md`（中英）、`.github/SECURITY.md`、`tools/release/README.md` 与商店清单同步改为「默认强制 + 有门例外」的准确表述。`CHANGELOG` 的 2.6.0 段保留原文 —— 那是当时的事实记录。
+- **文档口径跟随**：`legal/SECURITY.md` 与英文版原写「更新完整性（强制）…一律拒绝更新」，`legal/DISCLAIMER.md`、`README.md`（中英）、`.github/SECURITY.md`、`docs/release.md` 与商店清单同步改为「默认强制 + 有门例外」的准确表述。`CHANGELOG` 的 2.6.0 段保留原文 —— 那是当时的事实记录。
 
 ## [2.202.0] - 2026-10-16（BUILD 22020）
 
@@ -132,7 +132,7 @@
 - **应用内文件浏览器（实验性，默认关闭）**：文件与文件夹的选择原先一律走系统原生对话框，现可在应用内完成浏览、选择与新建文件夹。
   - 新增两个只读命令：`list_dir`（单目录枚举，5000 条上限）与 `fs_locations`（盘符 + 主目录 / 桌面 / 文档 / 下载）。
   - 该功能在设置中显式开启后生效，未开启时仍走原生对话框。**标注为实验性：用于沉浸式体验，不保证安全性与可用性。**
-- **`docs/compose/spec/` 三份规范**：`dialog-spec.md`（对话框配色、字阶、圆角、阴影与动效曲线）、`motion-shell.md`、`oobe-spec.md`（把首页的设计语言整理为可判定的条目，再逐条对照 OOBE）。
+- **界面规范**：`dialog-spec.md`（对话框配色、字阶、圆角、阴影与动效曲线）、`motion-shell.md`、`oobe-spec.md`（把首页的设计语言整理为可判定的条目，再逐条对照 OOBE）。
 
 ### Changed
 
@@ -186,7 +186,7 @@
 - **`--convert --fast`**：关闭 GUI sprite 手术，用于隔离该步骤耗时（默认完整转换）。
 - **第三方许可证正文随安装包分发**：安装包内新增 `legal/third-party-licenses/`，由 `build_release.py` 在打包时自动收集——`rust/` 按 `Cargo.lock` 的 `(name, version)` 精确匹配（126 份），`npm/` 从 `node_modules` 收集直接依赖（59 份），并附一份索引说明缺正文时去哪里取。此前 `THIRD-PARTY-NOTICES.md` 让用户"自行到 `node_modules` 或 `cargo license` 查"，但安装包里**一条正文都没有**——对 Apache-2.0（§4(a) 要求随附副本）与 MPL-2.0（`option-ext`，经 `dirs` → `dirs-sys`）是不合规的。
 - **管线相位计时**：`--report` 与日志新增 `pipeline phases: open / materialize / tasks / direct / harvest / tail / output / other`，`other = 总计 − 各相之和` 自校验。此前"调度开销"是把多个步骤混在一个残差里，会把优化引向错误目标。
-- **`docs/compose/spec/perf-verification.md`**：可复现的性能测量与验收规范，含各相位的含义、三条验收命令、**已证伪方向的实测数字**（避免重走），以及一个反复出现的陷阱：`PackView` 的类型化缓存都以 `!is_pending()` 为条件，而 `Tx` 的视图恒为 pending，因此**所有包级缓存对任务内部一律失效**。
+- **性能验证规范**：可复现的性能测量与验收规范，含各相位的含义、三条验收命令、**已证伪方向的实测数字**（避免重走），以及一个反复出现的陷阱：`PackView` 的类型化缓存都以 `!is_pending()` 为条件，而 `Tx` 的视图恒为 pending，因此**所有包级缓存对任务内部一律失效**。
 
 ### Fixed
 
@@ -295,7 +295,7 @@
 
 ### Added
 
-- **Foray（Editor Mode）分析工作台**：设置开启 EM 后，主页拖入 zip 进入 Foray。ROM 树、五探针、轻量像素编辑、OpenAI 兼容 AI（档位 0–5）。默认关闭。详见 `docs/compose/spec/foray.md`。
+- **Foray（Editor Mode）分析工作台**：设置开启 EM 后，主页拖入 zip 进入 Foray。ROM 树、五探针、轻量像素编辑、OpenAI 兼容 AI（档位 0–5）。默认关闭。设计记录为本地过程稿（`_local/vibe/foray.md`，不入库）。
 - **MSI 安装包（固定名 `2-Pyramid-Installer.msi`）**：WiX x64；静默 `msiexec /i 2-Pyramid-Installer.msi /qn`。**本版不做 MSIX。**（历史：MSI 与「不做 MSIX」都只描述本版当时的决定——下一版（2.6.0）改为**双通道分发**：GitHub Releases 发 EXE、Microsoft Store 发 MSIX，MSI 自此不再产出。）
 - **安装器静默参数**：`--silent|/S|-s|--quiet` 等；`--dir`、`--relaunch`、`--shortcuts`、`--help`。
 - **系统通知 Rust 路径**：`show_system_notification`（notify-rust / winrt）。
@@ -318,7 +318,7 @@
 ### Added
 
 - **1.21 旋风系贴图生成（Tricky Trials）**：升版至 format 34+（1.21）时从包内已有材质近似生成——`breeze_rod`（←烈焰棒）、`wind_charge`/投掷物（←雪球）、`trial_key`/`ominous_trial_key`、`breeze_spawn_egg`、`wind_charged` 效果图标、`copper_bulb` 族（←红石灯/铜块，含氧化与蜡变体）；中等项：`heavy_core`（←铁块/深板岩）、`breeze` 实体（←烈焰人）、`flow` 纹饰模板、`ominous_bottle`。目标已存在则不覆盖；reverse(34→32) 删除。**不做** mace / trial_spawner / vault / crafter / 粒子（轮廓独特）。依据 1.21.11 原版资源均色与 Wiki。
-- **2.4.0 发版说明补录 FolderOpenPatch**（Fabric 补丁 mod，修 MC-311807）。当时记录在 `docs/compose/releases/2.4.0.md`，**该目录属于逐版本发版说明、不入版本控制**（本地保留），因此这里不给出仓库内链接。
+- **2.4.0 发版说明补录 FolderOpenPatch**（Fabric 补丁 mod，修 MC-311807）。当时记录在 [`docs/release-2.4.0.md`](./docs/release-2.4.0.md)。
 
 ### Fixed
 

@@ -175,6 +175,8 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 - **Architect** — 在“目标版本图”上 BFS 规划最短转换路径
 - **Surgeon** — 按序执行每个 converter（各含 reverse 配对），输出目标资源包
 
+对象模型、调度与任务派发的细节见 [`docs/architecture.md`](./docs/architecture.md)。
+
 **Bedrock 路径（实验性）** 在同一 Scheduler 上以版本边挂载：
 
 - `src-tauri/src/bedrock_convert/` 模块：`mapping` / `textures` / `ui` / `potions` / `metadata` / `shaders` / `skybox` / `j2b` / `b2j`
@@ -201,9 +203,9 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 > ```
 > 参数：`-Target`（版本或 pack_format）、`-MenuChoice`（菜单 1–16）、`-Yes`（跳过确认与结尾等待）、`-NoOpen`（不自动打开文件夹）。
 >
-> **性能基准页**：`tools/benchmark/index.html`（单文件、零依赖）——横向对比各优化节点的耗时构成，含双计时口径切换与质量校验结论；数据更新方式见 `tools/benchmark/README.md`。
+> **性能基准页**：`tools/benchmark/index.html`（单文件、零依赖）——横向对比各优化节点的耗时构成，含双计时口径切换与质量校验结论；数据更新方式见 [`docs/benchmark.md`](./docs/benchmark.md)。
 >
-> 维护者文档：发布清单 `tools/release/README.md`；商店提交文案 `tools/store/`。
+> 维护者文档：发布清单 [`docs/release.md`](./docs/release.md)；商店提交文案 [`docs/store.md`](./docs/store.md)。全部文档索引见 [`docs/README.md`](./docs/README.md)。
 
 ### 🧰 技术栈
 
@@ -238,7 +240,8 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 │   ├── overlay/               Overlay 模板（模型 / shader / lang）
 │   └── tauri.conf.json
 ├── installer-app/             自研安装器项目（内嵌 payload.zip，HKCU 注册表）
-├── brand/                     品牌源 SVG（Precision Geometry）+ 提案原文 + 评审记录
+├── brand/                     品牌源 SVG（Precision Geometry）+ 提案原文 PDF
+├── docs/                      项目文档（全部扁平，索引见 docs/README.md）
 ├── tools/                     构建与发布工具（见下）
 │   ├── build_release.py       发布流水线（版本校验 / 安装器 / MSIX / .sha256）
 │   ├── set_version.py         版本号 10 处统一设置与 --check 守门
@@ -247,7 +250,6 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 │   ├── gen-mc-reference.py    官方客户端 jar → 旧原版模型指纹 / 目标路径参考数据
 │   ├── convert-report.bat/.ps1 拖放即转换的启动器与逻辑
 │   ├── benchmark/             性能基准页（单文件 HTML，零依赖）
-│   ├── release/  store/       发布清单 / 商店提交文案
 │   ├── msi/  msix/            MSI 与 MSIX 打包资源与包身份
 │   ├── gen-task-registry.ps1  旧校验脚本（REGISTRY 现为 94 项，改由 `registry_shape_is_pinned` 用例钉住）
 │   └── arom-baseline.txt      2.201.0 时期的内容基线快照（4018 行，仅作参考，不再断言）
@@ -433,6 +435,8 @@ The core is a hand-rolled **DTD Pipeline** driven by a **BFS Scheduler**, built 
 - **Architect** — BFS the shortest conversion path over the target-version graph
 - **Surgeon** — run each converter in order (each with its reverse pair) and emit the target pack
 
+Object model, scheduling and task dispatch are described in [`docs/architecture.md`](./docs/architecture.md).
+
 **Bedrock path (experimental)** mounts on the same scheduler as version edges:
 
 - Module: `src-tauri/src/bedrock_convert/` (`mapping` / `textures` / `ui` / `potions` / `metadata` / `shaders` / `skybox` / `j2b` / `b2j`)
@@ -459,9 +463,9 @@ The binary has four headless modes; all are **read-only or self-contained** and 
 > ```
 > Arguments: `-Target` (version or pack_format), `-MenuChoice` (menu 1–16), `-Yes` (skip confirmation and the final pause), `-NoOpen` (do not open the folder).
 >
-> **Performance baseline page**: `tools/benchmark/index.html` (single file, zero dependencies) compares the timing breakdown across optimisation steps, with a switch between the two timing methods and the quality-check verdict; how to update the data is in `tools/benchmark/README.md`.
+> **Performance baseline page**: `tools/benchmark/index.html` (single file, zero dependencies) compares the timing breakdown across optimisation steps, with a switch between the two timing methods and the quality-check verdict; how to update the data is in [`docs/benchmark.md`](./docs/benchmark.md).
 >
-> Maintainer docs: release checklist `tools/release/README.md`; Store listing copy `tools/store/`.
+> Maintainer docs: release checklist [`docs/release.md`](./docs/release.md); Store listing copy [`docs/store.md`](./docs/store.md). Full documentation index: [`docs/README.md`](./docs/README.md).
 
 ### 🧰 Tech Stack
 
@@ -496,7 +500,8 @@ The binary has four headless modes; all are **read-only or self-contained** and 
 │   ├── overlay/               Overlay templates
 │   └── tauri.conf.json
 ├── installer-app/             Self-owned installer (embeds payload.zip)
-├── brand/                     Brand source SVGs (Precision Geometry), proposal PDF, review notes
+├── brand/                     Brand source SVGs (Precision Geometry), proposal PDF
+├── docs/                      Project documentation (flat; index: docs/README.md)
 ├── tools/                     Build & release tooling (see below)
 │   ├── build_release.py       Release pipeline (version check / installer / MSIX / .sha256)
 │   ├── set_version.py         Sets all 10 version sites; `--check` gate
@@ -505,7 +510,6 @@ The binary has four headless modes; all are **read-only or self-contained** and 
 │   ├── gen-mc-reference.py    Official client jars -> legacy model fingerprints / target path data
 │   ├── convert-report.bat/.ps1 Drag-and-drop convert launcher and its logic
 │   ├── benchmark/             Perf baseline page (single-file HTML, zero deps)
-│   ├── release/  store/       Release checklist / Store listing copy
 │   ├── msi/  msix/            MSI & MSIX packaging resources and package identity
 │   ├── gen-task-registry.ps1  Legacy checker (REGISTRY is now 94 entries; `registry_shape_is_pinned` pins it)
 │   └── arom-baseline.txt      2.201.0-era content-baseline snapshot (4018 lines; reference only, no longer asserted)
@@ -548,15 +552,15 @@ npm run build                                               # frontend build
 
 ## 其它 / Misc
 
-- **Foray（Editor Mode）**：在 **设置 → 开发者选项** 开启 Editor Mode 后，主页拖入 zip 进入资源包分析工作台（结构探针 / 轻量像素编辑 / 可选 AI 分析）。默认关闭，说明见 [`docs/compose/spec/foray.md`](./docs/compose/spec/foray.md)。
+- **Foray（Editor Mode）**：在 **设置 → 开发者选项** 开启 Editor Mode 后，主页拖入 zip 进入资源包分析工作台（结构探针 / 轻量像素编辑 / 可选 AI 分析）。默认关闭。
 - **静默安装**：`2-Pyramid-Installer.exe --silent [--dir <路径>] [--relaunch] [--shortcuts]`。
 - **发行形式**：版本化 EXE → GitHub Releases；MSIX → Microsoft Store。**不再产出 MSI。**
-- **可复现性能验证**：测量方法与已证伪的方向见 [`docs/compose/spec/perf-verification.md`](./docs/compose/spec/perf-verification.md)。
+- **可复现性能验证**：测量方法与已证伪的方向保留为本地过程文档，不入库。
 
 **Misc** — the same points in English:
 
-- **Foray (Editor Mode)**: enable Editor Mode in **Settings → Developer options**, then drop a zip on the home page to open the pack-analysis workbench (structure probes / light pixel editing / optional AI). Off by default; see [`docs/compose/spec/foray.md`](./docs/compose/spec/foray.md).
+- **Foray (Editor Mode)**: enable Editor Mode in **Settings → Developer options**, then drop a zip on the home page to open the pack-analysis workbench (structure probes / light pixel editing / optional AI). Off by default.
 - **Silent install**: `2-Pyramid-Installer.exe --silent [--dir <path>] [--relaunch] [--shortcuts]`.
 - **Distribution**: versioned EXE → GitHub Releases; MSIX → Microsoft Store. **No MSI is produced any more.**
-- **Reproducible performance verification**: the measurement method and the directions already disproved are in [`docs/compose/spec/perf-verification.md`](./docs/compose/spec/perf-verification.md).
+- **Reproducible performance verification**: the measurement method and the directions already disproved are kept as local process notes, not tracked.
 

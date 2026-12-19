@@ -23,7 +23,7 @@
    `--changelog` 会把 `[Unreleased]` 改为 `[x.y.z] - 日期（BUILD 下一个值）`；脚本按当前 `BUILD` +1 计算，最近几版用的是三位约定（22000 / 22010 / 22020 / 22030），发布前需手动核对标题里的 BUILD。
 
    > ⚠️ **installer-app 那三处最容易漏**：更新程序界面的「更新程序 · vX」、覆盖更新的「更新到 X」、以及**控制面板登记的已安装版本**都取自
-   > `installer-app` 的 `CARGO_PKG_VERSION`。2026-10-03 发布 2.7.0 时正因漏改它，出现了「2.7.0 的安装包显示成 2.6.0」。
+   > `installer-app` 的 `CARGO_PKG_VERSION`，漏改会让安装包显示成旧版本。
    > **`tools/build_release.py` 已内置 `--check` 守门**：任一处不一致会直接中止构建，不会产出错版安装包。
 5. 先提交上述改动，**再**构建（构建只读 `BUILD`，不会递增编号；版本号与 `Cargo.lock` 的 crate 版本由第 4 步一并改好）。
 
@@ -60,10 +60,9 @@ gh release create Stable-x.y.z `
 
   新版本必须出现在**列表第一条**，且 `/releases/latest` 指向它。
 
-## ⚠️ 血泪教训：不要删除已发布 Release 的 tag
+## ⚠️ 不要删除已发布 Release 的 tag
 
-**GitHub 会在 tag 被删除时连带删除其 Release。** 2026-10-03 发布 2.7.0 时，为了把 tag 从旧提交移到发布提交执行了
-`git push origin :refs/tags/Stable-2.7.0`，结果 Release 页直接 404、更新器列表里也消失（表现为"2.7.0 找不到"）。
+**GitHub 会在 tag 被删除时连带删除其 Release**（Release 页 404，更新器列表里也会消失）。`git push origin :refs/tags/<tag>` 就是在删 tag。
 
 正确做法：
 
@@ -76,21 +75,23 @@ gh release create Stable-x.y.z `
 
 1. 新提交 → 使用 `release\2-Pyramid-x.y.z.0.msix`（不需本地签名）。
 2. 版本号 `x.y.z.0`；Identity `2-PyramidStudio.2-Pyramid`；Publisher `CN=7BC328FB-A6A3-42E9-A750-326D3BDC3F5F`。
-3. 「此版本的新增功能」按 `tools/store/whats-new-<版本>.md` 粘贴（中英各一份）；字段规则与归档方式见 `tools/store/README.md`。
+3. 「此版本的新增功能」按 `docs/whats-new-<版本>.md` 粘贴（中英各一份）；字段规则与归档方式见 [store.md](./store.md)。
 
 ## 五、仓库目录约定（新增文件放哪）
 
 | 内容 | 位置 | 是否入库 |
 |---|---|---|
-| 维护者流程文档 | `tools/<领域>/README.md`（如 `tools/msi/`、`tools/release/`、`tools/store/`） | ✅ |
+| 项目文档（规范 / 参考 / 维护者流程） | `docs/`（扁平目录） | ✅ |
 | 项目级文档 | 仓库根（`README.md` / `CHANGELOG.md`） | ✅ |
+| 发版说明（GitHub Release 正文） | `docs/news-<版本>.md` | ✅ |
+| 历史发版说明、商店提交文案与清单 | `docs/release-*.md`、`docs/store-*.md`、`docs/whats-new-*.md` | ✅ |
 | 打包输入（清单模板、身份配置） | `tools/msix/`、`tools/msi/` | ✅ |
 | 脚本 | `tools/*.py`、`tools/*.mjs`、`tools/convert-report.*` | ✅ |
-| 商店提交文案 | `tools/store/whats-new-<版本>.md` | ✅ |
-| 基准页与其说明 | `tools/benchmark/index.html`、`README.md` | ✅ |
+| 基准页 | `tools/benchmark/index.html` | ✅ |
 | 截图 / 导出报告 / 渲染产物 | 与来源同目录，靠 `.gitignore` 隔离（如 `tools/benchmark/*.png`） | ❌ |
 | 本地专用材料（测试签名包、证书） | 根 `store/` | ❌（已忽略） |
-| 临时笔记与草稿 | 根 `docs/` | ❌（已忽略） |
+| 过程记录、临时笔记与草稿 | 根 `_local/`（vibe 文档在 `_local/vibe/`） | ❌（已忽略） |
+| 本地发布物（下载页 / 安装包 / 商店图） | `_local/download/` | ❌（已忽略） |
 | 构建产物 | `release/`、`dist/` | ❌（已忽略） |
 
 > 新增任何文件前先对照本表；**生成物一律加 `.gitignore` 规则**，不要把截图、报告、导出文件提交进仓库。

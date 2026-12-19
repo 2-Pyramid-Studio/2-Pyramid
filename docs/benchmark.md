@@ -50,5 +50,5 @@ const MILESTONES = [
 
 ## 目录约定
 
-- 页面与说明**入库**（`index.html` / `README.md`）；
+- 页面与说明**入库**（`tools/benchmark/index.html` / 本文件）；
 - 截图、导出的 JSON 等**生成物不入库**，见仓库根 `.gitignore` 的「基准页的生成物」段。

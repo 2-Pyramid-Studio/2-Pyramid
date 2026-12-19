@@ -90,4 +90,4 @@ README、legal 与 MSI 帮助链接已全部指向新组织。
 
 ---
 
-完整变更记录见 [CHANGELOG.md](../../CHANGELOG.md)。
+完整变更记录见 [CHANGELOG.md](../CHANGELOG.md)。

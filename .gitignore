@@ -7,6 +7,7 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies / build output
 node_modules
 dist
 dist-ssr
@@ -14,9 +15,10 @@ dist-ssr
 *.tsbuildinfo
 *.rs.bk
 .env*
-
 # tsc project-ref output (source of truth is vite.config.ts)
 vite.config.js
+installer-app/dist/
+installer-app/dist-installer/
 
 # Project-specific
 Python_Script/
@@ -24,42 +26,27 @@ Python_Script/
 2pyr-logo.svg
 overlay_projects.json
 src-tauri/overlay_projects.json
-# **必须锚定到仓库根**（§9.127 实测缺陷）：写成不带 `/` 的 `test*` 时，gitignore 会在
-# **任意层级**匹配，于是 `src-tauri/src/natives/tests/` 这个**源码目录**被整目录忽略、
-# 静默不进版本控制 ⇒ 全新 clone 用 `--features legacy-oracle` 直接编译失败
-# （`couldn't read src\natives\tests\tests.rs`）。这两条规则本意是挡**仓库根的**临时
-# 测试包与缩略图（实测当前没有需要它们挡的东西）。
+# 必须锚定到仓库根：不带 `/` 的 `test*` 会在任意层级匹配，把 `src-tauri/src/natives/tests/` 整个忽略掉
 /test*
 /thumb*
-
 # Tauri generated schemas (regenerated on build)
 src-tauri/gen/
 installer-app/src-tauri/gen/
-
-# One-off agent helper scripts
+# One-off helper scripts
 tools/*.cjs
 tools/*.js.bak
-
-# 设计文档与 specs **正常入库**；草稿见下方 docs/compose/_*/ 规则
-
-# compose scratch only（specs / releases 正常入库）
-docs/compose/_*/
 
 # Temp
 temp_overlay/
 .BUILD_LAST_USED
 payload.zip
-
-# 安装器的前端构建产物（dist-installer/）：与主程序 dist/ 同理，
-# 是构建输出不是源码；其中 remixicon 的 svg 单文件就有 3 MB。
-installer-app/dist/
-installer-app/dist-installer/
+installer-app/src-tauri/payload.zip
 
 # Release artifacts (build pipeline output)
 release/
 /store/
 
-# Claude / editor
+# Claude / editor / OS
 .claude/
 .vscode/*
 !.vscode/extensions.json
@@ -81,9 +68,8 @@ __pycache__/
 *.appx
 msix-build/
 msix-check/
-installer-app/src-tauri/payload.zip
 
-# 拖放脚本的本地输入/产物（不要提交）
+# 拖放脚本的本地输入/产物
 tools/*.zip
 tools/*.mcpack
 tools/2pyr-report-*.json
@@ -93,7 +79,7 @@ tools/benchmark/*.png
 tools/benchmark/*.json
 tools/**/*.preview.png
 
-# 发布 / 商店材料的本地副本（脚本与文案模板正常入库，导出的成品不入库）
+# 发布 / 商店材料的导出成品（脚本与模板正常入库）
 tools/release/out/
 tools/store/*.pdf
 tools/store/*.png
@@ -105,66 +91,12 @@ tools/store/*.png
 /_*.md
 /_*.json
 
-# ── 旧转换器：§9.128 已**整体送走**，M4 收尾**不入库** ──
-#
-# `archive/legacy-converters/`（107 文件 / 16634 行）是旧转换器的完整快照，
-# **不参与构建、零活代码依赖**（全库只有注释提及）。它原本要支撑"重生成冻结基线"
-# 的能力，但那个能力**从未实现**（`legacy-oracle` feature 不在 `Cargo.toml` 里），
-# 因此存档已无功能用途。
-#
-# 决定（M4）：**本地保留、不入版本控制**。16.6k 行死代码入库会永久污染仓库体积，
-# 而它已不再支撑任何构建或测试。需要查阅时它仍在工作树里。
+# 本地保留、不入库：过程记录、设计草稿、原型稿
+/_local/
+
+# 旧转换器快照：仅供查阅，不参与构建
 /archive/
 
-# ── 设计过程日志：本地保留、不入库 ──
-#
-# 这两份是 M3 期间的**逐节设计流水**（`astray-arom-model.md` 3627 行、
-# `astray.md` 377 行），价值在过程记录而非规范本身；入库会把仓库撑大且
-# 内容与最终实现存在大量中间态。给 master 的是精简版：
-# `astray-summary.md`（设计汇总）+ `perf-verification.md`（性能验证规范）。
-#
-# 交接文档一次性作废——它的 HEAD 停在 `88e2f0e`，比实际落后 52 个提交。
-/docs/compose/spec/astray-arom-model.md
-/docs/compose/spec/astray.md
-/docs/compose/spec/HANDOVER-m3-final.md
-# ── 例外：`foray.md` 是**给用户的**文档，不是设计过程日志 ──
-# 它是 Editor Mode 工作台的唯一说明，被 024bf6d「stop tracking docs/」误扫掉。
-!docs/compose/spec/foray.md
-
-# ── `docs/compose/releases/` 发版说明：**本地保留、不入库** ──
-# 与上面的设计日志同理：逐版本的发布公告留在本地即可，入库会让仓库随版本线性膨胀；
-# CHANGELOG 才是面向用户的权威记录。
-#
-# **例外：`news-<版本>.md` 必须入库。**
-# 它是 GitHub Release 的正文，由 `.github/workflows/release.yml` 在打 tag 时读取 ——
-# 工作流只能读仓库里的文件，不入库就等于发布时读不到。
-#
-# 注意写的是 `/*` 而不是把目录整个排除：**父目录被排除时无法再放行其中的文件**，
-# git 不会进入被排除的目录，下面的 `!` 规则永远不会被求值。用 `/*` 排除的是
-# 「目录里的内容」，目录本身仍可被遍历，`!` 才能生效。
-/docs/compose/releases/*
-!/docs/compose/releases/news-*.md
-
-# ── 本地工作件：保留在磁盘、不入版本控制 ──
-
-# `docs/download/`：下载落地页 + 安装包 + 商店图（约 31.5 MB）。
-# 安装包是**二进制产物**，入库会让仓库永久变大且无法真正撤回；
-# 发布走 GitHub Releases 与 Microsoft Store，仓库不承担分发。
-/docs/download/
-
-# `docs/compose/foray-design/`：Foray 工作台的设计稿（HTML/JS/CSS 原型）。
-/docs/compose/foray-design/
-
-# 商店提交文案与清单：与 `tools/store/` 同属发布物料，随版本变动，不入库。
-# `tools/store/whats-new-*.md` 就是该目录 README 里说的「每次提交都要换」的那份，
-# 此前只排除了 docs/compose 那一侧的副本，这一侧漏了。
-tools/store/whats-new-*.md
-/docs/compose/ms-store-checklist.md
-/docs/compose/ms-store-listing-en.md
-/docs/compose/ms-store-listing-zh.md
-
-# Java ↔ Bedrock 的设计草稿（该功能仍为实验性，未随包发布为规范）。
-/docs/compose/spec/java-to-bedrock-conversion.md
-
-# `target-tmp/`：调试构建残留（约 1.2 GB / 4483 文件）。
+# docs/ 下全部是入库文档（扁平目录）；过程稿 / 设计草稿 / 审阅稿放在 _local/vibe/（已忽略）
+# 调试构建残留
 /target-tmp/

@@ -65,4 +65,4 @@ OptiFine CIT 的贴图搜索顺序按老包写法惯例实现（同目录相对�
 
 ---
 
-完整变更记录见 [CHANGELOG.md](../../CHANGELOG.md)。
+完整变更记录见 [CHANGELOG.md](../CHANGELOG.md)。
