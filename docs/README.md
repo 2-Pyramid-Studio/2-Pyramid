@@ -26,6 +26,7 @@
 
 GitHub Release 正文（发布工作流读取）：
 
+- [news-2.206.0.md](./news-2.206.0.md)
 - [news-2.205.0.md](./news-2.205.0.md)
 - [news-2.204.0.md](./news-2.204.0.md)
 - [news-2.203.0.md](./news-2.203.0.md)

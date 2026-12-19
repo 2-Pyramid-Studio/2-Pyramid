@@ -1,7 +1,7 @@
 {
   "name": "2-pyramid",
   "private": true,
-  "version": "2.205.0",
+  "version": "2.206.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
