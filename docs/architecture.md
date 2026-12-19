@@ -70,7 +70,7 @@
 
 ```
 预检（version_converter）  解压 → Bedrock 探测 → 目录规整 → 读源格式 → 只读结构分析
-计划（Scheduler::plan）    版本图 BFS → 边上的任务名（去重、保序）→ 开关过滤 → 条件注入
+计划（Scheduler::plan）    版本图 BFS → 边上的任务名（去重、保序）→ 开关过滤 → 静态条件注入
 执行（native_run）         前置批 → 按 tier 切段：并行批算层 → 串行任务 → 提交
 收尾                       延迟删除 / 整棵删除开关 → cut_gui 直连步骤 → tail（pack.mcmeta）→ 输出
 后处理（仅 Bedrock 目标）  j2b 边任务 → 重打包 .mcpack
@@ -100,6 +100,10 @@
   从源版本做 BFS，用 `parent` 回溯出 `(from, to)` 边序列；不可达返回 `EngineError::PathNotFound`。
 - `get_tasks_for_path_with_rules`：按边顺序取该边登记的任务名，`seen` 去重并保持首次出现顺序；
   另有一条特例——边 `(9, 12)` 且目标版本 > 15 时不选 `fix_tabs`。
+- **目标内容迁移不按边绑定**：`native_run::inject_target_content_tasks` 只读源/目标版本和用户开关，
+  静态补上 `generate_item_definitions`（目标 ≥46）和 `generate_cit_item_definitions`（目标 ≥55 且开启 CIT）。
+  这样源包即使已经越过挂载边，只要仍带旧 `overrides` / CIT 也会被处理；规划器不扫描包内容，
+  是否真的有输入由任务运行时用索引查询自检。
 - `Scheduler::plan(source, target)` 是**生产驱动取任务顺序的唯一来源**（只选名字，不执行）。
 - `execute_version_conversion` 把选中的任务按 tier 分桶依次执行（Eraser → Architect → Surgeon → Closure）：
   Architect / Surgeon 段内先把 `TaskType::Parallel` 的任务用 rayon 并发跑，再串行跑 `Exclusive` / `Hybrid`；
@@ -131,7 +135,7 @@
   （`PilotFn`），`Outcome` 携带 `changed` / `skipped` / `notes` / `deferred_removals`。
 - `native_run.rs::run_native(input, workdir, output, opts, tail)` 是驱动：
   1. 打开 `Pack`（zip 或目录），并在管线开始时就把 `pack.mcmeta` 钉成目标格式（任务读到的目标格式因此恒等于传入值）；
-  2. `Scheduler::plan` → `plan_task_enabled` 按用户开关过滤 → `inject_hygiene_tasks` / `inject_legacy_models_task` 按条件注入；
+  2. `Scheduler::plan` → `plan_task_enabled` 按用户开关过滤 → `inject_hygiene_tasks` / `inject_legacy_models_task` / `inject_target_content_tasks` 按静态条件注入（不读包内容）；
   3. **前置批**：Eraser 级任务与 `EARLY_NATIVES` 名单里的任务先于计划槽位执行；
   4. 其余任务按 tier 段执行：并行批用 rayon **只并发算层**（`build_layer_for_task` 只读 `&Pack`），
      再由 `apply_parallel_layers` **按计划顺序串行落盘并 `pack.commit`**，因此产物与逐任务串行执行一致；
@@ -146,6 +150,9 @@
   `MixedRunOptions::strict_scopes`（默认开）越界即失败，否则记进报告。
 - **阶段一致性**：原生任务声明的 `tier` 必须与 `task_registry::tier_of` 一致，不一致直接报错（阶段决定相对位置）。
 - **确定性提交**：层合并顺序 == 提交顺序 == 计划顺序；并行只发生在算层阶段；序列化顺序由 `OrderPolicy` 固定。
+- **不覆盖作者内容**：Architect 生成器在写入每个目标图片（及其 `.mcmeta`）前检查目标是否已存在；
+  已存在的目标逐项跳过并计入 `Outcome::skipped`，其余缺失目标仍正常生成。检查走 `Tx::exists`
+  的路径索引查询，不预扫描包、不解码目标图片。
 - **目录镜像契约**（仅 `Output::Dir`）：`check_layer_materialized` 校验层写出的文件确实已落到 workdir，漏写会自报任务名与路径。
 - **闸门**：`2-pyramid.exe --pack-diff <A> <B> [--strict] [--json]`（`pack::diff::diff_containers`）。
   内容级分 `identical` / `encoding-only` / `json-equivalent` / `CONTENT-DIFF` / `only-in-A` / `only-in-B`；

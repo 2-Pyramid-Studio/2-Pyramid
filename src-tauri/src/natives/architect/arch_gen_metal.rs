@@ -12,17 +12,15 @@
         src: &str,
         dst: &str,
         img: &RgbaImage,
-    ) -> Result<(), AromError> {
-        tx.put_image(dst, img)?;
+    ) -> Result<bool, AromError> {
+        if !put_image_if_absent(tx, dst, img)? {
+            return Ok(false);
+        }
         if let Some(dir) = parent_of(dst) {
             tx.mkdir(dir)?;
         }
-        let meta = format!("{src}.mcmeta");
-        if tx.exists(&meta) {
-            let bytes = tx.read(&meta)?.unwrap_or_default();
-            tx.put(&format!("{dst}.mcmeta"), bytes)?;
-        }
-        Ok(())
+        copy_sidecar_if_absent(tx, src, dst)?;
+        Ok(true)
     }
 
     fn parent_of(path: &str) -> Option<&str> {
@@ -71,14 +69,28 @@
                 return Ok(Outcome::default());
             }
             let dst = format!("{ITEM}/copper_ingot.png");
+            if tx.exists(&dst) {
+                return Ok(Outcome {
+                    skipped: 1,
+                    notes: vec!["target copper_ingot.png exists; skipped".into()],
+                    ..Outcome::default()
+                });
+            }
             let mut img: RgbaImage = (*tx.image(&src)?).clone();
             adjust_copper_color(&mut img);
-            write_with_sidecar(tx, &src, &dst, &img)?;
-            Ok(Outcome {
-                changed: 1,
-                notes: vec![format!("iron_ingot.png -> copper_ingot.png")],
-                ..Outcome::default()
-            })
+            if write_with_sidecar(tx, &src, &dst, &img)? {
+                Ok(Outcome {
+                    changed: 1,
+                    notes: vec![format!("iron_ingot.png -> copper_ingot.png")],
+                    ..Outcome::default()
+                })
+            } else {
+                Ok(Outcome {
+                    skipped: 1,
+                    notes: vec!["target copper_ingot.png exists; skipped".into()],
+                    ..Outcome::default()
+                })
+            }
         }
 
         pub fn block_decl() -> TaskDecl {
@@ -93,10 +105,8 @@
             if !tx.exists(&src) {
                 return Ok(Outcome::default());
             }
-            let dst = format!("{BLOCK}/copper_block.png");
             let mut copper: RgbaImage = (*tx.image(&src)?).clone();
             adjust_copper_color(&mut copper);
-            write_with_sidecar(tx, &src, &dst, &copper)?;
 
             // 三个阶段变体：每个都是「铜块像素再按固定配方混色」，逐条照抄
             let mix = |img: &RgbaImage, r: (f32, f32), g: (f32, f32), b: (f32, f32)| {
@@ -122,30 +132,26 @@
                 pixel[1] = 210;
                 pixel[2] = 210;
             }
+            let mut outcome = Outcome::default();
             for (name, img) in [
+                ("copper_block.png", &copper),
                 ("exposed_copper.png", &exposed),
                 ("weathered_copper.png", &weathered),
                 ("oxidized_copper.png", &oxidized),
             ] {
-                tx.put_image(&format!("{BLOCK}/{name}"), img)?;
-            }
-            let meta = format!("{src}.mcmeta");
-            if tx.exists(&meta) {
-                let bytes = tx.read(&meta)?.unwrap_or_default();
-                for name in [
-                    "copper_block.png",
-                    "exposed_copper.png",
-                    "weathered_copper.png",
-                    "oxidized_copper.png",
-                ] {
-                    tx.put(&format!("{BLOCK}/{name}.mcmeta"), bytes.clone())?;
+                let dst = format!("{BLOCK}/{name}");
+                if write_with_sidecar(tx, &src, &dst, img)? {
+                    outcome.changed += 1;
+                } else {
+                    outcome.skipped += 1;
                 }
             }
-            Ok(Outcome {
-                changed: 4,
-                notes: vec!["iron_block.png -> copper_block + 3 oxidation stages".into()],
-                ..Outcome::default()
-            })
+            if outcome.changed > 0 {
+                outcome
+                    .notes
+                    .push("iron_block.png -> copper_block + 3 oxidation stages".into());
+            }
+            Ok(outcome)
         }
 
         pub fn tools_decl() -> TaskDecl {
@@ -158,6 +164,11 @@
         pub fn tools(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
             let mut outcome = Outcome::default();
             for item in TOOL_ITEMS {
+                let dst = format!("{ITEM}/copper_{item}.png");
+                if tx.exists(&dst) {
+                    outcome.skipped += 1;
+                    continue;
+                }
                 let mut candidates = vec![format!("{ITEM}/iron_{item}.png")];
                 candidates.extend(
                     TOOL_MATERIALS
@@ -168,9 +179,11 @@
                     continue;
                 };
                 adjust_copper_color(&mut img);
-                let dst = format!("{ITEM}/copper_{item}.png");
-                write_with_sidecar(tx, &src, &dst, &img)?;
-                outcome.changed += 1;
+                if write_with_sidecar(tx, &src, &dst, &img)? {
+                    outcome.changed += 1;
+                } else {
+                    outcome.skipped += 1;
+                }
             }
             Ok(outcome)
         }
@@ -185,6 +198,11 @@
         pub fn armor(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
             let mut outcome = Outcome::default();
             for layer in ARMOR_FILES {
+                let dst = format!("{ARMOR}/copper_{layer}.png");
+                if tx.exists(&dst) {
+                    outcome.skipped += 1;
+                    continue;
+                }
                 let mut candidates = vec![format!("{ARMOR}/iron_{layer}.png")];
                 candidates.extend(
                     ARMOR_MATERIALS
@@ -195,8 +213,11 @@
                     continue;
                 };
                 adjust_copper_color(&mut img);
-                tx.put_image(&format!("{ARMOR}/copper_{layer}.png"), &img)?;
-                outcome.changed += 1;
+                if put_image_if_absent(tx, &dst, &img)? {
+                    outcome.changed += 1;
+                } else {
+                    outcome.skipped += 1;
+                }
             }
             Ok(outcome)
         }
@@ -231,14 +252,28 @@
                 return Ok(Outcome::default());
             }
             let dst = format!("{BLOCK}/netherite_block.png");
+            if tx.exists(&dst) {
+                return Ok(Outcome {
+                    skipped: 1,
+                    notes: vec!["target netherite_block.png exists; skipped".into()],
+                    ..Outcome::default()
+                });
+            }
             let mut img: RgbaImage = (*tx.image(&src)?).clone();
             apply_netherite_transform(&mut img);
-            write_with_sidecar(tx, &src, &dst, &img)?;
-            Ok(Outcome {
-                changed: 1,
-                notes: vec!["diamond_block.png -> netherite_block.png".into()],
-                ..Outcome::default()
-            })
+            if write_with_sidecar(tx, &src, &dst, &img)? {
+                Ok(Outcome {
+                    changed: 1,
+                    notes: vec!["diamond_block.png -> netherite_block.png".into()],
+                    ..Outcome::default()
+                })
+            } else {
+                Ok(Outcome {
+                    skipped: 1,
+                    notes: vec!["target netherite_block.png exists; skipped".into()],
+                    ..Outcome::default()
+                })
+            }
         }
 
         pub fn ingot_decl() -> TaskDecl {
@@ -254,14 +289,28 @@
                 return Ok(Outcome::default());
             }
             let dst = format!("{ITEM}/netherite_ingot.png");
+            if tx.exists(&dst) {
+                return Ok(Outcome {
+                    skipped: 1,
+                    notes: vec!["target netherite_ingot.png exists; skipped".into()],
+                    ..Outcome::default()
+                });
+            }
             let mut img: RgbaImage = (*tx.image(&src)?).clone();
             apply_netherite_transform(&mut img);
-            write_with_sidecar(tx, &src, &dst, &img)?;
-            Ok(Outcome {
-                changed: 1,
-                notes: vec!["gold_ingot.png -> netherite_ingot.png".into()],
-                ..Outcome::default()
-            })
+            if write_with_sidecar(tx, &src, &dst, &img)? {
+                Ok(Outcome {
+                    changed: 1,
+                    notes: vec!["gold_ingot.png -> netherite_ingot.png".into()],
+                    ..Outcome::default()
+                })
+            } else {
+                Ok(Outcome {
+                    skipped: 1,
+                    notes: vec!["target netherite_ingot.png exists; skipped".into()],
+                    ..Outcome::default()
+                })
+            }
         }
 
         pub fn tools_decl() -> TaskDecl {
@@ -274,24 +323,38 @@
         pub fn tools(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
             let mut outcome = Outcome::default();
             for item in TOOL_ITEMS {
+                let dst = format!("{ITEM}/netherite_{item}.png");
+                if tx.exists(&dst) {
+                    outcome.skipped += 1;
+                    continue;
+                }
                 let src = format!("{ITEM}/diamond_{item}.png");
                 if !tx.exists(&src) {
                     continue;
                 }
                 let mut img: RgbaImage = (*tx.image(&src)?).clone();
                 apply_netherite_transform(&mut img);
-                let dst = format!("{ITEM}/netherite_{item}.png");
-                write_with_sidecar(tx, &src, &dst, &img)?;
-                outcome.changed += 1;
+                if write_with_sidecar(tx, &src, &dst, &img)? {
+                    outcome.changed += 1;
+                } else {
+                    outcome.skipped += 1;
+                }
             }
             let arrow = format!("{ITEM}/arrow.png");
+            let spectral = format!("{ITEM}/spectral_arrow.png");
             if tx.exists(&arrow) {
-                let mut img: RgbaImage = (*tx.image(&arrow)?).clone();
-                apply_spectral_arrow_transform(&mut img);
-                let dst = format!("{ITEM}/spectral_arrow.png");
-                write_with_sidecar(tx, &arrow, &dst, &img)?;
-                outcome.changed += 1;
-                outcome.notes.push("arrow.png -> spectral_arrow.png".into());
+                if tx.exists(&spectral) {
+                    outcome.skipped += 1;
+                } else {
+                    let mut img: RgbaImage = (*tx.image(&arrow)?).clone();
+                    apply_spectral_arrow_transform(&mut img);
+                    if write_with_sidecar(tx, &arrow, &spectral, &img)? {
+                        outcome.changed += 1;
+                        outcome.notes.push("arrow.png -> spectral_arrow.png".into());
+                    } else {
+                        outcome.skipped += 1;
+                    }
+                }
             }
             Ok(outcome)
         }
@@ -306,14 +369,22 @@
         pub fn armor(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
             let mut outcome = Outcome::default();
             for layer in ARMOR_FILES {
+                let dst = format!("{ARMOR}/netherite_{layer}.png");
+                if tx.exists(&dst) {
+                    outcome.skipped += 1;
+                    continue;
+                }
                 let src = format!("{ARMOR}/diamond_{layer}.png");
                 if !tx.exists(&src) {
                     continue;
                 }
                 let mut img: RgbaImage = (*tx.image(&src)?).clone();
                 apply_netherite_transform(&mut img);
-                tx.put_image(&format!("{ARMOR}/netherite_{layer}.png"), &img)?;
-                outcome.changed += 1;
+                if put_image_if_absent(tx, &dst, &img)? {
+                    outcome.changed += 1;
+                } else {
+                    outcome.skipped += 1;
+                }
             }
             Ok(outcome)
         }

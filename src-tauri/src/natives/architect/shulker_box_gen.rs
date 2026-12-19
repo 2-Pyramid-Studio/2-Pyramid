@@ -30,6 +30,14 @@
         if !tx.exists(GENERIC) {
             return Ok(Outcome::default());
         }
+        let target = format!("{CONTAINER}/shulker_box.png");
+        if tx.exists(&target) {
+            return Ok(Outcome {
+                skipped: 1,
+                notes: vec!["target shulker_box.png exists; skipped".into()],
+                ..Outcome::default()
+            });
+        }
         let img: RgbaImage = (*tx.image(GENERIC)?).clone();
         let (width, height) = img.dimensions();
         if width == 0 || height == 0 {
@@ -67,7 +75,7 @@
         }
 
         tx.mkdir(CONTAINER)?;
-        tx.put_image(&format!("{CONTAINER}/shulker_box.png"), &new_img)?;
+        tx.put_image(&target, &new_img)?;
         Ok(Outcome {
             changed: 1,
             notes: vec!["generic_54.png -> shulker_box.png".into()],

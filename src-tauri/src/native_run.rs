@@ -535,6 +535,11 @@ where
     // 放在纹理卫生之后、同一个注入点：注入任务同样进入 `native_placements`/report 口径。
     inject_legacy_models_task(&mut plan, opts);
 
+    // 目标需要的迁移任务不再只依赖“是否经过某条版本边”：源包可能已经越过了
+    // 注册那条边，却仍带着旧 overrides / CIT。这里只按源/目标和开关静态判定，
+    // 不读包内容；任务自身在运行时做存在性自检。
+    inject_target_content_tasks(&mut plan, opts);
+
     // `target_path.file_stem()`（`target_path` 即输入包）。这样 Bedrock 任务在两条路径上
     // 看到同一个包名，产出的 `.mcpack` 文件名一致。
     let pack_name = input
@@ -1107,6 +1112,36 @@ fn inject_legacy_models_task(plan: &mut Vec<String>, opts: &MixedRunOptions) {
         source,
         target
     );
+}
+
+/// **目标内容迁移 → 静态计划注入**（物品定义 / CIT）。
+///
+/// 两个任务原先只挂在 `(42,46)` / `(46,55)` 两条边上，因此源包一旦已经越过那条边，
+/// 即使仍带着旧 `overrides` 或 CIT 文件，也不会被选中。它们的真实需求是“目标支持且
+/// 用户开启”，与源包从哪条边进入无关。这里只读版本号与用户开关，不扫描包；是否真有
+/// 待迁移内容由任务在运行时探测。
+fn inject_target_content_tasks(plan: &mut Vec<String>, opts: &MixedRunOptions) {
+    let source = opts.source_version;
+    let target = opts.target_version;
+    if target <= source || target >= 1000 {
+        return;
+    }
+    if opts.convert_item_definitions && target >= 46 {
+        insert_task_by_tier_once(plan, "generate_item_definitions", Tier::Architect);
+    }
+    if opts.convert_cit && !opts.delete_cit && target >= 55 {
+        if !plan.iter().any(|name| name == "generate_cit_item_definitions") {
+            plan.push("generate_cit_item_definitions".into());
+        }
+    }
+}
+
+/// 去重后按阶段插入；已有同名任务时不改变计划。
+fn insert_task_by_tier_once(plan: &mut Vec<String>, name: &str, tier: Tier) {
+    if plan.iter().any(|existing| existing == name) {
+        return;
+    }
+    insert_task_by_tier(plan, name, tier);
 }
 
 /// 把注入任务插到**第一个 tier 不低于它的原计划任务之前**，随后保持原计划任务的
@@ -2643,6 +2678,72 @@ mod tests {
         inject_hygiene_tasks(&mut plan, &default_opts);
         inject_legacy_models_task(&mut plan, &default_opts);
         assert!(!plan.iter().any(|n| n == task), "默认 opts 不该注入：{plan:?}");
+    }
+
+    /// 目标内容迁移只由版本与用户开关决定，不读包；并且已有任务不得重复。
+    #[test]
+    fn target_content_injection_is_static_and_deduped() {
+        let base = ["adapt_java_shaders", "generate_poplar_planks"];
+        let plan_for = |source: u32, target: u32, item: bool, cit: bool| {
+            let opts = MixedRunOptions {
+                source_version: source,
+                target_version: target,
+                convert_item_definitions: item,
+                convert_cit: cit,
+                ..MixedRunOptions::default()
+            };
+            let mut plan: Vec<String> = base.iter().map(|s| s.to_string()).collect();
+            inject_target_content_tasks(&mut plan, &opts);
+            plan
+        };
+
+        assert_eq!(
+            plan_for(75, 104, true, true),
+            vec![
+                "generate_item_definitions",
+                "adapt_java_shaders",
+                "generate_poplar_planks",
+                "generate_cit_item_definitions",
+            ],
+            "源包已越过挂载边时仍应补上目标迁移任务，且物品定义在 Surgeon 之前、CIT 在末尾"
+        );
+
+        // 已越过的源（55→104）与更早的源走同一条件，不依赖经过 42→46 / 46→55。
+        assert!(plan_for(55, 104, true, true).contains(&"generate_item_definitions".to_string()));
+        assert!(plan_for(55, 104, true, true).contains(&"generate_cit_item_definitions".to_string()));
+
+        // 同版本、降级、Bedrock、开关关闭都不注入。
+        for (source, target, item, cit) in [
+            (104u32, 104u32, true, true),
+            (104, 97, true, true),
+            (104, 1000, true, true),
+            (55, 104, false, false),
+        ] {
+            let plan = plan_for(source, target, item, cit);
+            assert_eq!(plan, base, "{source}→{target} 不应注入：{plan:?}");
+        }
+
+        // 删除优先于 CIT 转换，已存在的任务也不重复。
+        let opts = MixedRunOptions {
+            source_version: 55,
+            target_version: 104,
+            convert_cit: true,
+            delete_cit: true,
+            ..MixedRunOptions::default()
+        };
+        let mut plan: Vec<String> = vec![
+            "generate_item_definitions".into(),
+            "generate_cit_item_definitions".into(),
+        ];
+        inject_target_content_tasks(&mut plan, &opts);
+        assert_eq!(
+            plan,
+            vec![
+                "generate_item_definitions".to_string(),
+                "generate_cit_item_definitions".to_string(),
+            ],
+            "已有任务不能重复，delete_cit 不应追加 CIT"
+        );
     }
 
     /// **A1 始终注入、最先执行，且不改变正常 PNG 的字节。**

@@ -19,6 +19,40 @@ pub struct Outcome {
     pub deferred_removals: Vec<String>,
 }
 
+/// 目标已存在时不覆盖，返回是否实际写入。
+fn put_if_absent(tx: &mut Tx<'_>, path: &str, bytes: &[u8]) -> Result<bool, AromError> {
+    if tx.exists(path) {
+        return Ok(false);
+    }
+    tx.put(path, bytes.to_vec())?;
+    Ok(true)
+}
+
+/// 目标已存在时不覆盖，返回是否实际写入。
+fn put_image_if_absent(
+    tx: &mut Tx<'_>,
+    path: &str,
+    img: &RgbaImage,
+) -> Result<bool, AromError> {
+    if tx.exists(path) {
+        return Ok(false);
+    }
+    tx.put_image(path, img)?;
+    Ok(true)
+}
+
+/// 只在源有 `.mcmeta` 且目标尚未存在时复制；返回是否实际写入。
+fn copy_sidecar_if_absent(tx: &mut Tx<'_>, src: &str, dst: &str) -> Result<bool, AromError> {
+    let src_meta = format!("{src}.mcmeta");
+    let dst_meta = format!("{dst}.mcmeta");
+    if !tx.exists(&src_meta) || tx.exists(&dst_meta) {
+        return Ok(false);
+    }
+    let bytes = tx.read(&src_meta)?.unwrap_or_default();
+    tx.put(&dst_meta, bytes)?;
+    Ok(true)
+}
+
 /// 只登记延迟删除；真正删除由驱动在清理点统一应用。
 fn defer_remove_if_present(tx: &Tx<'_>, path: &str) -> Result<Outcome, AromError> {
     if !tx.has_prefix(path)? {
@@ -253,4 +287,294 @@ pub fn all() -> Vec<(&'static str, TaskDecl, PilotFn)> {
         ),
         ("animated", animated::decl(), animated::run as PilotFn),
     ]
+}
+
+#[cfg(test)]
+mod overwrite_guard_tests {
+    use super::*;
+    use crate::arom::{Pack, SafeLimits};
+    use std::path::Path;
+
+    fn png(color: [u8; 4], size: (u32, u32)) -> Vec<u8> {
+        let img = RgbaImage::from_pixel(size.0, size.1, image::Rgba(color));
+        let mut buf = Vec::new();
+        image::DynamicImage::ImageRgba8(img)
+            .write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png)
+            .expect("encode png");
+        buf
+    }
+
+    fn write(dir: &Path, rel: &str, bytes: &[u8]) {
+        let path = dir.join(rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).expect("mkdir");
+        }
+        std::fs::write(path, bytes).expect("write fixture");
+    }
+
+    fn run_task(dir: &Path, task: PilotFn) -> (Outcome, Pack) {
+        let mut pack =
+            Pack::open_dir(dir, &SafeLimits::preserving_current(), None).expect("open fixture");
+        let mut tx = pack.tx("overwrite-guard-test");
+        let outcome = task(&mut tx).expect("run task");
+        let layer = tx.into_layer();
+        pack.commit(layer);
+        (outcome, pack)
+    }
+
+    fn read(pack: &Pack, rel: &str) -> Vec<u8> {
+        pack.view()
+            .read(rel)
+            .expect("read")
+            .unwrap_or_else(|| panic!("missing `{rel}`"))
+    }
+
+    fn exists(pack: &Pack, rel: &str) -> bool {
+        pack.view().resolve(rel).is_some()
+    }
+
+    #[test]
+    fn furnace_skips_existing_targets_but_generates_missing_ones() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let furnace = png([10, 20, 30, 255], (16, 16));
+        let custom = png([200, 100, 50, 255], (16, 16));
+        write(dir.path(), "assets/minecraft/textures/gui/container/furnace.png", &furnace);
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/container/blast_furnace.png",
+            &custom,
+        );
+
+        let (outcome, pack) = run_task(dir.path(), arch_gen::furnace::run);
+        assert_eq!(outcome.changed, 1);
+        assert_eq!(outcome.skipped, 1);
+        assert_eq!(
+            read(&pack, "assets/minecraft/textures/gui/container/blast_furnace.png"),
+            custom,
+            "已有目标不能被覆盖"
+        );
+        assert_eq!(
+            read(&pack, "assets/minecraft/textures/gui/container/smoker.png"),
+            furnace,
+            "缺失的目标仍应生成"
+        );
+    }
+
+    #[test]
+    fn boat_skips_existing_variants_and_existing_spruce_rename() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let boat = png([10, 20, 30, 255], (16, 16));
+        let custom = png([200, 100, 50, 255], (16, 16));
+        write(dir.path(), "assets/minecraft/textures/items/boat.png", &boat);
+        write(dir.path(), "assets/minecraft/textures/items/oak_boat.png", &custom);
+        write(dir.path(), "assets/minecraft/textures/items/spruce_boat.png", &custom);
+
+        let (outcome, pack) = run_task(dir.path(), arch_gen::boat::run);
+        assert_eq!(outcome.skipped, 2);
+        assert_eq!(
+            read(&pack, "assets/minecraft/textures/items/oak_boat.png"),
+            custom
+        );
+        assert_eq!(
+            read(&pack, "assets/minecraft/textures/items/spruce_boat.png"),
+            custom,
+            "已有云杉船不能被旧 boat.png 改名覆盖"
+        );
+        assert!(exists(&pack, "assets/minecraft/textures/items/boat.png"));
+        assert!(exists(&pack, "assets/minecraft/textures/items/birch_boat.png"));
+    }
+
+    #[test]
+    fn fish_bucket_skips_existing_target() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let water = png([10, 20, 30, 255], (16, 16));
+        let custom = png([200, 100, 50, 255], (8, 8));
+        write(dir.path(), "assets/minecraft/textures/item/water_bucket.png", &water);
+        write(
+            dir.path(),
+            "assets/minecraft/textures/item/pufferfish_bucket.png",
+            &custom,
+        );
+
+        let (outcome, pack) = run_task(dir.path(), arch_gen2::fish_bucket::run);
+        assert_eq!(outcome.skipped, 1);
+        assert_eq!(outcome.changed, 5);
+        assert_eq!(
+            read(&pack, "assets/minecraft/textures/item/pufferfish_bucket.png"),
+            custom
+        );
+        assert!(exists(&pack, "assets/minecraft/textures/item/cod_bucket.png"));
+    }
+
+    #[test]
+    fn sidecar_writes_are_skipped_per_target() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = png([10, 20, 30, 255], (16, 16));
+        let custom = png([200, 100, 50, 255], (16, 16));
+        write(dir.path(), "assets/minecraft/textures/item/iron_ingot.png", &source);
+        write(
+            dir.path(),
+            "assets/minecraft/textures/item/iron_ingot.png.mcmeta",
+            b"{\"source\":1}",
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/textures/item/copper_ingot.png",
+            &custom,
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/textures/item/copper_ingot.png.mcmeta",
+            b"{\"source\":2}",
+        );
+
+        let (outcome, pack) = run_task(dir.path(), arch_gen_metal::copper::ingot);
+        assert_eq!(outcome.skipped, 1);
+        assert_eq!(
+            read(&pack, "assets/minecraft/textures/item/copper_ingot.png"),
+            custom
+        );
+        assert_eq!(
+            read(&pack, "assets/minecraft/textures/item/copper_ingot.png.mcmeta"),
+            b"{\"source\":2}".to_vec()
+        );
+    }
+
+    #[test]
+    fn planks_potion_shulker_and_snow_bucket_all_preserve_existing_targets() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = png([10, 20, 30, 255], (16, 16));
+        let custom = png([200, 100, 50, 255], (16, 16));
+
+        write(dir.path(), "assets/minecraft/textures/block/oak_planks.png", &source);
+        write(dir.path(), "assets/minecraft/textures/block/oak_log.png", &source);
+        write(dir.path(), "assets/minecraft/textures/block/oak_log_top.png", &source);
+        write(
+            dir.path(),
+            "assets/minecraft/textures/block/pale_oak_planks.png",
+            &custom,
+        );
+        let (_, pack) = run_task(dir.path(), arch_gen_planks::pale::run);
+        assert_eq!(
+            read(&pack, "assets/minecraft/textures/block/pale_oak_planks.png"),
+            custom
+        );
+        assert!(exists(&pack, "assets/minecraft/textures/block/pale_oak_log.png"));
+
+        write(dir.path(), "assets/minecraft/textures/items/potion.png", &source);
+        write(
+            dir.path(),
+            "assets/minecraft/textures/items/potion_bottle_drinkable.png",
+            &source,
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/textures/items/lingering_potion.png",
+            &custom,
+        );
+        let (outcome, pack) = run_task(dir.path(), potion_lingering_gen::run);
+        assert_eq!(outcome.skipped, 1);
+        assert_eq!(outcome.changed, 1);
+        assert_eq!(
+            read(&pack, "assets/minecraft/textures/items/lingering_potion.png"),
+            custom
+        );
+
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/container/generic_54.png",
+            &source,
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/container/shulker_box.png",
+            &custom,
+        );
+        let (outcome, pack) = run_task(dir.path(), shulker_box_gen::run);
+        assert_eq!(outcome.skipped, 1);
+        assert_eq!(
+            read(&pack, "assets/minecraft/textures/gui/container/shulker_box.png"),
+            custom
+        );
+
+        write(
+            dir.path(),
+            "assets/minecraft/textures/item/milk_bucket.png",
+            &source,
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/textures/item/powder_snow_bucket.png",
+            &custom,
+        );
+        let (outcome, pack) = run_task(dir.path(), arch_gen3::snow_bucket::run);
+        assert_eq!(outcome.skipped, 1);
+        assert_eq!(
+            read(&pack, "assets/minecraft/textures/item/powder_snow_bucket.png"),
+            custom
+        );
+    }
+
+    #[test]
+    fn tipped_arrows_skip_when_both_targets_exist() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = png([10, 20, 30, 255], (16, 16));
+        let custom = png([200, 100, 50, 255], (16, 16));
+        write(
+            dir.path(),
+            "assets/minecraft/textures/items/arrow.png",
+            &source,
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/textures/items/tipped_arrow_base.png",
+            &custom,
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/textures/items/tipped_arrow_head.png",
+            &custom,
+        );
+
+        let (outcome, pack) = run_task(dir.path(), arch_gen3::tipped_arrows::run);
+        assert_eq!(outcome.skipped, 2);
+        assert_eq!(
+            read(
+                &pack,
+                "assets/minecraft/textures/items/tipped_arrow_base.png"
+            ),
+            custom
+        );
+        assert_eq!(
+            read(
+                &pack,
+                "assets/minecraft/textures/items/tipped_arrow_head.png"
+            ),
+            custom
+        );
+    }
+
+    #[test]
+    fn smithing_ui_skips_existing_target_before_any_image_work() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = png([10, 20, 30, 255], (256, 256));
+        let custom = png([200, 100, 50, 255], (256, 256));
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/container/anvil.png",
+            &source,
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/container/smithing.png",
+            &custom,
+        );
+
+        let (outcome, pack) = run_task(dir.path(), arch_gen2::smithing::run);
+        assert_eq!(outcome.skipped, 1);
+        assert_eq!(
+            read(&pack, "assets/minecraft/textures/gui/container/smithing.png"),
+            custom
+        );
+    }
 }

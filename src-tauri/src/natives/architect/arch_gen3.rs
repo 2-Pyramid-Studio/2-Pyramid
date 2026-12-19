@@ -81,8 +81,13 @@
                             })?
                             .to_rgba8();
                         let standby = overlay_pair(&base_img, &bow_img);
-                        tx.put_image(&format!("{ITEM}/crossbow_standby.png"), &standby)?;
-                        outcome.changed += 1;
+                        let target = format!("{ITEM}/crossbow_standby.png");
+                        if tx.exists(&target) {
+                            outcome.skipped += 1;
+                        } else {
+                            tx.put_image(&target, &standby)?;
+                            outcome.changed += 1;
+                        }
                     }
                 }
             }
@@ -110,39 +115,52 @@
                             }
                             let bow_img: RgbaImage = (*tx.image(&bow_path)?).clone();
                             let output_path = format!("{ITEM}/{crossbow_file}");
+                            if tx.exists(&output_path) {
+                                outcome.skipped += 1;
+                                continue;
+                            }
                             tx.put_image(&output_path, &overlay_pair(&base_img, &bow_img))?;
                             outcome.changed += 1;
 
                             if *crossbow_file == "crossbow_arrow.png" {
                                 // crossbow_firework，再看 firework 覆盖图是否存在
                                 let firework_path = format!("{ITEM}/crossbow_firework.png");
-                                let arrow_img: RgbaImage = (*tx.image(&output_path)?).clone();
-                                let mut firework_img = arrow_img.clone();
-                                tx.put_image(&firework_path, &firework_img)?;
-                                let overlay_path = crossbow_dir.join(format!(
-                                    "crossbow_firework_{}.png",
-                                    sample.width()
-                                ));
-                                if overlay_path.exists() {
-                                    let mut overlay_img = image::open(&overlay_path)
-                                        .map_err(|e| {
-                                            AromError::io(format!(
-                                                "failed to open {}: {}",
-                                                overlay_path.display(),
-                                                e
-                                            ))
-                                        })?
-                                        .to_rgba8();
-                                    if overlay_img.dimensions() != firework_img.dimensions() {
-                                        overlay_img = imageops::resize(
-                                            &overlay_img,
-                                            firework_img.width(),
-                                            firework_img.height(),
-                                            imageops::FilterType::Triangle,
-                                        );
-                                    }
-                                    imageops::overlay(&mut firework_img, &overlay_img, 0, 0);
+                                if tx.exists(&firework_path) {
+                                    outcome.skipped += 1;
+                                } else {
+                                    let arrow_img: RgbaImage = (*tx.image(&output_path)?).clone();
+                                    let mut firework_img = arrow_img.clone();
                                     tx.put_image(&firework_path, &firework_img)?;
+                                    let overlay_path = crossbow_dir.join(format!(
+                                        "crossbow_firework_{}.png",
+                                        sample.width()
+                                    ));
+                                    if overlay_path.exists() {
+                                        let mut overlay_img = image::open(&overlay_path)
+                                            .map_err(|e| {
+                                                AromError::io(format!(
+                                                    "failed to open {}: {}",
+                                                    overlay_path.display(),
+                                                    e
+                                                ))
+                                            })?
+                                            .to_rgba8();
+                                        if overlay_img.dimensions() != firework_img.dimensions() {
+                                            overlay_img = imageops::resize(
+                                                &overlay_img,
+                                                firework_img.width(),
+                                                firework_img.height(),
+                                                imageops::FilterType::Triangle,
+                                            );
+                                        }
+                                        imageops::overlay(
+                                            &mut firework_img,
+                                            &overlay_img,
+                                            0,
+                                            0,
+                                        );
+                                        tx.put_image(&firework_path, &firework_img)?;
+                                    }
                                 }
                             }
                         }
@@ -171,6 +189,15 @@
             if !tx.exists(&arrow) {
                 crate::log_info!("arrow.png not found, skip tipped arrow generation");
                 return Ok(Outcome::default());
+            }
+            let base_target = format!("{ITEMS_LEGACY}/tipped_arrow_base.png");
+            let head_target = format!("{ITEMS_LEGACY}/tipped_arrow_head.png");
+            if tx.exists(&base_target) && tx.exists(&head_target) {
+                return Ok(Outcome {
+                    skipped: 2,
+                    notes: vec!["target tipped arrow images exist; skipped".into()],
+                    ..Outcome::default()
+                });
             }
             let base: RgbaImage = (*tx.image(&arrow)?).clone();
             let size = base.width();
@@ -204,17 +231,28 @@
                     }
                 }
             }
-            tx.put_image(&format!("{ITEMS_LEGACY}/tipped_arrow_base.png"), &base_out)?;
+            let mut outcome = Outcome::default();
+            if put_image_if_absent(tx, &base_target, &base_out)? {
+                outcome.changed += 1;
+            } else {
+                outcome.skipped += 1;
+            }
 
-            let head_bytes = std::fs::read(&head_path)
-                .map_err(|e| AromError::io(format!("read {}: {e}", head_path.display())))?;
-            tx.put(&format!("{ITEMS_LEGACY}/tipped_arrow_head.png"), head_bytes)?;
+            if !tx.exists(&head_target) {
+                let head_bytes = std::fs::read(&head_path)
+                    .map_err(|e| AromError::io(format!("read {}: {e}", head_path.display())))?;
+                tx.put(&head_target, head_bytes)?;
+                outcome.changed += 1;
+            } else {
+                outcome.skipped += 1;
+            }
 
-            Ok(Outcome {
-                changed: 2,
-                notes: vec!["tipped_arrow_base.png + tipped_arrow_head.png".into()],
-                ..Outcome::default()
-            })
+            if outcome.changed > 0 {
+                outcome
+                    .notes
+                    .push("tipped_arrow_base.png + tipped_arrow_head.png".into());
+            }
+            Ok(outcome)
         }
     }
 
@@ -235,13 +273,20 @@
             if !tx.exists(&milk) {
                 return Ok(Outcome::default());
             }
+            let powder = format!("{ITEMS}/powder_snow_bucket.png");
+            if tx.exists(&powder) {
+                return Ok(Outcome {
+                    skipped: 1,
+                    notes: vec!["target powder_snow_bucket.png exists; skipped".into()],
+                    ..Outcome::default()
+                });
+            }
             let base: RgbaImage = (*tx.image(&milk)?).clone();
             let (width, height) = base.dimensions();
             if width != height || width == 0 {
                 return Ok(Outcome::default());
             }
 
-            let powder = format!("{ITEMS}/powder_snow_bucket.png");
             let mut bucket = base.clone();
             tx.put_image(&powder, &bucket)?;
 

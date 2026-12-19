@@ -16,6 +16,7 @@
 
         const CONTAINER: &str = "assets/minecraft/textures/gui/container";
         const ANVIL: &str = "assets/minecraft/textures/gui/container/anvil.png";
+        const SMITHING: &str = "assets/minecraft/textures/gui/container/smithing.png";
 
         /// 旧 `scale_factor`：只认 256/512/1024/2048，其余**整任务跳过**。
         fn scale_factor(size: u32) -> Option<u32> {
@@ -38,6 +39,13 @@
         pub fn run(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
             if !tx.exists(ANVIL) {
                 return Ok(Outcome::default());
+            }
+            if tx.exists(SMITHING) {
+                return Ok(Outcome {
+                    skipped: 1,
+                    notes: vec!["target smithing.png exists; skipped".into()],
+                    ..Outcome::default()
+                });
             }
             let mut img: RgbaImage = (*tx.image(ANVIL)?).clone();
             let (width, height) = img.dimensions();
@@ -86,7 +94,7 @@
             }
 
             tx.mkdir(CONTAINER)?;
-            tx.put_image(&format!("{CONTAINER}/smithing.png"), &img)?;
+            tx.put_image(SMITHING, &img)?;
             Ok(Outcome {
                 changed: 1,
                 notes: vec!["anvil.png -> smithing.png".into()],
@@ -133,6 +141,10 @@
             let mut outcome = Outcome::default();
             for fish in FISH {
                 let output_path = format!("{ITEMS}/{fish}_bucket.png");
+                if tx.exists(&output_path) {
+                    outcome.skipped += 1;
+                    continue;
+                }
                 tx.put_image(&output_path, &base)?;
                 outcome.changed += 1;
 

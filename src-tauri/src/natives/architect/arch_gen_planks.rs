@@ -31,17 +31,13 @@
         brightness: f32,
         saturation: f32,
     ) -> Result<bool, AromError> {
-        if !tx.exists(source) {
+        if !tx.exists(source) || tx.exists(target) {
             return Ok(false);
         }
         let img: RgbaImage = (*tx.image(source)?).clone();
         let adjusted = adjust_hue_brightness(img, hue, brightness, saturation);
         tx.put_image(target, &adjusted)?;
-        let meta = format!("{source}.mcmeta");
-        if tx.exists(&meta) {
-            let bytes = tx.read(&meta)?.unwrap_or_default();
-            tx.put(&format!("{target}.mcmeta"), bytes)?;
-        }
+        copy_sidecar_if_absent(tx, source, target)?;
         Ok(true)
     }
 
@@ -54,18 +50,14 @@
         sat: f32,
     ) -> Result<bool, AromError> {
         let src = format!("{BLOCK}/{source}");
-        if !tx.exists(&src) {
+        let dst = format!("{BLOCK}/{target}");
+        if !tx.exists(&src) || tx.exists(&dst) {
             return Ok(false);
         }
         let img: RgbaImage = (*tx.image(&src)?).clone();
         let out = force_hue_saturation(img, hue, 6.0, sat, 0.22, 0.88);
-        let dst = format!("{BLOCK}/{target}");
         tx.put_image(&dst, &out)?;
-        let meta = format!("{src}.mcmeta");
-        if tx.exists(&meta) {
-            let bytes = tx.read(&meta)?.unwrap_or_default();
-            tx.put(&format!("{dst}.mcmeta"), bytes)?;
-        }
+        copy_sidecar_if_absent(tx, &src, &dst)?;
         Ok(true)
     }
 

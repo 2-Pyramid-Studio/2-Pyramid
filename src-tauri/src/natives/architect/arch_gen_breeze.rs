@@ -37,11 +37,7 @@
             } => force_hue_saturation(img, *hue, 6.0, *sat, *v_min, *v_max),
         };
         tx.put_image(dst, &out)?;
-        let meta = format!("{src}.mcmeta");
-        if tx.exists(&meta) {
-            let bytes = tx.read(&meta)?.unwrap_or_default();
-            tx.put(&format!("{dst}.mcmeta"), bytes)?;
-        }
+        copy_sidecar_if_absent(tx, src, dst)?;
         Ok(true)
     }
 

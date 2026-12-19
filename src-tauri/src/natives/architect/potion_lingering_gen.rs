@@ -31,7 +31,12 @@
         let mut outcome = Outcome::default();
         for (original, new_name) in TARGETS {
             let original_path = format!("{ITEMS}/{original}");
+            let target_path = format!("{ITEMS}/{new_name}");
             if !tx.exists(&original_path) {
+                continue;
+            }
+            if tx.exists(&target_path) {
+                outcome.skipped += 1;
                 continue;
             }
             let mut img: RgbaImage = (*tx.image(&original_path)?).clone();
@@ -48,12 +53,8 @@
             } else {
                 continue;
             }
-            tx.put_image(&format!("{ITEMS}/{new_name}"), &img)?;
-            let meta = format!("{original_path}.mcmeta");
-            if tx.exists(&meta) {
-                let bytes = tx.read(&meta)?.unwrap_or_default();
-                tx.put(&format!("{ITEMS}/{new_name}.mcmeta"), bytes)?;
-            }
+            tx.put_image(&target_path, &img)?;
+            copy_sidecar_if_absent(tx, &original_path, &target_path)?;
             outcome.changed += 1;
         }
         Ok(outcome)

@@ -20,13 +20,23 @@
                 return Ok(Outcome::default());
             }
             let bytes = tx.read(FURNACE)?.unwrap_or_default();
-            tx.put(BLAST, bytes.clone())?;
-            tx.put(SMOKER, bytes)?;
-            Ok(Outcome {
-                changed: 2,
-                notes: vec!["furnace.png -> blast_furnace.png / smoker.png".into()],
-                ..Outcome::default()
-            })
+            let mut outcome = Outcome::default();
+            if put_if_absent(tx, BLAST, &bytes)? {
+                outcome.changed += 1;
+            } else {
+                outcome.skipped += 1;
+            }
+            if put_if_absent(tx, SMOKER, &bytes)? {
+                outcome.changed += 1;
+            } else {
+                outcome.skipped += 1;
+            }
+            if outcome.changed > 0 {
+                outcome
+                    .notes
+                    .push("furnace.png -> blast_furnace.png / smoker.png".into());
+            }
+            Ok(outcome)
         }
     }
 
@@ -62,17 +72,23 @@
             let base: RgbaImage = (*tx.image(BOAT)?).clone();
             let mut outcome = Outcome::default();
             for (name, hue, brightness, saturation) in VARIANTS {
+                let target = format!("{ITEMS}/{name}");
+                if tx.exists(&target) {
+                    outcome.skipped += 1;
+                    continue;
+                }
                 let variant = adjust_hue_brightness(base.clone(), hue, brightness, saturation);
-                tx.put_image(&format!("{ITEMS}/{name}"), &variant)?;
+                tx.put_image(&target, &variant)?;
                 outcome.changed += 1;
             }
             if tx.exists(SPRUCE) {
-                tx.remove(SPRUCE)?;
+                outcome.skipped += 1;
+            } else {
+                let bytes = tx.read(BOAT)?.unwrap_or_default();
+                tx.put(SPRUCE, bytes)?;
+                tx.remove(BOAT)?;
+                outcome.notes.push("boat.png -> spruce_boat.png".into());
             }
-            let bytes = tx.read(BOAT)?.unwrap_or_default();
-            tx.put(SPRUCE, bytes)?;
-            tx.remove(BOAT)?;
-            outcome.notes.push("boat.png -> spruce_boat.png".into());
             Ok(outcome)
         }
     }
