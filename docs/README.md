@@ -5,7 +5,9 @@
 ## 项目与设计
 
 - [architecture.md](./architecture.md) — 转换核心 A-ROM 的对象模型、调度与任务派发
-- [dialog-spec.md](./dialog-spec.md) — 内嵌对话框与侧栏的界面规范
+- [design-style.md](./design-style.md) — 界面与视觉风格：品牌、颜色、排版、外壳与组件语言
+- [motion-design.md](./motion-design.md) — 动效设计：令牌、启动 / 页面 / 主题 / 弹层时序与减少动效
+- [dialog-spec.md](./dialog-spec.md) — 内嵌对话框与侧栏的组件级规格（旧版快照）
 - [item-model-definitions-1.21.4.md](./item-model-definitions-1.21.4.md) — 1.21.4+ 物品模型定义的格式参考
 - [comment-style.md](./comment-style.md) — 代码注释规范
 
