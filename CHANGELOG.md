@@ -1,3 +1,14 @@
+## [Unreleased]
+
+### Changed
+
+- **转换内核抽为独立 crate**：新增 `src-tauri/crates/two-pyramid-core`（纯 Rust，不依赖 Tauri），A-ROM、原生任务、`native_run`、版本转换、结构分析与 Bedrock 转换整体迁入；桌面应用改为依赖 core，原有模块路径通过 re-export 保持兼容。应用 / CLI 行为不变。
+- **核心库门面（Phase 2）**：`Engine` 支持 `probe` / `analyze` / `plan` / `convert` / `convert_with` / `convert_batch`；新增 `ProgressEvent` / `ProgressCallback`（阶段与任务事件）、协作式 `CancelToken`、`Output::Zip(path)` 精确输出、`BatchRequest` / `BatchReport`。`ProcessOptions` / `process_zip_timed_with` 作为旧入口之上的 hooks 版本；`process_zip_timed` 位置参数签名保持不变。
+- **C ABI 与独立 CLI（Phase 3）**：新增 `src-tauri/crates/two-pyramid-ffi`（C 头文件 + JSON 协议 + 进度回调 / 取消令牌 / 批量）与 `src-tauri/crates/two-pyramid-cli`（独立 `2-pyramid-cli` 二进制）；主程序 CLI 分支委托 CLI crate。已用 Python ctypes 实际加载 DLL 验证探测、转换、进度与取消。
+- **库收尾（Phase 4）**：core 的 `embed-assets` 内嵌 UImage 资源；`Engine::plan` 支持 Java ↔ Bedrock 边任务（`PlanInfo.edges`）；`ConvertOptions.output_naming` 可显式注入输出命名；`EngineConfig.logging` / FFI `logging` 可关闭进程级日志；新增 `bindings/python` ctypes 绑定与 `tools/benchmark/fastpack_compare.py` 黑盒基准脚本。Fast-Pack 实测数据仍需在发布 CLI 上运行记录。
+- **产物生成器版本改为宿主注入**：`2pyr-gen.json` / Bedrock manifest 的生成器版本与构建号由桌面 / CLI 启动时注入（保持当前版本值），核心库默认回落自身版本；同时移除 Tauri `AppHandle` 对核心资源解析的依赖，应用启动时桥接 `UImage` 目录。
+- 设计文档：[`docs/library-api.md`](docs/library-api.md)。
+
 ## [2.206.0] - 2026-12-20（BUILD 22060）
 
 ### Fixed

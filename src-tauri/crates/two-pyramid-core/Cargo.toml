@@ -1,0 +1,35 @@
+[package]
+name = "two-pyramid-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "2-Pyramid conversion core: A-ROM object model, native tasks, version conversion and structural analysis."
+authors = ["2-Pyramid Studio"]
+
+[lib]
+name = "two_pyramid_core"
+path = "src/lib.rs"
+
+[features]
+default = []
+# Embed the project's UImage reference assets; fallback when no resource_dir / installed resources exist.
+embed-assets = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = "0.24"
+zip = "0.6"
+walkdir = "2"
+tempfile = "3.10.1"
+rayon = "1.9"
+flate2 = "1.0"
+dirs = "5"
+chrono = "0.4"
+regex = "1"
+lazy_static = "1"
+sha2 = "0.10"
+uuid = { version = "1.8", features = ["v4", "serde"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_SystemInformation"] }

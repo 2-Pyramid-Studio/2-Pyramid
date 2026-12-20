@@ -4783,11 +4783,54 @@ dependencies = [
  "tauri-plugin-opener",
  "tempfile",
  "tokio",
+ "two-pyramid-cli",
+ "two-pyramid-core",
  "uuid",
  "walkdir",
  "windows-sys 0.59.0",
  "winreg 0.52.0",
  "zip",
+]
+
+[[package]]
+name = "two-pyramid-cli"
+version = "2.206.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "two-pyramid-core",
+ "walkdir",
+]
+
+[[package]]
+name = "two-pyramid-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dirs 5.0.1",
+ "flate2",
+ "image",
+ "lazy_static",
+ "rayon",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "uuid",
+ "walkdir",
+ "windows-sys 0.59.0",
+ "zip",
+]
+
+[[package]]
+name = "two-pyramid-ffi"
+version = "2.206.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "two-pyramid-core",
 ]
 
 [[package]]

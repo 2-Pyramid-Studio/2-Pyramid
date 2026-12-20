@@ -61,6 +61,7 @@ release/
 # Python
 __pycache__/
 *.pyc
+*.egg-info/
 
 # MSIX / Store packaging (stray outputs & temp dirs)
 *.msix

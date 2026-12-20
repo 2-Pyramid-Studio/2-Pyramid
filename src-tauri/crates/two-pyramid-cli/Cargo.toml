@@ -1,0 +1,22 @@
+[package]
+name = "two-pyramid-cli"
+version = "2.206.0"
+edition = "2021"
+license = "MIT"
+description = "2-Pyramid command-line interface (core consumer)."
+authors = ["2-Pyramid Studio"]
+
+[lib]
+name = "two_pyramid_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "2-pyramid-cli"
+path = "src/main.rs"
+
+[dependencies]
+two-pyramid-core = { path = "../two-pyramid-core", features = ["embed-assets"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+walkdir = "2"
+chrono = "0.4"

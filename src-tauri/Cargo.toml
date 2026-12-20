@@ -1,5 +1,5 @@
 [workspace]
-members = ["."]
+members = [".", "crates/two-pyramid-core", "crates/two-pyramid-cli", "crates/two-pyramid-ffi"]
 resolver = "2"
 
 [package]
@@ -24,6 +24,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+two-pyramid-core = { path = "crates/two-pyramid-core" }
+two-pyramid-cli = { path = "crates/two-pyramid-cli" }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "^2.0.0"

@@ -86,35 +86,16 @@ use self::commands::{
     ForayState,
 };
 
-pub mod arom;
-/// 基岩 ↔ Java 结构转换（Bedrock 目标 / Bedrock 源预检）。
-mod bedrock_convert;
 mod commands;
-/// 资源包 I/O 与分析工具。
-mod pack;
 mod foray;
-mod gen_metadata;
-pub mod native_run;
-/// 原生实现主体：各任务的 A-ROM 实现。目录按职责分六组（`native/` `eraser/` `architect/`
-/// `surgeon/` `reverse/` `tests/`），模块路径仍是 `crate::natives::<任务名>`（分组用 `#[path]` 声明）。
-pub mod natives;
-mod image_utils;
-mod color_utils;
-mod invoke_conversion;
-mod logger;
 mod overlay;
-pub mod perf;
-mod resource_resolver;
-/// 箱子贴图区域变换（供原生实现使用）
-/// 颜色/HSV 工具（供原生实现使用）
-mod color;
-mod chest_region;
-/// 缩放因子（`determine_scale_factor`）：原生实现与测试共用。
-mod scale_factor;
-/// 任务元数据表（名字 / 并发类型 / 阶段）：生产驱动取阶段的唯一来源。
-mod task_registry;
-
 mod updater;
+
+// 转换内核已抽到 two-pyramid-core；这里保留原有模块路径，桌面端与命令层无需改动。
+pub use two_pyramid_core::{arom, gen_metadata, logger, pack, perf};
+pub use two_pyramid_core::{log_debug, log_error, log_info, log_warn};
+
+mod resource_resolver;
 
 //
 // （名字 + `TaskType` + `Tier`）——驱动取阶段要用它。
@@ -144,6 +125,11 @@ pub fn flush_logs() {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     use crate::{log_info, log_debug, log_error};
+
+    two_pyramid_core::gen_metadata::set_generator_info(
+        env!("CARGO_PKG_VERSION"),
+        env!("BUILD_NUMBER"),
+    );
 
     // ── WebView2: disable background throttling ────────────────────
     // When the window is minimized / occluded, WebView2 by default
@@ -252,6 +238,15 @@ pub fn run() {
             // Backward compat: ensure overlay/UImage at exe level for old MSI installs
             if let Err(e) = crate::resource_resolver::ensure_resources_at_exe_level() {
                 crate::log_info!("ensure_resources_at_exe_level: {}", e);
+            }
+
+            // Core 转换任务通过自己的资源注册表找 UImage；把 Tauri 解析到的
+            // 目录桥接过去，core 不再依赖 AppHandle。
+            if let Ok(path) = crate::resource_resolver::resolve_resource_dir(
+                "UImage",
+                crate::resource_resolver::uimage_validator(),
+            ) {
+                two_pyramid_core::resource_resolver::register_resource("UImage", &path);
             }
 
             // The taskbar / window icon comes from `bundle.icon` in
