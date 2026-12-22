@@ -146,26 +146,32 @@
         Ok(())
     }
 
-    /// 旧 `process_redstone_dust_cross_image`：只留两条对角线（5..=11），其余透明。
+    /// 从 `redstone_dust_cross.png` 裁出中心交叉点，输出 `redstone_dust_dot.png`（支持任意 16 倍数方形高清贴图）。
     fn process_redstone_dust_cross_image(tx: &mut Tx<'_>, block: &str) -> Result<(), AromError> {
         let cross = format!("{block}/redstone_dust_cross.png");
-        if !tx.exists(&cross) {
+        let dst = format!("{block}/redstone_dust_dot.png");
+        if !tx.exists(&cross) || tx.exists(&dst) {
             return Ok(());
         }
         let mut img: RgbaImage = (*tx.image(&cross)?).clone();
-        if img.dimensions() != (16, 16) {
+        let (w, h) = img.dimensions();
+        if w != h || w < 16 || w % 16 != 0 {
             return Ok(());
         }
-        for x in 0..16 {
-            for y in 0..16 {
-                let diag1 = x == y && (5..=11).contains(&x);
-                let diag2 = x + y == 16 && (5..=11).contains(&x);
+        let s = w / 16;
+        let lo = 5 * s;
+        let hi = 12 * s;
+        for x in 0..w {
+            for y in 0..h {
+                let in_center = x >= lo && x < hi && y >= lo && y < hi;
+                let diag1 = in_center && (x / s == y / s);
+                let diag2 = in_center && ((x / s) + (y / s) == 16);
                 if !(diag1 || diag2) {
                     img.put_pixel(x, y, Rgba([0, 0, 0, 0]));
                 }
             }
         }
-        tx.put_image(&format!("{block}/red_dust_dot.png"), &img)?;
+        tx.put_image(&dst, &img)?;
         Ok(())
     }
 

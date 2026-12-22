@@ -131,16 +131,13 @@ impl Scheduler {
         ordered
     }
 
-    fn get_tasks_for_path_with_rules(&self, path: &[(u32, u32)], target_version: u32) -> Vec<String> {
+    fn get_tasks_for_path_with_rules(&self, path: &[(u32, u32)], _target_version: u32) -> Vec<String> {
         let mut ordered = Vec::new();
         let mut seen = HashSet::new();
 
         for &(from, to) in path {
             if let Some(tasks) = self.conversion_maps.forward.get(&(from, to)) {
                 for task in tasks {
-                    if from == 9 && to == 12 && target_version > 15 && task == "fix_tabs" {
-                        continue;
-                    }
                     if seen.insert(task.clone()) {
                         ordered.push(task.clone());
                     }

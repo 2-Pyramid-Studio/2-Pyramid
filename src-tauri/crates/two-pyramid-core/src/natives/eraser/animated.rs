@@ -78,12 +78,12 @@
             let img = tx.image(png)?;
             (img.width(), img.height())
         };
-        let frames = frames_for(w, h).ok_or_else(|| {
+        let _frames = frames_for(w, h).ok_or_else(|| {
             AromError::View(format!("{png}: 无法从尺寸推导帧数 ({w}x{h})"))
         })?;
 
-        anim.insert("frametime".into(), serde_json::json!(frames));
-        anim.insert("interpolate".into(), serde_json::json!(true));
+        // `frametime` 表示每帧持续的 tick 数（原版默认 1），并非总帧数；不强行开启插值。
+        anim.insert("frametime".into(), serde_json::json!(1));
         let pretty = serde_json::to_string_pretty(&data).map_err(AromError::internal)?;
         tx.put(mcmeta, pretty.into_bytes())?;
         Ok(true)

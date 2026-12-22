@@ -47,38 +47,28 @@
         let mut img: RgbaImage = (*tx.image(TABS)?).clone();
         let (width, height) = img.dimensions();
         let (s, _exact) = determine_scale_factor(width, height);
-        let sc = |x: u32, y: u32| (x * s, y * s);
+        let orig = img.clone();
 
-        // 步骤 1：(168,0)-(196,128) 右移 14
-        let src = {
-            let (x1, y1) = sc(168, 0);
-            let (x2, y2) = sc(196, 128);
-            (x1, y1, x2, y2)
-        };
-        let region = extract(&img, src);
-        paste(&mut img, &region, (src.0 + 14 * s, src.1));
-
-        // 步骤 2：六组左移
-        for ((x1, y1, x2, y2), shift) in [
-            ((15u32, 0u32, 41u32, 128u32), 2u32),
-            ((43, 0, 69, 128), 4),
-            ((71, 0, 97, 128), 6),
-            ((99, 0, 125, 128), 8),
-            ((127, 0, 153, 128), 10),
-            ((155, 0, 168, 128), 12),
-        ] {
-            let (sx1, sy1) = sc(x1, y1);
-            let (sx2, sy2) = sc(x2, y2);
-            let region = extract(&img, (sx1, sy1, sx2, sy2));
-            let dest = (sx1.saturating_sub(shift * s), sy1);
-            paste(&mut img, &region, dest);
+        // 将 6×28px 标签页（0..168）压缩为 7×26px（0..182），保留左右端角标签页并将搜索区右移 14px。
+        let right_region = extract(&orig, (168 * s, 0, 196 * s, 128 * s));
+        for y in 0..(128 * s) {
+            for x in 0..(210 * s) {
+                if let Some(px) = img.get_pixel_mut_checked(x, y) {
+                    *px = image::Rgba([0, 0, 0, 0]);
+                }
+            }
         }
+        paste(&mut img, &right_region, (182 * s, 0));
 
-        // 步骤 3：(0,0)-(26,128) 拷到 (156,0)
-        let (x2, y2) = sc(26, 128);
-        let region = extract(&img, (0, 0, x2, y2));
-        let dest = sc(156, 0);
-        paste(&mut img, &region, dest);
+        let order = [0u32, 1, 2, 3, 4, 4, 5];
+        for (dst_idx, &src_col) in order.iter().enumerate() {
+            let src_x = src_col * 28 * s;
+            let dst_x = (dst_idx as u32) * 26 * s;
+            let left_half = extract(&orig, (src_x, 0, src_x + 13 * s, 128 * s));
+            let right_half = extract(&orig, (src_x + 15 * s, 0, src_x + 28 * s, 128 * s));
+            paste(&mut img, &left_half, (dst_x, 0));
+            paste(&mut img, &right_half, (dst_x + 13 * s, 0));
+        }
 
         tx.put_image(TABS, &img)?;
         Ok(Outcome {

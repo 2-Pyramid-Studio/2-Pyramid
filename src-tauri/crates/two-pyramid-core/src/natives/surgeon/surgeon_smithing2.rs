@@ -5,6 +5,7 @@
     const ANVIL: &str = "assets/minecraft/textures/gui/container/anvil.png";
     const SMITHING: &str = "assets/minecraft/textures/gui/container/smithing.png";
     const VILLAGER: &str = "assets/minecraft/textures/gui/container/villager.png";
+    const VILLAGER2: &str = "assets/minecraft/textures/gui/container/villager2.png";
     const BACKUP: &str = "assets/minecraft/textures/gui/container/villager_backup.png";
 
     /// `UImage` 目录（与其它试点同一个解析函数）。
@@ -115,10 +116,9 @@
         Ok(())
     }
 
-    /// 旧 `process_villager2`。
     fn process_villager2(tx: &mut Tx<'_>, outcome: &mut Outcome) -> Result<(), AromError> {
-        if !tx.exists(VILLAGER) {
-            crate::log_info!("villager.png not found, skip villager2");
+        if tx.exists(VILLAGER2) || !tx.exists(VILLAGER) {
+            crate::log_info!("villager.png missing or villager2.png exists, skip villager2");
             return Ok(());
         }
         let Some(img) = read_rgba(tx, VILLAGER)? else {
@@ -184,11 +184,11 @@
         // (0,166)-(110,198) 置为全透明
         fill_rect(&mut v2, 0, scaled(166), scaled(110), scaled(198), image::Rgba([0, 0, 0, 0]));
 
-        // 把 anvil 的 (176,0)-(204,21) 贴到 villager2 的同位置（尺寸不符时按 Nearest 缩放到新尺寸）
+        // 贴 anvil 的错误红叉到 villager2 的 (311*s, 0)（按方形 width×height 缩放，避免横向拉伸 2 倍）
         if tx.exists(ANVIL) {
             if let Some(anvil_img) = read_rgba(tx, ANVIL)? {
-                let anvil_resized = if anvil_img.dimensions() != (new_w, new_h) {
-                    imageops::resize(&anvil_img, new_w, new_h, imageops::FilterType::Nearest)
+                let anvil_resized = if anvil_img.dimensions() != (width, height) {
+                    imageops::resize(&anvil_img, width, height, imageops::FilterType::Nearest)
                 } else {
                     anvil_img
                 };
@@ -200,11 +200,11 @@
                     scaled(21),
                 )
                 .to_image();
-                imageops::overlay(&mut v2, &anvil_crop, scaled(176) as i64, 0);
+                imageops::overlay(&mut v2, &anvil_crop, scaled(311) as i64, 0);
             }
         }
 
-        // 备份原图（仅当备份不存在）
+        // 备份原图供逆向恢复；1.14–1.20.1 读取 container/villager2.png
         if !tx.exists(BACKUP) {
             let bytes = tx.read(VILLAGER)?.unwrap_or_default();
             tx.put(BACKUP, bytes)?;
@@ -212,10 +212,10 @@
             outcome.notes.push("backed up villager.png".into());
         }
 
-        // 覆盖写回 villager.png
-        tx.put(VILLAGER, png_bytes(&v2)?)?;
+        tx.put(VILLAGER2, png_bytes(&v2)?)?;
+        tx.remove(VILLAGER)?;
         outcome.changed += 1;
-        outcome.notes.push("villager2: saved villager.png".into());
+        outcome.notes.push("villager2: saved villager2.png".into());
         Ok(())
     }
 

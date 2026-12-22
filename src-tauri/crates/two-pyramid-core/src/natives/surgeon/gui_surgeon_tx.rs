@@ -20,16 +20,18 @@
         SpriteDef { source_name: "beacon", target_path: "container/beacon/confirm", rect: (90, 220, 108, 238), base_width: 256 },
         SpriteDef { source_name: "beacon", target_path: "container/beacon/cancel", rect: (112, 220, 130, 238), base_width: 256 },
         SpriteDef { source_name: "furnace", target_path: "container/furnace/lit_progress", rect: (176, 0, 190, 14), base_width: 256 },
-        SpriteDef { source_name: "furnace", target_path: "container/furnace/burn_progress", rect: (176, 14, 200, 31), base_width: 256 },
+        SpriteDef { source_name: "furnace", target_path: "container/furnace/burn_progress", rect: (176, 14, 200, 30), base_width: 256 },
         SpriteDef { source_name: "blast_furnace", target_path: "container/blast_furnace/lit_progress", rect: (176, 0, 190, 14), base_width: 256 },
-        SpriteDef { source_name: "blast_furnace", target_path: "container/blast_furnace/burn_progress", rect: (176, 14, 200, 31), base_width: 256 },
+        SpriteDef { source_name: "blast_furnace", target_path: "container/blast_furnace/burn_progress", rect: (176, 14, 200, 30), base_width: 256 },
         SpriteDef { source_name: "smoker", target_path: "container/smoker/lit_progress", rect: (176, 0, 190, 14), base_width: 256 },
-        SpriteDef { source_name: "smoker", target_path: "container/smoker/burn_progress", rect: (176, 14, 200, 31), base_width: 256 },
+        SpriteDef { source_name: "smoker", target_path: "container/smoker/burn_progress", rect: (176, 14, 200, 30), base_width: 256 },
         SpriteDef { source_name: "brewing_stand", target_path: "container/brewing_stand/brew_progress", rect: (176, 0, 185, 28), base_width: 256 },
-        SpriteDef { source_name: "brewing_stand", target_path: "container/brewing_stand/bubbles", rect: (185, 14, 197, 29), base_width: 256 },
+        SpriteDef { source_name: "brewing_stand", target_path: "container/brewing_stand/bubbles", rect: (185, 0, 197, 29), base_width: 256 },
         SpriteDef { source_name: "brewing_stand", target_path: "container/brewing_stand/fuel_length", rect: (176, 29, 194, 33), base_width: 256 },
         SpriteDef { source_name: "inventory", target_path: "container/inventory/effect_background_large", rect: (0, 166, 120, 198), base_width: 256 },
         SpriteDef { source_name: "inventory", target_path: "container/inventory/effect_background_small", rect: (0, 198, 32, 230), base_width: 256 },
+        SpriteDef { source_name: "inventory", target_path: "hud/effect_background", rect: (141, 166, 165, 190), base_width: 256 },
+        SpriteDef { source_name: "inventory", target_path: "hud/effect_background_ambient", rect: (165, 166, 189, 190), base_width: 256 },
         SpriteDef { source_name: "horse", target_path: "container/horse/armor_slot", rect: (0, 220, 18, 238), base_width: 256 },
         SpriteDef { source_name: "horse", target_path: "container/horse/saddle_slot", rect: (18, 220, 36, 238), base_width: 256 },
         SpriteDef { source_name: "horse", target_path: "container/horse/llama_armor_slot", rect: (36, 220, 54, 238), base_width: 256 },
@@ -48,30 +50,22 @@
         SpriteDef { source_name: "stonecutter", target_path: "container/stonecutter/recipe_highlighted", rect: (0, 202, 16, 220), base_width: 256 },
         SpriteDef { source_name: "stonecutter", target_path: "container/stonecutter/scroller", rect: (176, 0, 188, 15), base_width: 256 },
         SpriteDef { source_name: "stonecutter", target_path: "container/stonecutter/scroller_disabled", rect: (188, 0, 200, 15), base_width: 256 },
-        SpriteDef { source_name: "stonecutter", target_path: "container/stonecutter/input_slot", rect: (176, 0, 192, 16), base_width: 256 },
-        SpriteDef { source_name: "stonecutter", target_path: "container/stonecutter/output_slot", rect: (192, 0, 208, 16), base_width: 256 },
-        SpriteDef { source_name: "stonecutter", target_path: "container/stonecutter/result_slot", rect: (192, 0, 208, 16), base_width: 256 },
         SpriteDef { source_name: "loom", target_path: "container/loom/banner_slot", rect: (176, 0, 192, 16), base_width: 256 },
         SpriteDef { source_name: "loom", target_path: "container/loom/dye_slot", rect: (192, 0, 208, 16), base_width: 256 },
         SpriteDef { source_name: "loom", target_path: "container/loom/pattern_slot", rect: (208, 0, 224, 16), base_width: 256 },
         SpriteDef { source_name: "loom", target_path: "container/loom/pattern", rect: (0, 166, 14, 180), base_width: 256 },
-        SpriteDef { source_name: "loom", target_path: "container/loom/pattern_selceted", rect: (0, 180, 14, 194), base_width: 256 },
         SpriteDef { source_name: "loom", target_path: "container/loom/pattern_selected", rect: (0, 180, 14, 194), base_width: 256 },
         SpriteDef { source_name: "loom", target_path: "container/loom/pattern_highlighted", rect: (0, 194, 14, 208), base_width: 256 },
         SpriteDef { source_name: "loom", target_path: "container/loom/scroller", rect: (232, 0, 244, 15), base_width: 256 },
         SpriteDef { source_name: "loom", target_path: "container/loom/scroller_disabled", rect: (244, 0, 256, 15), base_width: 256 },
         SpriteDef { source_name: "smithing", target_path: "container/smithing/error", rect: (176, 0, 204, 21), base_width: 256 },
-        SpriteDef { source_name: "smithing", target_path: "container/smithing/template_slot", rect: (16, 0, 32, 16), base_width: 256 },
-        SpriteDef { source_name: "smithing", target_path: "container/smithing/base_slot", rect: (32, 0, 48, 16), base_width: 256 },
-        SpriteDef { source_name: "smithing", target_path: "container/smithing/addition_slot", rect: (16, 16, 32, 32), base_width: 256 },
-        SpriteDef { source_name: "smithing", target_path: "container/smithing/result_slot", rect: (32, 16, 48, 32), base_width: 256 },
         SpriteDef { source_name: "villager2", target_path: "container/villager/discount_strikethrough", rect: (0, 176, 9, 178), base_width: 512 },
         SpriteDef { source_name: "villager2", target_path: "container/villager/experience_bar_result", rect: (0, 181, 102, 186), base_width: 512 },
         SpriteDef { source_name: "villager2", target_path: "container/villager/experience_bar_background", rect: (0, 186, 102, 191), base_width: 512 },
         SpriteDef { source_name: "villager2", target_path: "container/villager/experience_bar_current", rect: (0, 191, 102, 196), base_width: 512 },
         SpriteDef { source_name: "villager2", target_path: "container/villager/trade_arrow", rect: (15, 171, 25, 180), base_width: 512 },
-        SpriteDef { source_name: "villager2", target_path: "container/villager/out_of_stuck", rect: (25, 171, 35, 180), base_width: 512 },
-        SpriteDef { source_name: "villager2", target_path: "container/villager/out_of_stock", rect: (25, 171, 35, 180), base_width: 512 },
+        SpriteDef { source_name: "villager2", target_path: "container/villager/trade_arrow_out_of_stock", rect: (25, 171, 35, 180), base_width: 512 },
+        SpriteDef { source_name: "villager2", target_path: "container/villager/out_of_stock", rect: (311, 0, 339, 21), base_width: 512 },
         SpriteDef { source_name: "villager2", target_path: "container/villager/scroller", rect: (0, 199, 6, 226), base_width: 512 },
         SpriteDef { source_name: "villager2", target_path: "container/villager/scroller_disabled", rect: (6, 199, 12, 226), base_width: 512 },
         SpriteDef { source_name: "cartography_table", target_path: "container/cartography_table/duplicated_map", rect: (176, 132, 226, 198), base_width: 256 },
@@ -80,10 +74,6 @@
         SpriteDef { source_name: "cartography_table", target_path: "container/cartography_table/locked", rect: (52, 214, 62, 228), base_width: 256 },
         SpriteDef { source_name: "cartography_table", target_path: "container/cartography_table/error", rect: (226, 132, 254, 153), base_width: 256 },
         SpriteDef { source_name: "grindstone", target_path: "container/grindstone/error", rect: (176, 0, 204, 21), base_width: 256 },
-        SpriteDef { source_name: "grindstone", target_path: "container/grindstone/input_slot", rect: (30, 53, 48, 71), base_width: 256 },
-        SpriteDef { source_name: "grindstone", target_path: "container/grindstone/additional_slot", rect: (66, 53, 84, 71), base_width: 256 },
-        SpriteDef { source_name: "grindstone", target_path: "container/grindstone/output_slot", rect: (66, 53, 84, 71), base_width: 256 },
-        SpriteDef { source_name: "grindstone", target_path: "container/grindstone/result_slot", rect: (66, 53, 84, 71), base_width: 256 },
     ];
 
     const CONTAINER: &str = "assets/minecraft/textures/gui/container";
@@ -128,20 +118,31 @@
         )
     }
 
-    /// **主循环**（旧 `execute_transformation` 的第一个 `for def in SPRITE_MAP` 段）。
-    ///
-    /// 缩放按 `def.base_width`；裁剪后写 `sprites/<target_path>.png`。
+    fn load_container_source(tx: &Tx<'_>, source_name: &str) -> Option<Arc<RgbaImage>> {
+        let src = format!("{CONTAINER}/{source_name}.png");
+        if let Ok(img) = tx.image(&src) {
+            return Some(img);
+        }
+        if source_name == "villager2" {
+            let fallback = format!("{CONTAINER}/villager.png");
+            if let Ok(img) = tx.image(&fallback) {
+                if img.width() == img.height() * 2 {
+                    return Some(img);
+                }
+            }
+        }
+        None
+    }
+
     pub fn cut_sprite_map(tx: &mut Tx<'_>) -> Result<usize, AromError> {
         let mut written = 0usize;
         for def in SPRITE_MAP {
-            let src = format!("{CONTAINER}/{}.png", def.source_name);
-            let Ok(img) = tx.image(&src) else {
-                continue; // 与旧实现一致：源图缺失 → 跳过（旧侧是 load_texture 返回 Err）
+            let Some(img) = load_container_source(tx, def.source_name) else {
+                continue;
             };
             let (x1, y1, x2, y2) = def.rect;
             let scale = scale_from_image_base(&img, def.base_width);
             let (rx1, ry1, rw, rh) = scale_rect(scale, x1, y1, x2, y2);
-            // `tx.image` 返回 `Arc<RgbaImage>`；`crop_imm` 要 `&RgbaImage`，故解引用（不克隆整图）。
             let sprite = imageops::crop_imm(&*img, rx1, ry1, rw, rh).to_image();
             let target = format!("{SPRITES}/{}.png", def.target_path);
             tx.put_image(&target, &sprite)?;
@@ -211,6 +212,9 @@
         let root = sprite_dir(target_dir);
         let mut written = 0usize;
         for (idx, name) in names.iter().enumerate() {
+            if name.is_empty() {
+                continue;
+            }
             if let Some(slice) = slices.get(idx) {
                 tx.put_image(&format!("{root}/{name}"), slice)?;
                 written += 1;
@@ -251,12 +255,12 @@
         let mut n = 0usize;
         n += save_slices(
             tx, &*img, (0, 0, 128, 32), SplitMode::Horizontal, (32, 32),
-            &["join.png", "emm.png", "move_down.png", "move_up.png"],
+            &["join.png", "", "move_down.png", "move_up.png"],
             "server_list",
         )?;
         n += save_slices(
             tx, &*img, (0, 32, 128, 64), SplitMode::Horizontal, (32, 32),
-            &["join_highlighted.png", "emmm.png",
+            &["join_highlighted.png", "",
               "move_down_highlighted.png", "move_up_highlighted.png"],
             "server_list",
         )?;
@@ -274,11 +278,16 @@
         let scale = scale_from_image_base(&img, 256);
         let mut n = 0usize;
 
-        // 滑块主体
+        // 滑块主体与高亮滑块
         let (x1, y1, w, h) = scale_rect(scale, 0, 0, 200, 20);
         let Some(slider) = crop_checked(&img, x1, y1, w, h, "slider") else { return Ok(0) };
         tx.put_image("assets/minecraft/textures/gui/sprites/widget/slider.png", &slider)?;
         n += 1;
+        let (sx, sy, sw, sh) = scale_rect(scale, 0, 20, 200, 40);
+        if let Some(slider_hl) = crop_checked(&img, sx, sy, sw, sh, "slider_highlighted") {
+            tx.put_image("assets/minecraft/textures/gui/sprites/widget/slider_highlighted.png", &slider_hl)?;
+            n += 1;
+        }
 
         // 手柄 = 左片(0,40)-(4,60) 与 右片(196,40)-(200,60) 横向拼接
         let (lx, ly, lw, lh) = scale_rect(scale, 0, 40, 4, 60);
@@ -419,7 +428,6 @@
         }
 
         n += save_slices(tx, &*img, (3, 109, 18, 124), SplitMode::None, (15, 15), &["language.png"], "icon")?;
-        n += save_slices(tx, &*img, (3, 109, 18, 124), SplitMode::None, (15, 15), &["language.png"], "icon")?;
 
         // locked / unlocked 按钮族：竖直切成 3 片，**原样输出**。
         //
@@ -447,13 +455,7 @@
 
         Ok(n)
     }
-    /// 旧 `process_tabs`：由 `gui/container/creative_inventory/tabs.png` 产出 4 行 × 7 个 tab sprite。
-    ///
-    /// **照抄未改的三处语义**：
-    /// 1. **只接受 256/512/1024/2048 的精确方形**，其它尺寸整体跳过（`(w.max(h), w == h)` 匹配）；
-    /// 2. **始终裁 168 宽（6 个 tab），第 7 个复制第 6 个**——旧注释明确写了不去探测 168–196，
-    ///    因为 1.8 图集该区域可能有残留像素会导致误裁；
-    /// 3. 每片的 `slice_height == ch`（即"切片高"与"行高"同值），故竖直方向上正好切满。
+    /// 由 `gui/container/creative_inventory/tabs.png` 产出 4 行 × 7 个 26×32 标签页及滚动条。
     pub fn process_tabs(tx: &mut Tx<'_>) -> Result<usize, AromError> {
         let src = "assets/minecraft/textures/gui/container/creative_inventory/tabs.png";
         let Ok(img) = tx.image(src) else {
@@ -476,36 +478,27 @@
         const OUT: &str = "assets/minecraft/textures/gui/sprites/container/creative_inventory";
         let mut n = 0usize;
 
-        // 一行 = 裁 (0, cy*scale) 起 168*scale × ch*scale，再横切 6 片，最后复制第 6 片为第 7 片。
         let mut store_tabs =
             |tx: &mut Tx<'_>, cy: u32, ch: u32, names: [&str; 7]| -> Result<usize, AromError> {
-                let cropped = imageops::crop_imm(
-                    &*img,
-                    0,
-                    cy * scale,
-                    168 * scale,
-                    ch * scale,
-                )
-                .to_image();
-                let slice_w = 28 * scale;
-                let slice_h = ch * scale; // 旧的 slice_h 参数与 ch 同值，故此处等价
-
-                let mut last: Option<RgbaImage> = None;
+                let slice_w = 26 * scale;
+                let slice_h = ch * scale;
                 let mut k = 0usize;
-                for i in 0..6u32 {
-                    let tab = imageops::crop_imm(&cropped, i * slice_w, 0, slice_w, slice_h).to_image();
-                    tx.put_image(&format!("{OUT}/{}", names[i as usize]), &tab)?;
-                    last = Some(tab);
-                    k += 1;
-                }
-                if let Some(tab7) = last {
-                    tx.put_image(&format!("{OUT}/{}", names[6]), &tab7)?;
+                for (i, name) in names.iter().enumerate() {
+                    let tab = imageops::crop_imm(
+                        &*img,
+                        (i as u32) * slice_w,
+                        cy * scale,
+                        slice_w,
+                        slice_h,
+                    )
+                    .to_image();
+                    tx.put_image(&format!("{OUT}/{name}"), &tab)?;
                     k += 1;
                 }
                 Ok(k)
             };
 
-        n += store_tabs(tx, 2, 30, [
+        n += store_tabs(tx, 0, 32, [
             "tab_top_unselected_1.png", "tab_top_unselected_2.png", "tab_top_unselected_3.png",
             "tab_top_unselected_4.png", "tab_top_unselected_5.png", "tab_top_unselected_6.png",
             "tab_top_unselected_7.png",
@@ -515,7 +508,7 @@
             "tab_top_selected_4.png", "tab_top_selected_5.png", "tab_top_selected_6.png",
             "tab_top_selected_7.png",
         ])?;
-        n += store_tabs(tx, 64, 30, [
+        n += store_tabs(tx, 64, 32, [
             "tab_bottom_unselected_1.png", "tab_bottom_unselected_2.png", "tab_bottom_unselected_3.png",
             "tab_bottom_unselected_4.png", "tab_bottom_unselected_5.png", "tab_bottom_unselected_6.png",
             "tab_bottom_unselected_7.png",
@@ -526,14 +519,17 @@
             "tab_bottom_selected_7.png",
         ])?;
 
+        let scroller = imageops::crop_imm(&*img, 232 * scale, 0, 12 * scale, 15 * scale).to_image();
+        tx.put_image(&format!("{OUT}/scroller.png"), &scroller)?;
+        n += 1;
+        let scroller_disabled =
+            imageops::crop_imm(&*img, 244 * scale, 0, 12 * scale, 15 * scale).to_image();
+        tx.put_image(&format!("{OUT}/scroller_disabled.png"), &scroller_disabled)?;
+        n += 1;
+
         Ok(n)
     }
-    /// 旧 `process_icons`：由 `gui/icons.png` 产出 HUD / icon / server_list 三组 sprite。
-    ///
-    /// 因此移植是"逐条誊抄参数"，风险集中在**抄错数字或漏抄一条**。
-    /// 夹具对照会逐文件比对，且数量断言能抓出"整段漏抄"。
-    ///
-    /// 1.21 已不用的小格），照抄——改名会改变产物。
+    /// 由 `gui/icons.png` 产出 HUD / icon / server_list 三组 sprite（跳过未使用空槽位）。
     pub fn process_icons(tx: &mut Tx<'_>) -> Result<usize, AromError> {
         let src = "assets/minecraft/textures/gui/icons.png";
         let Ok(img) = tx.image(src) else {
@@ -547,7 +543,7 @@
             &["crosshair.png"], "hud")?;
 
         n += save_slices(tx, img, (16, 0, 196, 9), SplitMode::Horizontal, (9, 9),
-            &["container.png", "container_blinking.png", "wtf.png", "wtf2.png",
+            &["container.png", "container_blinking.png", "", "",
               "full.png", "half.png", "full_blinking.png", "half_blinking.png",
               "poisoned_full.png", "poisoned_half.png", "poisoned_full_blinking.png",
               "poisoned_half_blinking.png", "withered_full.png", "withered_half.png",
@@ -555,25 +551,29 @@
               "absorbing_full.png", "absorbing_half.png", "frozen_full.png",
               "frozen_half.png"], "hud/heart")?;
 
-        n += save_slices(tx, img, (16, 9, 124, 18), SplitMode::Horizontal, (9, 9),
-            &["armor_empty.png", "armor_half.png", "armor_full.png", "wtf3.png"], "hud")?;
+        n += save_slices(tx, img, (160, 0, 196, 9), SplitMode::Horizontal, (9, 9),
+            &["absorbing_full_blinking.png", "absorbing_half_blinking.png",
+              "frozen_full_blinking.png", "frozen_half_blinking.png"], "hud/heart")?;
+
+        n += save_slices(tx, img, (16, 9, 52, 18), SplitMode::Horizontal, (9, 9),
+            &["armor_empty.png", "armor_half.png", "armor_full.png", ""], "hud")?;
 
         n += save_slices(tx, img, (52, 9, 124, 18), SplitMode::Horizontal, (9, 9),
-            &["vehicle_container.png", "wtf4.png", "wtf5.png", "wtf6.png",
-              "vehicle_full.png", "vehicle_half.png", "wtf7.png", "wtf8.png"], "hud/heart")?;
+            &["vehicle_container.png", "", "", "",
+              "vehicle_full.png", "vehicle_half.png", "", ""], "hud/heart")?;
 
         n += save_slices(tx, img, (16, 18, 52, 27), SplitMode::Horizontal, (9, 9),
-            &["air.png", "air_bursting.png", "wtf9.png", "wtf10.png"], "hud")?;
+            &["air.png", "air_bursting.png", "", ""], "hud")?;
 
         n += save_slices(tx, img, (16, 27, 142, 36), SplitMode::Horizontal, (9, 9),
-            &["food_empty.png", "wtf11.png", "wtf123.png", "wtf13.png", "food_full.png",
-              "food_half.png", "wtf14.png", "wtf15.png", "food_full_hunger.png",
-              "food_half_hunger.png", "wtf16.png", "wtf17.png", "wtf18.png",
+            &["food_empty.png", "", "", "", "food_full.png",
+              "food_half.png", "", "", "food_full_hunger.png",
+              "food_half_hunger.png", "", "", "",
               "food_empty_hunger.png"], "hud")?;
 
         n += save_slices(tx, img, (16, 45, 196, 54), SplitMode::Horizontal, (9, 9),
-            &["container_hardcore.png", "container_hardcore_blinking.png", "wtf19.png",
-              "wtf20.png", "hardcore_full.png", "hardcore_half.png",
+            &["container_hardcore.png", "container_hardcore_blinking.png", "",
+              "", "hardcore_full.png", "hardcore_half.png",
               "hardcore_full_blinking.png", "hardcore_half_blinking.png",
               "poisoned_hardcore_full.png", "poisoned_hardcore_half.png",
               "poisoned_hardcore_full_blinking.png", "poisoned_hardcore_half_blinking.png",
@@ -582,13 +582,17 @@
               "absorbing_hardcore_full.png", "absorbing_hardcore_half.png",
               "frozen_hardcore_full.png", "frozen_hardcore_half.png"], "hud/heart")?;
 
+        n += save_slices(tx, img, (160, 45, 196, 54), SplitMode::Horizontal, (9, 9),
+            &["absorbing_hardcore_full_blinking.png", "absorbing_hardcore_half_blinking.png",
+              "frozen_hardcore_full_blinking.png", "frozen_hardcore_half_blinking.png"], "hud/heart")?;
+
         n += save_slices(tx, img, (0, 15, 10, 63), SplitMode::Vertical, (10, 8),
             &["ping_5.png", "ping_4.png", "ping_3.png", "ping_2.png", "ping_1.png",
               "ping_unknown.png"], "icon")?;
 
         n += save_slices(tx, img, (0, 64, 182, 94), SplitMode::Vertical, (182, 5),
             &["experience_bar_background.png", "experience_bar_progress.png",
-              "jump_bar_cooldown.png", "wtf21.png", "jump_bar_background.png",
+              "jump_bar_cooldown.png", "", "jump_bar_background.png",
               "jump_bar_progress.png"], "hud")?;
 
         n += save_slices(tx, img, (0, 94, 18, 112), SplitMode::None, (18, 18),
@@ -606,16 +610,64 @@
             &["ping_5.png", "ping_4.png", "ping_3.png", "ping_2.png", "ping_1.png",
               "unreachable.png"], "server_list")?;
         n += save_slices(tx, img, (10, 176, 20, 216), SplitMode::Vertical, (10, 8),
-            &["pinging_5.png", "pinging_4.png", "pinging_3.png", "pinging_2.png",
-              "pinging_1.png"], "server_list")?;
+            &["pinging_1.png", "pinging_2.png", "pinging_3.png", "pinging_4.png",
+              "pinging_5.png"], "server_list")?;
 
         Ok(n)
     }
-    ///
-    /// 顺序与旧 `execute_transformation` **完全一致**：主循环 → 7 个 `process_*` → 登记延迟删除。
-    ///
-    /// **清理清单逐条照抄，尤其两点**：
-    /// 1. **不含 `container/inventory.png`**——1.21 客户端仍需要它渲染生存/创造背包背景，
+
+    const CONTAINER_WINDOWS: &[(&str, u32, u32, u32)] = &[
+        ("anvil.png", 176, 166, 256),
+        ("beacon.png", 230, 219, 256),
+        ("furnace.png", 176, 166, 256),
+        ("blast_furnace.png", 176, 166, 256),
+        ("smoker.png", 176, 166, 256),
+        ("brewing_stand.png", 176, 166, 256),
+        ("inventory.png", 176, 166, 256),
+        ("horse.png", 176, 166, 256),
+        ("enchanting_table.png", 176, 166, 256),
+        ("stonecutter.png", 176, 166, 256),
+        ("loom.png", 176, 166, 256),
+        ("smithing.png", 176, 166, 256),
+        ("villager.png", 276, 166, 512),
+        ("cartography_table.png", 176, 166, 256),
+        ("grindstone.png", 176, 166, 256),
+    ];
+
+    /// 清除容器背景图窗体范围之外已切出的子 sprite 区域，保留容器底图本身。
+    fn trim_container_windows(tx: &mut Tx<'_>) -> Result<usize, AromError> {
+        let mut trimmed = 0usize;
+        for &(file, win_w, win_h, base_w) in CONTAINER_WINDOWS {
+            let path = format!("{CONTAINER}/{file}");
+            let Ok(orig) = tx.image(&path) else {
+                continue;
+            };
+            if file == "villager.png" && orig.width() != orig.height() * 2 {
+                continue;
+            }
+            let scale = scale_from_image_base(&orig, base_w);
+            let keep_w = scale_coordinate(scale, win_w).min(orig.width());
+            let keep_h = scale_coordinate(scale, win_h).min(orig.height());
+            let mut img = (*orig).clone();
+            let mut modified = false;
+            for y in 0..img.height() {
+                let x_start = if y < keep_h { keep_w } else { 0 };
+                for x in x_start..img.width() {
+                    let px = img.get_pixel_mut(x, y);
+                    if px.0 != [0, 0, 0, 0] {
+                        *px = image::Rgba([0, 0, 0, 0]);
+                        modified = true;
+                    }
+                }
+            }
+            if modified {
+                tx.put_image(&path, &img)?;
+                trimmed += 1;
+            }
+        }
+        Ok(trimmed)
+    }
+
     pub fn run(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
         let mut outcome = Outcome::default();
 
@@ -628,7 +680,21 @@
         outcome.changed += process_server_selection(tx)?;
         outcome.changed += process_title(tx)?;
 
-        // 旧 atlas 文件在 1.21+ 已不再使用；**延迟**到收尾时机统一删除。
+        // 1.20.2+ 将 container/villager2.png（512×256）改回 container/villager.png。
+        let v2 = format!("{CONTAINER}/villager2.png");
+        let v1 = format!("{CONTAINER}/villager.png");
+        if tx.exists(&v2) {
+            if !tx.exists(&v1) {
+                let bytes = tx.read(&v2)?.unwrap_or_default();
+                tx.put(&v1, bytes)?;
+                outcome.changed += 1;
+            }
+            outcome.deferred_removals.push(v2);
+        }
+
+        outcome.changed += trim_container_windows(tx)?;
+
+        // 仅清理 1.20.2+ 已废弃的纯图集文件；保留全部容器窗口背景图。
         for path in cleanup_list().iter().copied() {
             if tx.has_prefix(path)? {
                 outcome.deferred_removals.push(path.to_string());
@@ -639,29 +705,16 @@
         Ok(outcome)
     }
 
-    /// 清理清单（20 项，供测试断言"清单没被漏抄/没混入 inventory.png"）。
+    /// 1.20.2+ 已废弃的纯 sprite 图集清理清单（保留全部容器窗口背景图）。
     pub fn cleanup_list() -> &'static [&'static str] {
-        const CLEANUP: [&str; 20] = [
-            "assets/minecraft/textures/gui/container/anvil.png",
-            "assets/minecraft/textures/gui/container/beacon.png",
-            "assets/minecraft/textures/gui/container/furnace.png",
-            "assets/minecraft/textures/gui/container/blast_furnace.png",
-            "assets/minecraft/textures/gui/container/smoker.png",
-            "assets/minecraft/textures/gui/container/brewing_stand.png",
-            "assets/minecraft/textures/gui/container/horse.png",
-            "assets/minecraft/textures/gui/container/enchanting_table.png",
-            "assets/minecraft/textures/gui/container/stonecutter.png",
-            "assets/minecraft/textures/gui/container/loom.png",
-            "assets/minecraft/textures/gui/container/smithing.png",
-            "assets/minecraft/textures/gui/container/villager2.png",
-            "assets/minecraft/textures/gui/container/cartography_table.png",
-            "assets/minecraft/textures/gui/container/grindstone.png",
+        const CLEANUP: [&str; 7] = [
             "assets/minecraft/textures/gui/icons.png",
             "assets/minecraft/textures/gui/widgets.png",
             "assets/minecraft/textures/gui/slider.png",
             "assets/minecraft/textures/gui/container/creative_inventory/tabs.png",
             "assets/minecraft/textures/gui/resource_packs.png",
             "assets/minecraft/textures/gui/server_selection.png",
+            "assets/minecraft/textures/gui/container/villager_backup.png",
         ];
         &CLEANUP
     }

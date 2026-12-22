@@ -577,4 +577,363 @@ mod overwrite_guard_tests {
             custom
         );
     }
+
+    fn encode_rgba(img: &RgbaImage) -> Vec<u8> {
+        let mut buf = Vec::new();
+        image::DynamicImage::ImageRgba8(img.clone())
+            .write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png)
+            .expect("encode png");
+        buf
+    }
+
+    fn decode_rgba(pack: &Pack, rel: &str) -> RgbaImage {
+        image::load_from_memory(&read(pack, rel))
+            .expect("decode png")
+            .to_rgba8()
+    }
+
+    #[test]
+    fn smithing_ui_scales_transparent_clear_rect_on_hd_packs() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let anvil512 = png([112, 112, 112, 255], (512, 512));
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/container/anvil.png",
+            &anvil512,
+        );
+
+        let (_outcome, pack) = run_task(dir.path(), arch_gen2::smithing::run);
+        let sm = decode_rgba(&pack, "assets/minecraft/textures/gui/container/smithing.png");
+        assert_eq!(sm.get_pixel(50, 180).0[3], 255);
+        assert_eq!(sm.get_pixel(50, 350).0[3], 0);
+    }
+
+    #[test]
+    fn animated_textures_defaults_frametime_to_one_without_forced_interpolate() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(
+            dir.path(),
+            "assets/minecraft/textures/item/ruby_anim.png",
+            &png([128, 144, 160, 255], (16, 512)),
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/textures/item/ruby_anim.png.mcmeta",
+            br#"{"animation":{}}"#,
+        );
+
+        let (outcome, pack) = run_task(dir.path(), animated::run);
+        assert_eq!(outcome.changed, 1);
+        let json: serde_json::Value = serde_json::from_slice(&read(
+            &pack,
+            "assets/minecraft/textures/item/ruby_anim.png.mcmeta",
+        ))
+        .expect("mcmeta json");
+        assert_eq!(json["animation"]["frametime"], 1);
+        assert!(json["animation"].get("interpolate").is_none());
+    }
+
+    #[test]
+    fn redstone_cross_writes_redstone_dust_dot_for_hd_packs() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(
+            dir.path(),
+            "assets/minecraft/textures/blocks/redstone_dust_cross.png",
+            &png([176, 96, 96, 255], (32, 32)),
+        );
+
+        let (_outcome, pack) = run_task(dir.path(), rename_blocks::run);
+        assert!(exists(&pack, "assets/minecraft/textures/block/redstone_dust_dot.png"));
+        assert!(!exists(&pack, "assets/minecraft/textures/block/red_dust_dot.png"));
+        let dot = decode_rgba(&pack, "assets/minecraft/textures/block/redstone_dust_dot.png");
+        assert_eq!(dot.dimensions(), (32, 32));
+        assert_eq!(dot.get_pixel(12, 12).0, [176, 96, 96, 255]);
+        assert_eq!(dot.get_pixel(0, 0).0[3], 0);
+    }
+
+    #[test]
+    fn shader_globals_import_keeps_version_first_and_normalizes_include_prefix() {
+        let src = "#version 150\n#moj_import <include/fog.glsl>\nvoid main() { float t = GameTime; }\n";
+        let (ns, count) = shader_adapt::namespace_moj_imports(src);
+        assert_eq!(count, 1);
+        assert!(ns.contains("#moj_import <minecraft:fog.glsl>"));
+        let injected = shader_adapt::inject_globals_import(&ns, false);
+        let ver_pos = injected.find("#version 150").expect("#version");
+        let glob_pos = injected
+            .find("#moj_import <minecraft:globals.glsl>")
+            .expect("globals import");
+        assert_eq!(ver_pos, 0);
+        assert!(glob_pos > ver_pos);
+        assert!(!injected.contains("include/globals.glsl"));
+    }
+
+    #[test]
+    fn copper_tools_and_armor_support_golden_items_and_modern_equipment_paths() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(
+            dir.path(),
+            "pack.mcmeta",
+            br#"{"pack":{"min_format":[69,0],"max_format":[69,0],"description":"test"}}"#,
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/textures/item/golden_sword.png",
+            &png([210, 180, 90, 255], (16, 16)),
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/textures/entity/equipment/humanoid/iron.png",
+            &png([180, 180, 180, 255], (64, 32)),
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/textures/entity/equipment/humanoid_leggings/iron.png",
+            &png([180, 180, 180, 255], (64, 32)),
+        );
+
+        let (tool_out, pack1) = run_task(dir.path(), arch_gen_metal::copper::tools);
+        assert_eq!(tool_out.changed, 1);
+        assert!(exists(&pack1, "assets/minecraft/textures/item/copper_sword.png"));
+
+        let (armor_out, pack2) = run_task(dir.path(), arch_gen_metal::copper::armor);
+        assert_eq!(armor_out.changed, 2);
+        assert!(exists(
+            &pack2,
+            "assets/minecraft/textures/entity/equipment/humanoid/copper.png"
+        ));
+        assert!(exists(
+            &pack2,
+            "assets/minecraft/textures/entity/equipment/humanoid_leggings/copper.png"
+        ));
+    }
+
+    #[test]
+    fn creative_tabs_and_tab_inventory_top_border_are_preserved() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut tabs = RgbaImage::new(256, 256);
+        let cols = [
+            [192, 128, 128, 255],
+            [128, 192, 128, 255],
+            [128, 128, 192, 255],
+            [192, 192, 128, 255],
+            [128, 192, 192, 255],
+            [192, 128, 192, 255],
+        ];
+        for row in 0..4u32 {
+            for (col, color) in cols.iter().enumerate() {
+                let x0 = (col as u32) * 28;
+                let y0 = row * 32;
+                for y in y0..(y0 + 32) {
+                    tabs.put_pixel(x0, y, image::Rgba(*color));
+                    tabs.put_pixel(x0 + 27, y, image::Rgba(*color));
+                }
+            }
+        }
+        for y in 0..15u32 {
+            for x in 232..244u32 {
+                tabs.put_pixel(x, y, image::Rgba([112, 160, 128, 255]));
+            }
+            for x in 244..256u32 {
+                tabs.put_pixel(x, y, image::Rgba([96, 96, 96, 255]));
+            }
+        }
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/container/creative_inventory/tabs.png",
+            &encode_rgba(&tabs),
+        );
+
+        let mut tab_inv = RgbaImage::new(256, 256);
+        for x in 0..195u32 {
+            tab_inv.put_pixel(x, 0, image::Rgba([80, 96, 112, 255]));
+        }
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/container/creative_inventory/tab_inventory.png",
+            &encode_rgba(&tab_inv),
+        );
+
+        let mut pack =
+            Pack::open_dir(dir.path(), &SafeLimits::preserving_current(), None).expect("open");
+        for task in [
+            surgeon_ui::creative::run as PilotFn,
+            surgeon_mid4::run as PilotFn,
+            gui_surgeon_tx::run as PilotFn,
+        ] {
+            let mut tx = pack.tx("creative-test");
+            task(&mut tx).expect("run");
+            let layer = tx.into_layer();
+            pack.commit(layer);
+        }
+
+        let tab1 = decode_rgba(
+            &pack,
+            "assets/minecraft/textures/gui/sprites/container/creative_inventory/tab_top_selected_1.png",
+        );
+        let tab7 = decode_rgba(
+            &pack,
+            "assets/minecraft/textures/gui/sprites/container/creative_inventory/tab_top_selected_7.png",
+        );
+        assert_eq!(tab1.dimensions(), (26, 32));
+        assert_eq!(tab7.dimensions(), (26, 32));
+        assert_eq!(tab1.get_pixel(0, 10).0, [192, 128, 128, 255]);
+        assert_eq!(tab7.get_pixel(25, 10).0, [192, 128, 192, 255]);
+        assert_eq!(
+            decode_rgba(
+                &pack,
+                "assets/minecraft/textures/gui/sprites/container/creative_inventory/scroller.png",
+            )
+            .dimensions(),
+            (12, 15)
+        );
+        let inv = decode_rgba(
+            &pack,
+            "assets/minecraft/textures/gui/container/creative_inventory/tab_inventory.png",
+        );
+        assert_eq!(inv.get_pixel(20, 0).0, [80, 96, 112, 255]);
+    }
+
+    #[test]
+    fn gui_surgeon_preserves_containers_and_fixes_villager_icons_and_sprite_rects() {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        let mut furnace = RgbaImage::new(256, 256);
+        furnace.put_pixel(20, 20, image::Rgba([112, 128, 144, 255]));
+        furnace.put_pixel(180, 20, image::Rgba([176, 144, 112, 255]));
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/container/furnace.png",
+            &encode_rgba(&furnace),
+        );
+
+        let mut anvil = RgbaImage::new(256, 256);
+        for y in 0..21u32 {
+            for x in 176..204u32 {
+                anvil.put_pixel(x, y, image::Rgba([184, 112, 112, 255]));
+            }
+        }
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/container/anvil.png",
+            &encode_rgba(&anvil),
+        );
+
+        let mut brewing = RgbaImage::new(256, 256);
+        brewing.put_pixel(188, 2, image::Rgba([128, 160, 176, 255]));
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/container/brewing_stand.png",
+            &encode_rgba(&brewing),
+        );
+
+        let villager = png([120, 120, 120, 255], (256, 256));
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/container/villager.png",
+            &villager,
+        );
+
+        let mut icons = RgbaImage::new(256, 256);
+        icons.put_pixel(12, 178, image::Rgba([113, 129, 145, 255]));
+        icons.put_pixel(12, 210, image::Rgba([145, 129, 113, 255]));
+        icons.put_pixel(162, 2, image::Rgba([160, 144, 96, 255]));
+        write(dir.path(), "assets/minecraft/textures/gui/icons.png", &encode_rgba(&icons));
+
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/server_selection.png",
+            &png([112, 160, 112, 255], (256, 256)),
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/textures/gui/slider.png",
+            &png([100, 100, 100, 255], (256, 256)),
+        );
+
+        let mut pack =
+            Pack::open_dir(dir.path(), &SafeLimits::preserving_current(), None).expect("open");
+        let mut tx1 = pack.tx("machinery");
+        surgeon_machinery::run(&mut tx1).expect("machinery");
+        pack.commit(tx1.into_layer());
+
+        // 1.14–1.20.1 阶段产出 container/villager2.png，红叉未拉伸且位于 (311, 0)
+        assert!(exists(&pack, "assets/minecraft/textures/gui/container/villager2.png"));
+        let v2 = decode_rgba(&pack, "assets/minecraft/textures/gui/container/villager2.png");
+        assert_eq!(v2.dimensions(), (512, 256));
+        assert_eq!(v2.get_pixel(315, 5).0, [184, 112, 112, 255]);
+
+        let mut tx2 = pack.tx("gui-surgeon");
+        let gui_out = gui_surgeon_tx::run(&mut tx2).expect("gui_surgeon");
+        pack.commit(tx2.into_layer());
+
+        // 容器底图不得进入延迟删除清单
+        assert!(!gui_out
+            .deferred_removals
+            .iter()
+            .any(|p| p.ends_with("/furnace.png") || p.ends_with("/anvil.png")));
+        assert!(exists(&pack, "assets/minecraft/textures/gui/container/furnace.png"));
+        assert!(exists(&pack, "assets/minecraft/textures/gui/container/villager.png"));
+        let f_trimmed = decode_rgba(&pack, "assets/minecraft/textures/gui/container/furnace.png");
+        assert_eq!(f_trimmed.get_pixel(20, 20).0, [112, 128, 144, 255]);
+        assert_eq!(f_trimmed.get_pixel(180, 20).0[3], 0);
+
+        // 校验精确尺寸、像素与命名，并禁止占位垃圾文件
+        assert_eq!(
+            decode_rgba(
+                &pack,
+                "assets/minecraft/textures/gui/sprites/container/furnace/burn_progress.png",
+            )
+            .dimensions(),
+            (24, 16)
+        );
+        let bubbles = decode_rgba(
+            &pack,
+            "assets/minecraft/textures/gui/sprites/container/brewing_stand/bubbles.png",
+        );
+        assert_eq!(bubbles.dimensions(), (12, 29));
+        assert_eq!(bubbles.get_pixel(3, 2).0, [128, 160, 176, 255]);
+
+        let oos = decode_rgba(
+            &pack,
+            "assets/minecraft/textures/gui/sprites/container/villager/out_of_stock.png",
+        );
+        assert_eq!(oos.dimensions(), (28, 21));
+        assert_eq!(oos.get_pixel(4, 5).0, [184, 112, 112, 255]);
+        assert!(exists(
+            &pack,
+            "assets/minecraft/textures/gui/sprites/container/villager/trade_arrow_out_of_stock.png"
+        ));
+        assert!(exists(
+            &pack,
+            "assets/minecraft/textures/gui/sprites/widget/slider_highlighted.png"
+        ));
+        assert!(exists(
+            &pack,
+            "assets/minecraft/textures/gui/sprites/hud/heart/absorbing_full_blinking.png"
+        ));
+        assert_eq!(
+            decode_rgba(
+                &pack,
+                "assets/minecraft/textures/gui/sprites/server_list/pinging_1.png",
+            )
+            .get_pixel(2, 2)
+            .0,
+            [113, 129, 145, 255]
+        );
+        assert_eq!(
+            decode_rgba(
+                &pack,
+                "assets/minecraft/textures/gui/sprites/server_list/pinging_5.png",
+            )
+            .get_pixel(2, 2)
+            .0,
+            [145, 129, 113, 255]
+        );
+        assert!(!exists(&pack, "assets/minecraft/textures/gui/sprites/hud/heart/wtf.png"));
+        assert!(!exists(&pack, "assets/minecraft/textures/gui/sprites/server_list/emm.png"));
+        assert!(!exists(
+            &pack,
+            "assets/minecraft/textures/gui/sprites/container/villager/out_of_stuck.png"
+        ));
+    }
 }
