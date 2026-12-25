@@ -28,7 +28,7 @@ impl ConversionMaps {
         // 不是批次边界的权宜之计。
         forward.insert((1, 2), vec!["delete_blockstates_models".to_string(), "generate_tipped_arrow_images".to_string(), "fix_ui_survival".to_string(), "fix_ui_creative".to_string(), "fix_ui_sub_hand".to_string(), "generate_boat".to_string(), "generate_potion_lingering".to_string(), "generate_shulker_box_ui".to_string(), "fix_brewing_stand_ui".to_string(), "fix_clock_compass".to_string(), "convert_animated_textures".to_string(), "overlay_icons".to_string()]);
         forward.insert((2, 3), vec!["generate_shulker_box_ui".to_string(), "delete_horse_folder".to_string(), "fix_horse_ui".to_string()]);
-        forward.insert((3, 4), vec!["rename_blocks_items".to_string(), "fix_sign".to_string(), "fix_sign_entities".to_string(), "generate_furnace".to_string(), "fix_machinery_ui".to_string(), "fix_particles".to_string(), "generate_fish_bucket".to_string(), "generate_crossbow".to_string()]);
+        forward.insert((3, 4), vec!["rename_blocks_items".to_string(), "migrate_legacy_lang".to_string(), "fix_sign".to_string(), "fix_sign_entities".to_string(), "generate_furnace".to_string(), "fix_machinery_ui".to_string(), "fix_particles".to_string(), "generate_fish_bucket".to_string(), "generate_crossbow".to_string()]);
         forward.insert((4, 5), vec!["process_chest_folder".to_string(), "generate_netherite_block".to_string(), "generate_netherite_ingot".to_string(), "delete_enchanted_item_glint".to_string(), "generate_netherite_tools".to_string(), "generate_netherite_armor_models".to_string(), "generate_smithing_ui".to_string()]);
         forward.insert((5, 6), vec!["delete_font_folder".to_string()]);
         forward.insert((7, 8), vec!["rename_mcpatcher_to_optifine".to_string()]);
@@ -40,7 +40,7 @@ impl ConversionMaps {
         forward.insert((18, 22), vec![]);
         forward.insert((22, 32), vec!["adapt_java_shaders".to_string()]);
         forward.insert((32, 34), vec!["generate_tricky_trials_breeze".to_string(), "adapt_java_shaders".to_string()]);
-        forward.insert((34, 42), vec!["adapt_java_shaders".to_string()]);
+        forward.insert((34, 42), vec!["migrate_empty_slot_icons".to_string(), "adapt_java_shaders".to_string()]);
         // 1.17 着色器体系边界（format 7）：6→7 既要生成雪球贴图，也要换着色器体系，
         // 两件事必须写在同一条 insert 里——`HashMap::insert` 是覆盖语义，
         // 拆成两条会让先写的那条静默失效。
@@ -61,10 +61,10 @@ impl ConversionMaps {
         forward.insert((55, 63), vec![]);
         forward.insert((63, 64), vec![]);
         forward.insert((64, 69), vec!["generate_copper_ingot".to_string(), "generate_copper_block".to_string(), "generate_copper_tools".to_string(), "generate_copper_armor_models".to_string()]);
-        forward.insert((69, 75), vec!["adapt_java_shaders".to_string()]);
+        forward.insert((69, 75), vec!["generate_spears".to_string(), "adapt_java_shaders".to_string()]);
         forward.insert((75, 84), vec!["adapt_java_shaders".to_string()]);
         forward.insert((84, 88), vec!["adapt_java_shaders".to_string()]);
-        forward.insert((88, 97), vec!["generate_poplar_planks".to_string(), "adapt_java_shaders".to_string()]);
+        forward.insert((88, 97), vec!["generate_poplar_planks".to_string(), "generate_oit_destroy_stages".to_string(), "adapt_java_shaders".to_string()]);
         // 26.4 / 26.4.1：同一资源格式 104.0（26.4 新增的霜冻内容由目标版本原版资源补齐；
         // 26.4 仅重排 / 替换了部分核心着色器，边任务与 26.3 一样只做着色器适配）。
         forward.insert((97, 104), vec!["adapt_java_shaders".to_string()]);

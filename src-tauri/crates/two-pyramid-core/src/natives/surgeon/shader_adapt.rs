@@ -18,7 +18,7 @@
             return Some(format!("<{}:{}>", ns, path));
         }
         let path = inner.strip_prefix("include/").unwrap_or(inner);
-        Some(format!("<{}>", path))
+        Some(format!("<minecraft:{}>", path))
     }
 
     /// 旧 `convert_moj_import_to_include`（26.3+：`#moj_import` → `#include`）。
@@ -420,6 +420,13 @@
                     *changed += 1;
                 }
             }
+            if target >= FMT_INCLUDE_DIRECTIVE {
+                let legacy_trans = "assets/minecraft/post_effect/transparency.json";
+                if tx.exists(legacy_trans) {
+                    tx.remove(legacy_trans)?;
+                    *changed += 1;
+                }
+            }
             // 扫描各 namespace：若只有旧式 shaders/post 源而无 post_effect，**不**自动伪造 JSON
         } else {
             // 旧目标：删各 namespace 下的现代路径 post_effect，避免旧版本无法解析
@@ -686,13 +693,13 @@
         if target >= FMT_INCLUDE_DIRECTIVE {
             set.push("clouds");
             set.push("world_border");
+            set.push("integrate_depth");
+            set.push("oit_depth_bounds_cull");
             if target >= FMT_SCREENTRIANGLE {
                 // 26.4 新增 / 替换的核心程序；旧 `blit_depth` 与 `screenquad` 已不在目标版本。
                 set.retain(|stem| *stem != "blit_depth");
                 set.push("blit_clouds");
                 set.push("blit_depth_bounds");
-                set.push("integrate_depth");
-                set.push("oit_depth_bounds_cull");
                 set.push("sky_occluder");
             }
         } else {

@@ -176,7 +176,20 @@
         names: &[&str],
         target_dir: &str,
     ) -> Result<usize, AromError> {
-        let scale = scale_from_image_base(img, 256);
+        save_slices_base(tx, img, 256, crop, split, slice_size, names, target_dir)
+    }
+
+    fn save_slices_base(
+        tx: &mut Tx<'_>,
+        img: &RgbaImage,
+        base_width: u32,
+        crop: (u32, u32, u32, u32),
+        split: SplitMode,
+        slice_size: (u32, u32),
+        names: &[&str],
+        target_dir: &str,
+    ) -> Result<usize, AromError> {
+        let scale = scale_from_image_base(img, base_width);
         let (x1, y1, x2, y2) = crop;
         let (rx, ry, rw, rh) = scale_rect(scale, x1, y1, x2, y2);
         // （转换照常完成，只是少一个 sprite）；`Tx` 形态若直接 `?` 会把**整次转换**打断。
@@ -478,7 +491,7 @@
         const OUT: &str = "assets/minecraft/textures/gui/sprites/container/creative_inventory";
         let mut n = 0usize;
 
-        let mut store_tabs =
+        let store_tabs =
             |tx: &mut Tx<'_>, cy: u32, ch: u32, names: [&str; 7]| -> Result<usize, AromError> {
                 let slice_w = 26 * scale;
                 let slice_h = ch * scale;
@@ -616,6 +629,213 @@
         Ok(n)
     }
 
+    const TOAST_TUTORIAL_MCMETA: &str = "{\n  \"gui\": {\n    \"scaling\": {\n      \"type\": \"nine_slice\",\n      \"width\": 160,\n      \"height\": 32,\n      \"border\": 3\n    }\n  }\n}\n";
+    const ADV_BOX_MCMETA: &str = "{\n  \"gui\": {\n    \"scaling\": {\n      \"type\": \"nine_slice\",\n      \"width\": 200,\n      \"height\": 26,\n      \"border\": 10\n    }\n  }\n}\n";
+    const RECIPE_OVERLAY_MCMETA: &str = "{\n  \"gui\": {\n    \"scaling\": {\n      \"type\": \"nine_slice\",\n      \"width\": 32,\n      \"height\": 32,\n      \"border\": 4\n    }\n  }\n}\n";
+
+    /// 切分 `gui/bars.png`（256×256）→ 22 张 `sprites/boss_bar/*.png`（182×5）。
+    pub fn process_bars(tx: &mut Tx<'_>) -> Result<usize, AromError> {
+        let src = "assets/minecraft/textures/gui/bars.png";
+        let Ok(img) = tx.image(src) else {
+            return Ok(0);
+        };
+        let mut n = 0usize;
+        for (y, name) in [
+            (0u32, "pink_background.png"),
+            (5, "pink_progress.png"),
+            (10, "blue_background.png"),
+            (15, "blue_progress.png"),
+            (20, "red_background.png"),
+            (25, "red_progress.png"),
+            (30, "green_background.png"),
+            (35, "green_progress.png"),
+            (40, "yellow_background.png"),
+            (45, "yellow_progress.png"),
+            (50, "purple_background.png"),
+            (55, "purple_progress.png"),
+            (60, "white_background.png"),
+            (65, "white_progress.png"),
+            (80, "notched_6_background.png"),
+            (85, "notched_6_progress.png"),
+            (90, "notched_10_background.png"),
+            (95, "notched_10_progress.png"),
+            (100, "notched_12_background.png"),
+            (105, "notched_12_progress.png"),
+            (110, "notched_20_background.png"),
+            (115, "notched_20_progress.png"),
+        ] {
+            n += save_slices(tx, &*img, (0, y, 182, y + 5), SplitMode::None, (182, 5), &[name], "boss_bar")?;
+        }
+        Ok(n)
+    }
+
+    /// 切分 `gui/toasts.png`（256×256）→ 10 张 `sprites/toast/*.png`。
+    pub fn process_toasts(tx: &mut Tx<'_>) -> Result<usize, AromError> {
+        let src = "assets/minecraft/textures/gui/toasts.png";
+        let Ok(img) = tx.image(src) else {
+            return Ok(0);
+        };
+        let mut n = 0usize;
+        for (rect, size, name) in [
+            ((0u32, 0u32, 160u32, 32u32), (160, 32), "advancement.png"),
+            ((0, 32, 160, 64), (160, 32), "recipe.png"),
+            ((0, 64, 160, 96), (160, 32), "system.png"),
+            ((0, 96, 160, 128), (160, 32), "tutorial.png"),
+            ((176, 0, 196, 20), (20, 20), "movement_keys.png"),
+            ((196, 0, 216, 20), (20, 20), "mouse.png"),
+            ((216, 0, 236, 20), (20, 20), "tree.png"),
+            ((176, 20, 196, 40), (20, 20), "recipe_book.png"),
+            ((216, 20, 236, 40), (20, 20), "social_interactions.png"),
+            ((236, 20, 256, 40), (20, 20), "right_click.png"),
+        ] {
+            n += save_slices(tx, &*img, rect, SplitMode::None, size, &[name], "toast")?;
+        }
+        put_if_absent(tx, &format!("{SPRITES}/toast/tutorial.png.mcmeta"), TOAST_TUTORIAL_MCMETA.as_bytes())?;
+        Ok(n)
+    }
+
+    /// 切分 `gui/checkbox.png`（基准 64×64）→ 4 张 `sprites/widget/checkbox*.png`（20×20）。
+    pub fn process_checkbox(tx: &mut Tx<'_>) -> Result<usize, AromError> {
+        let src = "assets/minecraft/textures/gui/checkbox.png";
+        let Ok(img) = tx.image(src) else {
+            return Ok(0);
+        };
+        let mut n = 0usize;
+        for (rect, name) in [
+            ((0u32, 0u32, 20u32, 20u32), "checkbox.png"),
+            ((20, 0, 40, 20), "checkbox_highlighted.png"),
+            ((0, 20, 20, 40), "checkbox_selected.png"),
+            ((20, 20, 40, 40), "checkbox_selected_highlighted.png"),
+        ] {
+            n += save_slices_base(tx, &*img, 64, rect, SplitMode::None, (20, 20), &[name], "widget")?;
+        }
+        Ok(n)
+    }
+
+    /// 切分 `gui/advancements/widgets.png` 与 `tabs.png` → 33 张 `sprites/advancements/*.png`。
+    pub fn process_advancements(tx: &mut Tx<'_>) -> Result<usize, AromError> {
+        let mut n = 0usize;
+        if let Ok(img) = tx.image("assets/minecraft/textures/gui/advancements/widgets.png") {
+            for (rect, size, name) in [
+                ((0u32, 0u32, 200u32, 26u32), (200, 26), "box_obtained.png"),
+                ((0, 26, 200, 52), (200, 26), "box_unobtained.png"),
+                ((0, 52, 200, 78), (200, 26), "title_box.png"),
+                ((0, 128, 26, 154), (26, 26), "task_frame_obtained.png"),
+                ((0, 154, 26, 180), (26, 26), "task_frame_unobtained.png"),
+                ((26, 128, 52, 154), (26, 26), "challenge_frame_obtained.png"),
+                ((26, 154, 52, 180), (26, 26), "challenge_frame_unobtained.png"),
+                ((52, 128, 78, 154), (26, 26), "goal_frame_obtained.png"),
+                ((52, 154, 78, 180), (26, 26), "goal_frame_unobtained.png"),
+            ] {
+                n += save_slices(tx, &*img, rect, SplitMode::None, size, &[name], "advancements")?;
+            }
+            for meta_name in ["box_obtained.png.mcmeta", "box_unobtained.png.mcmeta", "title_box.png.mcmeta"] {
+                put_if_absent(tx, &format!("{SPRITES}/advancements/{meta_name}"), ADV_BOX_MCMETA.as_bytes())?;
+            }
+        }
+        if let Ok(tabs) = tx.image("assets/minecraft/textures/gui/advancements/tabs.png") {
+            n += save_slices(
+                tx, &*tabs, (0, 0, 168, 32), SplitMode::Horizontal, (28, 32),
+                &["tab_above_left.png", "tab_above_middle.png", "tab_above_right.png",
+                  "tab_below_left.png", "tab_below_middle.png", "tab_below_right.png"],
+                "advancements",
+            )?;
+            n += save_slices(
+                tx, &*tabs, (0, 32, 168, 64), SplitMode::Horizontal, (28, 32),
+                &["tab_above_left_selected.png", "tab_above_middle_selected.png", "tab_above_right_selected.png",
+                  "tab_below_left_selected.png", "tab_below_middle_selected.png", "tab_below_right_selected.png"],
+                "advancements",
+            )?;
+            n += save_slices(
+                tx, &*tabs, (0, 64, 192, 92), SplitMode::Horizontal, (32, 28),
+                &["tab_left_top.png", "tab_left_middle.png", "tab_left_bottom.png",
+                  "tab_right_top.png", "tab_right_middle.png", "tab_right_bottom.png"],
+                "advancements",
+            )?;
+            n += save_slices(
+                tx, &*tabs, (0, 92, 192, 120), SplitMode::Horizontal, (32, 28),
+                &["tab_left_top_selected.png", "tab_left_middle_selected.png", "tab_left_bottom_selected.png",
+                  "tab_right_top_selected.png", "tab_right_middle_selected.png", "tab_right_bottom_selected.png"],
+                "advancements",
+            )?;
+        }
+        Ok(n)
+    }
+
+    /// 切分 `gui/container/gamemode_switcher.png`（128×128）→ `slot` / `selection`。
+    pub fn process_gamemode_switcher(tx: &mut Tx<'_>) -> Result<usize, AromError> {
+        let src = "assets/minecraft/textures/gui/container/gamemode_switcher.png";
+        let Ok(img) = tx.image(src) else {
+            return Ok(0);
+        };
+        let mut n = 0usize;
+        n += save_slices_base(tx, &*img, 128, (0, 75, 26, 101), SplitMode::None, (26, 26), &["slot.png"], "gamemode_switcher")?;
+        n += save_slices_base(tx, &*img, 128, (26, 75, 52, 101), SplitMode::None, (26, 26), &["selection.png"], "gamemode_switcher")?;
+        Ok(n)
+    }
+
+    /// 切分 `gui/container/stats_icons.png`（128×128）→ 9 张 `sprites/statistics/*.png`（18×18）。
+    pub fn process_stats_icons(tx: &mut Tx<'_>) -> Result<usize, AromError> {
+        let src = "assets/minecraft/textures/gui/container/stats_icons.png";
+        let Ok(img) = tx.image(src) else {
+            return Ok(0);
+        };
+        let mut n = 0usize;
+        n += save_slices_base(
+            tx, &*img, 128, (18, 0, 54, 18), SplitMode::Horizontal, (18, 18),
+            &["sort_down.png", "sort_up.png"], "statistics",
+        )?;
+        n += save_slices_base(
+            tx, &*img, 128, (0, 18, 126, 36), SplitMode::Horizontal, (18, 18),
+            &["header.png", "item_crafted.png", "item_used.png", "block_mined.png",
+              "item_broken.png", "item_picked_up.png", "item_dropped.png"],
+            "statistics",
+        )?;
+        Ok(n)
+    }
+
+    /// 切分 `gui/recipe_book.png`（256×256）→ 27 张 `sprites/recipe_book/*.png`（保留底图）。
+    pub fn process_recipe_book(tx: &mut Tx<'_>) -> Result<usize, AromError> {
+        let src = "assets/minecraft/textures/gui/recipe_book.png";
+        let Ok(img) = tx.image(src) else {
+            return Ok(0);
+        };
+        let mut n = 0usize;
+        for (rect, size, name) in [
+            ((152u32, 78u32, 176u32, 102u32), (24, 24), "crafting_overlay.png"),
+            ((178, 78, 202, 102), (24, 24), "crafting_overlay_disabled.png"),
+            ((178, 104, 202, 128), (24, 24), "crafting_overlay_disabled_highlighted.png"),
+            ((152, 104, 176, 128), (24, 24), "crafting_overlay_highlighted.png"),
+            ((152, 41, 178, 57), (26, 16), "filter_disabled.png"),
+            ((152, 59, 178, 75), (26, 16), "filter_disabled_highlighted.png"),
+            ((180, 41, 206, 57), (26, 16), "filter_enabled.png"),
+            ((180, 59, 206, 75), (26, 16), "filter_enabled_highlighted.png"),
+            ((152, 182, 178, 198), (26, 16), "furnace_filter_disabled.png"),
+            ((152, 200, 178, 216), (26, 16), "furnace_filter_disabled_highlighted.png"),
+            ((180, 182, 206, 198), (26, 16), "furnace_filter_enabled.png"),
+            ((180, 200, 206, 216), (26, 16), "furnace_filter_enabled_highlighted.png"),
+            ((152, 130, 176, 154), (24, 24), "furnace_overlay.png"),
+            ((178, 130, 202, 154), (24, 24), "furnace_overlay_disabled.png"),
+            ((178, 156, 202, 180), (24, 24), "furnace_overlay_disabled_highlighted.png"),
+            ((152, 156, 176, 180), (24, 24), "furnace_overlay_highlighted.png"),
+            ((82, 208, 114, 240), (32, 32), "overlay_recipe.png"),
+            ((14, 208, 26, 225), (12, 17), "page_backward.png"),
+            ((14, 226, 26, 243), (12, 17), "page_backward_highlighted.png"),
+            ((1, 208, 13, 225), (12, 17), "page_forward.png"),
+            ((1, 226, 13, 243), (12, 17), "page_forward_highlighted.png"),
+            ((29, 206, 54, 231), (25, 25), "slot_craftable.png"),
+            ((29, 231, 54, 256), (25, 25), "slot_many_craftable.png"),
+            ((54, 206, 79, 231), (25, 25), "slot_uncraftable.png"),
+            ((54, 231, 79, 256), (25, 25), "slot_many_uncraftable.png"),
+            ((153, 2, 188, 29), (35, 27), "tab.png"),
+            ((188, 2, 223, 29), (35, 27), "tab_selected.png"),
+        ] {
+            n += save_slices(tx, &*img, rect, SplitMode::None, size, &[name], "recipe_book")?;
+        }
+        put_if_absent(tx, &format!("{SPRITES}/recipe_book/overlay_recipe.png.mcmeta"), RECIPE_OVERLAY_MCMETA.as_bytes())?;
+        Ok(n)
+    }
+
     const CONTAINER_WINDOWS: &[(&str, u32, u32, u32)] = &[
         ("anvil.png", 176, 166, 256),
         ("beacon.png", 230, 219, 256),
@@ -632,6 +852,7 @@
         ("villager.png", 276, 166, 512),
         ("cartography_table.png", 176, 166, 256),
         ("grindstone.png", 176, 166, 256),
+        ("gamemode_switcher.png", 125, 75, 128),
     ];
 
     /// 清除容器背景图窗体范围之外已切出的子 sprite 区域，保留容器底图本身。
@@ -679,6 +900,13 @@
         outcome.changed += process_resource_packs(tx)?;
         outcome.changed += process_server_selection(tx)?;
         outcome.changed += process_title(tx)?;
+        outcome.changed += process_bars(tx)?;
+        outcome.changed += process_toasts(tx)?;
+        outcome.changed += process_checkbox(tx)?;
+        outcome.changed += process_advancements(tx)?;
+        outcome.changed += process_gamemode_switcher(tx)?;
+        outcome.changed += process_stats_icons(tx)?;
+        outcome.changed += process_recipe_book(tx)?;
 
         // 1.20.2+ 将 container/villager2.png（512×256）改回 container/villager.png。
         let v2 = format!("{CONTAINER}/villager2.png");
@@ -707,7 +935,7 @@
 
     /// 1.20.2+ 已废弃的纯 sprite 图集清理清单（保留全部容器窗口背景图）。
     pub fn cleanup_list() -> &'static [&'static str] {
-        const CLEANUP: [&str; 7] = [
+        const CLEANUP: [&str; 13] = [
             "assets/minecraft/textures/gui/icons.png",
             "assets/minecraft/textures/gui/widgets.png",
             "assets/minecraft/textures/gui/slider.png",
@@ -715,6 +943,12 @@
             "assets/minecraft/textures/gui/resource_packs.png",
             "assets/minecraft/textures/gui/server_selection.png",
             "assets/minecraft/textures/gui/container/villager_backup.png",
+            "assets/minecraft/textures/gui/bars.png",
+            "assets/minecraft/textures/gui/toasts.png",
+            "assets/minecraft/textures/gui/checkbox.png",
+            "assets/minecraft/textures/gui/advancements/widgets.png",
+            "assets/minecraft/textures/gui/advancements/tabs.png",
+            "assets/minecraft/textures/gui/container/stats_icons.png",
         ];
         &CLEANUP
     }

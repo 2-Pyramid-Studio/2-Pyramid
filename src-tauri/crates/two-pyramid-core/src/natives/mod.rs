@@ -96,6 +96,9 @@ pub mod drop_blockstates;
 #[path = "eraser/legacy_defaults.rs"]
 pub mod legacy_defaults;
 
+#[path = "eraser/migrate_lang.rs"]
+pub mod migrate_lang;
+
 #[path = "native/rename_blocks_tables.rs"]
 mod rename_blocks_tables;
 
@@ -207,6 +210,12 @@ pub mod arch_gen_breeze;
 #[path = "architect/arch_gen3.rs"]
 pub mod arch_gen3;
 
+#[path = "architect/arch_gen_spears.rs"]
+pub mod arch_gen_spears;
+
+#[path = "architect/arch_gen_oit.rs"]
+pub mod arch_gen_oit;
+
 #[path = "architect/item_definitions.rs"]
 pub mod item_definitions;
 
@@ -250,6 +259,9 @@ pub mod surgeon_smithing2;
 pub mod surgeon_cut_gui;
 #[path = "surgeon/gui_surgeon_tx.rs"]
 pub mod gui_surgeon_tx;
+
+#[path = "surgeon/empty_slots.rs"]
+pub mod empty_slots;
 
 
 #[path = "hygiene.rs"]
@@ -935,5 +947,146 @@ mod overwrite_guard_tests {
             &pack,
             "assets/minecraft/textures/gui/sprites/container/villager/out_of_stuck.png"
         ));
+    }
+
+    #[test]
+    fn legacy_lang_migrates_to_lowercase_json_and_preserves_existing_json() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(
+            dir.path(),
+            "assets/minecraft/lang/en_US.lang",
+            b"\xEF\xBB\xBF# comment\ntile.stone.name=Custom Stone\nitem.diamond_sword.name=Blade\nenchantment.sharpness=Edge\npotion.speed=Swift\ncustom.key=KeepMe\n",
+        );
+        write(
+            dir.path(),
+            "assets/minecraft/lang/en_us.json",
+            br#"{"block.minecraft.stone":"Authored Stone"}"#,
+        );
+
+        let (outcome, pack) = run_task(dir.path(), migrate_lang::run);
+        assert_eq!(outcome.changed, 1);
+        assert!(!exists(&pack, "assets/minecraft/lang/en_US.lang"));
+        let json: serde_json::Value =
+            serde_json::from_slice(&read(&pack, "assets/minecraft/lang/en_us.json"))
+                .expect("valid lang json");
+        assert_eq!(json["block.minecraft.stone"], "Authored Stone");
+        assert_eq!(json["item.minecraft.diamond_sword"], "Blade");
+        assert_eq!(json["enchantment.minecraft.sharpness"], "Edge");
+        assert_eq!(json["effect.minecraft.speed"], "Swift");
+        assert_eq!(json["custom.key"], "KeepMe");
+    }
+
+    #[test]
+    fn gui_surgeon_slices_bars_toasts_checkbox_advancements_gamemode_stats_and_recipe_book() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(dir.path(), "assets/minecraft/textures/gui/bars.png", &png([200, 80, 120, 255], (256, 256)));
+        write(dir.path(), "assets/minecraft/textures/gui/toasts.png", &png([90, 120, 150, 255], (256, 256)));
+        write(dir.path(), "assets/minecraft/textures/gui/checkbox.png", &png([80, 160, 100, 255], (64, 64)));
+        write(dir.path(), "assets/minecraft/textures/gui/advancements/widgets.png", &png([140, 100, 80, 255], (256, 256)));
+        write(dir.path(), "assets/minecraft/textures/gui/advancements/tabs.png", &png([100, 110, 140, 255], (256, 256)));
+        write(dir.path(), "assets/minecraft/textures/gui/container/gamemode_switcher.png", &png([70, 70, 90, 255], (128, 128)));
+        write(dir.path(), "assets/minecraft/textures/gui/container/stats_icons.png", &png([130, 130, 90, 255], (128, 128)));
+        write(dir.path(), "assets/minecraft/textures/gui/recipe_book.png", &png([110, 95, 80, 255], (256, 256)));
+
+        let (_outcome, pack) = run_task(dir.path(), gui_surgeon_tx::run);
+        assert_eq!(
+            decode_rgba(&pack, "assets/minecraft/textures/gui/sprites/boss_bar/pink_background.png").dimensions(),
+            (182, 5)
+        );
+        assert_eq!(
+            decode_rgba(&pack, "assets/minecraft/textures/gui/sprites/boss_bar/notched_20_progress.png").dimensions(),
+            (182, 5)
+        );
+        assert_eq!(
+            decode_rgba(&pack, "assets/minecraft/textures/gui/sprites/toast/advancement.png").dimensions(),
+            (160, 32)
+        );
+        assert!(exists(&pack, "assets/minecraft/textures/gui/sprites/toast/tutorial.png.mcmeta"));
+        assert_eq!(
+            decode_rgba(&pack, "assets/minecraft/textures/gui/sprites/widget/checkbox_selected_highlighted.png").dimensions(),
+            (20, 20)
+        );
+        assert_eq!(
+            decode_rgba(&pack, "assets/minecraft/textures/gui/sprites/advancements/box_obtained.png").dimensions(),
+            (200, 26)
+        );
+        assert_eq!(
+            decode_rgba(&pack, "assets/minecraft/textures/gui/sprites/advancements/tab_right_bottom_selected.png").dimensions(),
+            (32, 28)
+        );
+        assert_eq!(
+            decode_rgba(&pack, "assets/minecraft/textures/gui/sprites/gamemode_switcher/selection.png").dimensions(),
+            (26, 26)
+        );
+        assert_eq!(
+            decode_rgba(&pack, "assets/minecraft/textures/gui/sprites/statistics/block_mined.png").dimensions(),
+            (18, 18)
+        );
+        assert_eq!(
+            decode_rgba(&pack, "assets/minecraft/textures/gui/sprites/recipe_book/overlay_recipe.png").dimensions(),
+            (32, 32)
+        );
+        assert!(exists(&pack, "assets/minecraft/textures/gui/sprites/recipe_book/overlay_recipe.png.mcmeta"));
+        assert!(exists(&pack, "assets/minecraft/textures/gui/recipe_book.png"));
+    }
+
+    #[test]
+    fn empty_slot_icons_migrate_without_overwriting() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let legacy = png([120, 130, 140, 255], (16, 16));
+        let authored = png([220, 60, 60, 255], (16, 16));
+        write(dir.path(), "assets/minecraft/textures/item/empty_armor_slot_helmet.png", &legacy);
+        write(dir.path(), "assets/minecraft/textures/item/empty_slot_sword.png", &legacy);
+        write(dir.path(), "assets/minecraft/textures/gui/sprites/container/slot/helmet.png", &authored);
+
+        let (outcome, pack) = run_task(dir.path(), empty_slots::run);
+        assert_eq!(outcome.changed, 1);
+        assert_eq!(outcome.skipped, 1);
+        assert_eq!(read(&pack, "assets/minecraft/textures/gui/sprites/container/slot/helmet.png"), authored);
+        assert_eq!(read(&pack, "assets/minecraft/textures/gui/sprites/container/slot/sword.png"), legacy);
+    }
+
+    #[test]
+    fn spears_oit_destroy_stages_and_poplar_gui_signs_generate_cleanly() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write(dir.path(), "assets/minecraft/textures/item/diamond_sword.png", &png([80, 220, 210, 255], (16, 16)));
+        write(dir.path(), "assets/minecraft/textures/item/stick.png", &png([110, 80, 40, 255], (16, 16)));
+        write(dir.path(), "assets/minecraft/textures/block/oak_planks.png", &png([160, 130, 85, 255], (16, 16)));
+        write(dir.path(), "assets/minecraft/textures/gui/signs/oak.png", &png([160, 130, 85, 255], (24, 26)));
+        write(dir.path(), "assets/minecraft/textures/gui/hanging_signs/oak.png", &png([160, 130, 85, 255], (16, 16)));
+        write(dir.path(), "assets/minecraft/textures/gui/sprites/widget/button.png", &png([120, 120, 120, 255], (200, 20)));
+
+        let mut crack = RgbaImage::from_pixel(16, 16, image::Rgba([255, 255, 255, 1]));
+        crack.put_pixel(4, 4, image::Rgba([61, 61, 61, 255]));
+        crack.put_pixel(5, 5, image::Rgba([155, 155, 155, 255]));
+        write(dir.path(), "assets/minecraft/textures/block/destroy_stage_9.png", &encode_rgba(&crack));
+
+        let (_s_out, pack1) = run_task(dir.path(), arch_gen_spears::run);
+        assert_eq!(decode_rgba(&pack1, "assets/minecraft/textures/item/diamond_spear.png").dimensions(), (16, 16));
+        assert_eq!(decode_rgba(&pack1, "assets/minecraft/textures/item/diamond_spear_in_hand.png").dimensions(), (32, 32));
+
+        let (_o_out, pack2) = run_task(dir.path(), arch_gen_oit::run);
+        let oit = decode_rgba(&pack2, "assets/minecraft/textures/block/destroy_oit_stage_9.png");
+        assert_eq!(oit.get_pixel(0, 0).0, [0, 0, 0, 0]);
+        assert_eq!(oit.get_pixel(4, 4).0, [0, 0, 0, 127]);
+        assert!(oit.get_pixel(5, 5).0[0] == 255 && oit.get_pixel(5, 5).0[3] >= 55);
+        assert!(exists(&pack2, "assets/minecraft/textures/gui/sprites/widget/realms_button.png"));
+        assert!(exists(&pack2, "assets/minecraft/textures/gui/sprites/widget/realms_button.png.mcmeta"));
+
+        let (_p_out, pack3) = run_task(dir.path(), arch_gen_planks::poplar::run);
+        assert!(exists(&pack3, "assets/minecraft/textures/block/poplar_planks.png"));
+        assert!(exists(&pack3, "assets/minecraft/textures/gui/signs/poplar.png"));
+        assert!(exists(&pack3, "assets/minecraft/textures/gui/hanging_signs/poplar.png"));
+    }
+
+    #[test]
+    fn shader_26_3_include_directive_keeps_minecraft_namespace_and_oit_allowlist() {
+        let src = "#version 150\n#moj_import <include/fog.glsl>\nvoid main() { float t = GameTime; }\n";
+        let (converted, count) = shader_adapt::convert_moj_import_to_include(src);
+        assert_eq!(count, 1);
+        assert!(converted.contains("#include <minecraft:fog.glsl>"));
+        let allow_97 = shader_adapt::modern_core_allowlist(shader_adapt::FMT_INCLUDE_DIRECTIVE);
+        assert!(allow_97.contains(&"integrate_depth"));
+        assert!(allow_97.contains(&"oit_depth_bounds_cull"));
     }
 }

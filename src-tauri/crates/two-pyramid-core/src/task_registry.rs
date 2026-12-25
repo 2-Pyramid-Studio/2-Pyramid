@@ -153,6 +153,14 @@ pub const REGISTRY: &[TaskMeta] = &[
     // 仍然必须登记在这里：`native_for` 的派发与 `native_placements` 的放置侧都要阶段；
     // 它是 Eraser 级（与其它"删除包内覆盖物"的任务同阶段），Exclusive（独占扫描并删）。
     TaskMeta { name: "drop_unmodified_legacy_models", task_type: TaskType::Exclusive, tier: Tier::Eraser },
+    // 1.6–1.12 旧 `.lang` 语言文件迁移到 1.13+ `.json`。
+    TaskMeta { name: "migrate_legacy_lang", task_type: TaskType::Exclusive, tier: Tier::Eraser },
+    // 1.21.2+ 空槽位图标迁移（`textures/item/empty_*.png` → `gui/sprites/container/slot/*.png`）。
+    TaskMeta { name: "migrate_empty_slot_icons", task_type: TaskType::Exclusive, tier: Tier::Surgeon },
+    // 1.21.11+ 7 种材质长矛贴图合成。
+    TaskMeta { name: "generate_spears", task_type: TaskType::Parallel, tier: Tier::Architect },
+    // 26.3+ OIT 挖掘裂纹（`destroy_oit_stage_0..9`）与 `realms_button` 精灵衍生。
+    TaskMeta { name: "generate_oit_destroy_stages", task_type: TaskType::Parallel, tier: Tier::Architect },
 ];
 
 /// **不在** [`REGISTRY`] 里、但会出现在计划中的任务的阶段。
@@ -205,11 +213,11 @@ mod tests {
     fn registry_shape_is_pinned() {
         assert_eq!(
             REGISTRY.len(),
-            94,
-            "元数据表项数必须与旧注册表 + 纹理卫生三任务 + 旧原版模型停用一致"
+            98,
+            "元数据表项数必须与已登记任务列表一致"
         );
         let names: BTreeSet<&str> = REGISTRY.iter().map(|m| m.name).collect();
-        assert_eq!(names.len(), 94, "出现重名：表里每个任务名必须唯一");
+        assert_eq!(names.len(), 98, "出现重名：表里每个任务名必须唯一");
 
         // 三种阶段都必须有实例，否则「阶段」这个维度事实上没被覆盖
         for tier in [Tier::Eraser, Tier::Architect, Tier::Surgeon] {

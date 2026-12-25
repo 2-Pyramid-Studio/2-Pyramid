@@ -130,8 +130,8 @@
         const JUNGLE: (f32, f32, f32) = (-1.0, -4.0, -35.0);
         const OAK: (f32, f32, f32) = (-7.0, -5.0, -36.0);
 
-        /// (jungle 源, oak 回退源, 目标) —— 相对包根，逐条照抄
-        const PREFER_JUNGLE_THEN_OAK: [(&str, &str, &str); 9] = [
+        /// (jungle 源, oak 回退源, 目标) —— 相对包根
+        const PREFER_JUNGLE_THEN_OAK: [(&str, &str, &str); 11] = [
             (
                 "assets/minecraft/textures/item/jungle_sign.png",
                 "assets/minecraft/textures/item/oak_sign.png",
@@ -168,6 +168,16 @@
                 "assets/minecraft/textures/block/poplar_hanging_sign.png",
             ),
             (
+                "assets/minecraft/textures/gui/signs/jungle.png",
+                "assets/minecraft/textures/gui/signs/oak.png",
+                "assets/minecraft/textures/gui/signs/poplar.png",
+            ),
+            (
+                "assets/minecraft/textures/gui/hanging_signs/jungle.png",
+                "assets/minecraft/textures/gui/hanging_signs/oak.png",
+                "assets/minecraft/textures/gui/hanging_signs/poplar.png",
+            ),
+            (
                 "assets/minecraft/textures/entity/boat/jungle.png",
                 "assets/minecraft/textures/entity/boat/oak.png",
                 "assets/minecraft/textures/entity/boat/poplar.png",
@@ -189,27 +199,22 @@
         pub fn run(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
             let mut outcome = Outcome::default();
 
-            // ── 原木 / 木板 ──
-            for (source, target, hue, brightness, saturation) in [
-                ("jungle_planks.png", "poplar_planks.png", -1.0, -4.0, -35.0),
-                ("jungle_log_top.png", "poplar_log_top.png", -3.0, -5.0, -33.0),
-                ("oak_log.png", "poplar_log.png", -7.0, -12.0, -8.0),
-                (
-                    "stripped_oak_log.png",
-                    "stripped_poplar_log.png",
-                    -7.0,
-                    -5.0,
-                    -36.0,
-                ),
-                (
-                    "stripped_oak_log_top.png",
-                    "stripped_poplar_log_top.png",
-                    -10.0,
-                    -3.0,
-                    -37.0,
-                ),
+            // ── 原木 / 木板（jungle 缺失时回退 oak）──
+            for (primary, fallback, target, hue, brightness, saturation) in [
+                ("jungle_planks.png", Some("oak_planks.png"), "poplar_planks.png", -1.0, -4.0, -35.0),
+                ("jungle_log_top.png", Some("oak_log_top.png"), "poplar_log_top.png", -3.0, -5.0, -33.0),
+                ("oak_log.png", None, "poplar_log.png", -7.0, -12.0, -8.0),
+                ("stripped_oak_log.png", None, "stripped_poplar_log.png", -7.0, -5.0, -36.0),
+                ("stripped_oak_log_top.png", None, "stripped_poplar_log_top.png", -10.0, -3.0, -37.0),
             ] {
-                if recolor_block(tx, source, target, hue, brightness, saturation)? {
+                let src = if tx.exists(&format!("{BLOCK}/{primary}")) {
+                    primary
+                } else if let Some(fb) = fallback {
+                    fb
+                } else {
+                    primary
+                };
+                if recolor_block(tx, src, target, hue, brightness, saturation)? {
                     outcome.changed += 1;
                 }
             }

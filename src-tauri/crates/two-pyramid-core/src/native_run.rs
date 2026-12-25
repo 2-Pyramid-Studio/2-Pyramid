@@ -1439,6 +1439,9 @@ fn native_for(
     if let Some((decl, run)) = crate::natives::legacy_defaults::lookup(name) {
         return Some(("legacy_defaults", decl, run));
     }
+    if let Some((decl, run)) = crate::natives::migrate_lang::lookup(name) {
+        return Some(("migrate_lang", decl, run));
+    }
     if switches.textures {
         // **纹理卫生三任务**（A1/A2/A7）：任务名不来自 `conversion_maps`，
         // 由 `inject_hygiene_tasks` 注入计划；派发仍必须走本函数（`native_placements`
@@ -1470,6 +1473,15 @@ fn native_for(
         }
         if let Some((decl, run)) = crate::natives::arch_gen3::lookup(name) {
             return Some(("arch_gen3", decl, run));
+        }
+        if let Some((decl, run)) = crate::natives::arch_gen_spears::lookup(name) {
+            return Some(("arch_gen_spears", decl, run));
+        }
+        if let Some((decl, run)) = crate::natives::arch_gen_oit::lookup(name) {
+            return Some(("arch_gen_oit", decl, run));
+        }
+        if let Some((decl, run)) = crate::natives::empty_slots::lookup(name) {
+            return Some(("empty_slots", decl, run));
         }
         // `generate_item_definitions`（1.21.4+ 物品模型定义）：计划里挂在 `(42,46)`。
         // 与其它生成类任务同在 `switches.textures` 之下——它的读写对象是
