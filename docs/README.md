@@ -21,6 +21,7 @@
 
 ## 维护者文档
 
+- [ci.md](./ci.md) — CI workflow、`test` required check 与 `master` 合并门禁
 - [release.md](./release.md) — 发布流程与检查清单
 - [store.md](./store.md) — Microsoft Store 提交材料说明
 - [store-checklist.md](./store-checklist.md) — Microsoft Store 提交检查清单

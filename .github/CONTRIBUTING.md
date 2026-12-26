@@ -5,11 +5,20 @@
 
 ## 提交 PR 前请先跑 / Before opening a PR
 
+CI 在 Windows 上运行以下命令（与 `.github/workflows/ci.yml` 一致）：
+
 ```bash
-npm run test:offline                                # Rust 单测（离线）
-npm run build                                        # 前端构建
-cargo check --bins --manifest-path src-tauri/Cargo.toml
+npm ci
+npm run build
+cargo test --workspace --lib --no-fail-fast --manifest-path src-tauri/Cargo.toml
+cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml
 ```
+
+离线时可改用 `npm run test:offline`。
+
+## CI 与合并门禁
+
+`master` 的 `protect-master` ruleset 要求 GitHub Actions 的 `test` 检查通过、分支保持最新，并禁止删除分支与 force push。正常通过 PR 合并，不要把红色 CI 合进 `master`；详见 [docs/ci.md](../docs/ci.md)。
 
 改到转换逻辑或引擎时，**另外**要跑真实包对照（需要 `tools/TapL 16x.zip`）：
 
@@ -36,13 +45,13 @@ cargo test --lib --manifest-path src-tauri/Cargo.toml -- --ignored
 
 | 内容 | 位置 |
 |---|---|
-| 转换任务实现（按角色分组） | `src-tauri/src/natives/{eraser,architect,surgeon,reverse}/` |
-| 任务元数据（名字 / 类型 / 阶段） | `src-tauri/src/task_registry.rs`（改后跑 `cargo test --lib registry_shape_is_pinned --manifest-path src-tauri/Cargo.toml` 校验） |
-| 对象模型与引擎 | `src-tauri/src/arom/`（调度在 `arom/engine/scheduler.rs`） |
-| 资源包 I/O 与分析 | `src-tauri/src/pack/` |
-| 基岩互转 | `src-tauri/src/bedrock_convert/` |
+| 转换任务实现（按角色分组） | `src-tauri/crates/two-pyramid-core/src/natives/{eraser,architect,surgeon,reverse}/` |
+| 任务元数据（名字 / 类型 / 阶段） | `src-tauri/crates/two-pyramid-core/src/task_registry.rs`（改后跑 `cargo test -p two-pyramid-core --lib registry_shape_is_pinned --manifest-path src-tauri/Cargo.toml` 校验） |
+| 对象模型与引擎 | `src-tauri/crates/two-pyramid-core/src/arom/`（调度在 `arom/engine/scheduler.rs`） |
+| 资源包 I/O 与分析 | `src-tauri/crates/two-pyramid-core/src/pack/` |
+| 基岩互转 | `src-tauri/crates/two-pyramid-core/src/bedrock_convert/` |
 
-**不要**把业务写进 `invoke_conversion.rs`（该模块现在不做任何事，元数据在 `task_registry.rs`）。
+**不要**把业务写进 `src-tauri/crates/two-pyramid-core/src/invoke_conversion.rs`（该模块现在不做任何事，元数据在 `task_registry.rs`）。
 
 提交信息用英文祈使句 + conventional commit（如 `fix(overlay): correct share code prefix`）。
 
