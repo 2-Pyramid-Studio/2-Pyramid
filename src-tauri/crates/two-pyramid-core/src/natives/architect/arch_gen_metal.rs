@@ -6,6 +6,9 @@
     const ITEM: &str = "assets/minecraft/textures/item";
     const BLOCK: &str = "assets/minecraft/textures/block";
     const ARMOR: &str = "assets/minecraft/textures/models/armor";
+    const EQUIPMENT: &str = "assets/minecraft/textures/entity/equipment";
+    const HUMANOID: &str = "assets/minecraft/textures/entity/equipment/humanoid";
+    const LEGGINGS: &str = "assets/minecraft/textures/entity/equipment/humanoid_leggings";
 
     fn write_with_sidecar(
         tx: &mut Tx<'_>,
@@ -40,7 +43,7 @@
     pub mod copper {
         use super::*;
 
-        const TOOL_MATERIALS: [&str; 4] = ["diamond", "gold", "stone", "netherite"];
+        const TOOL_MATERIALS: [&str; 5] = ["diamond", "golden", "gold", "stone", "netherite"];
         const TOOL_ITEMS: [&str; 10] = [
             "sword",
             "helmet",
@@ -189,14 +192,52 @@
         }
 
         pub fn armor_decl() -> TaskDecl {
+            let scope = ScopeSet::prefix(ARMOR).union(&ScopeSet::prefix(EQUIPMENT));
             TaskDecl::new("generate_copper_armor_models", Tier::Architect)
-                .reads(ScopeSet::prefix(ARMOR))
-                .writes(ScopeSet::prefix(ARMOR))
+                .reads(scope.clone())
+                .writes(scope)
                 .exclusive(true)
         }
 
         pub fn armor(tx: &mut Tx<'_>) -> Result<Outcome, AromError> {
+            let target = tx
+                .view()
+                .mcmeta()
+                .ok()
+                .and_then(|m| m.effective_format())
+                .unwrap_or(69);
             let mut outcome = Outcome::default();
+            if target >= 46 {
+                for (dir, layer) in [(HUMANOID, "layer_1"), (LEGGINGS, "layer_2")] {
+                    let dst = format!("{dir}/copper.png");
+                    if tx.exists(&dst) {
+                        outcome.skipped += 1;
+                        continue;
+                    }
+                    let mut candidates = vec![format!("{dir}/iron.png")];
+                    candidates.extend(
+                        ARMOR_MATERIALS
+                            .iter()
+                            .map(|material| format!("{dir}/{material}.png")),
+                    );
+                    candidates.push(format!("{ARMOR}/iron_{layer}.png"));
+                    candidates.extend(
+                        ARMOR_MATERIALS
+                            .iter()
+                            .map(|material| format!("{ARMOR}/{material}_{layer}.png")),
+                    );
+                    let Some((_src, mut img)) = first_available(tx, &candidates)? else {
+                        continue;
+                    };
+                    adjust_copper_color(&mut img);
+                    if put_image_if_absent(tx, &dst, &img)? {
+                        outcome.changed += 1;
+                    } else {
+                        outcome.skipped += 1;
+                    }
+                }
+                return Ok(outcome);
+            }
             for layer in ARMOR_FILES {
                 let dst = format!("{ARMOR}/copper_{layer}.png");
                 if tx.exists(&dst) {

@@ -87,8 +87,8 @@
             }
 
             let transparent = image::Rgba([0, 0, 0, 0]);
-            for x in 0..110 {
-                for y in 166..198 {
+            for x in 0..(110 * factor) {
+                for y in (166 * factor)..(198 * factor) {
                     img.put_pixel(x, y, transparent);
                 }
             }

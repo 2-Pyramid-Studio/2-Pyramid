@@ -18,7 +18,7 @@
             return Some(format!("<{}:{}>", ns, path));
         }
         let path = inner.strip_prefix("include/").unwrap_or(inner);
-        Some(format!("<{}>", path))
+        Some(format!("<minecraft:{}>", path))
     }
 
     /// 旧 `convert_moj_import_to_include`（26.3+：`#moj_import` → `#include`）。
@@ -60,8 +60,9 @@
                         || (rest.starts_with('"') && rest.ends_with('"') && !rest.contains(':'))
                     {
                         let inner: &str = &rest[1..rest.len() - 1];
-                        let inner = inner.trim_start_matches('/');
-                        if inner.starts_with("include/") || inner.contains(':') {
+                        let inner = inner.trim().trim_start_matches('/');
+                        let inner = inner.strip_prefix("include/").unwrap_or(inner);
+                        if inner.is_empty() || inner.contains(':') {
                             out.push_str(line);
                             out.push('\n');
                             continue;
@@ -93,23 +94,40 @@
         })
     }
 
-    /// 旧 `inject_globals_import`：在**第一个非空、非注释**行之前插入 import；
-    /// 若通篇都是空行/注释，则追加到末尾。`use_include_directive` 决定用 `#include` 还是 `#moj_import`。
+    /// 在 `#version` / `#extension` 及前置注释之后插入 globals 导入，确保 `#version` 始终居首。
     pub fn inject_globals_import(src: &str, use_include_directive: bool) -> String {
         let import = if use_include_directive {
             "#include <minecraft:globals.glsl>\n"
         } else {
-            "#moj_import <minecraft:include/globals.glsl>\n"
+            "#moj_import <minecraft:globals.glsl>\n"
         };
         let mut out = String::with_capacity(src.len() + import.len() + 8);
         let mut injected = false;
+        let mut in_block_comment = false;
         for line in src.lines() {
             let t = line.trim();
+            if in_block_comment {
+                out.push_str(line);
+                out.push('\n');
+                if t.contains("*/") {
+                    in_block_comment = false;
+                }
+                continue;
+            }
+            if t.starts_with("/*") {
+                out.push_str(line);
+                out.push('\n');
+                if !t.contains("*/") {
+                    in_block_comment = true;
+                }
+                continue;
+            }
             if !injected
                 && !t.is_empty()
                 && !t.starts_with("//")
-                && !t.starts_with("/*")
                 && !t.starts_with('*')
+                && !t.starts_with("#version")
+                && !t.starts_with("#extension")
             {
                 out.push_str(import);
                 injected = true;
@@ -402,6 +420,13 @@
                     *changed += 1;
                 }
             }
+            if target >= FMT_INCLUDE_DIRECTIVE {
+                let legacy_trans = "assets/minecraft/post_effect/transparency.json";
+                if tx.exists(legacy_trans) {
+                    tx.remove(legacy_trans)?;
+                    *changed += 1;
+                }
+            }
             // 扫描各 namespace：若只有旧式 shaders/post 源而无 post_effect，**不**自动伪造 JSON
         } else {
             // 旧目标：删各 namespace 下的现代路径 post_effect，避免旧版本无法解析
@@ -668,13 +693,13 @@
         if target >= FMT_INCLUDE_DIRECTIVE {
             set.push("clouds");
             set.push("world_border");
+            set.push("integrate_depth");
+            set.push("oit_depth_bounds_cull");
             if target >= FMT_SCREENTRIANGLE {
                 // 26.4 新增 / 替换的核心程序；旧 `blit_depth` 与 `screenquad` 已不在目标版本。
                 set.retain(|stem| *stem != "blit_depth");
                 set.push("blit_clouds");
                 set.push("blit_depth_bounds");
-                set.push("integrate_depth");
-                set.push("oit_depth_bounds_cull");
                 set.push("sky_occluder");
             }
         } else {

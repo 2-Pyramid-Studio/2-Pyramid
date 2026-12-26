@@ -97,17 +97,15 @@
             let (width, height) = img.dimensions();
             let (s, _exact) = determine_scale_factor(width, height);
 
-            // 步骤 1：(6,0)-(84,53) 拷到 (51,0)
-            copy_paste(&mut img, (6 * s, 0, 84 * s, 53 * s), (51 * s, 0));
+            // 保留顶部窗口边框（y=0..4*s），避免半透明/透明 GUI 包顶边被抹掉。
+            copy_paste(&mut img, (6 * s, 4 * s, 84 * s, 53 * s), (51 * s, 4 * s));
 
-            // 步骤 2：用 **(164,27)**（第一步之后的图）的颜色填左区 (6,0)-(53,53)
             let fill_color = img
                 .get_pixel_checked(164 * s, 27 * s)
                 .copied()
                 .unwrap_or(image::Rgba([0, 0, 0, 0]));
-            fill(&mut img, (6 * s, 0, 53 * s, 53 * s), fill_color);
+            fill(&mut img, (6 * s, 4 * s, 53 * s, 53 * s), fill_color);
 
-            // 步骤 3：(53,5) 起 18×18 拷到 (34,19)（源同样取自被前面步骤改过的图）
             copy_paste(
                 &mut img,
                 (53 * s, 5 * s, 71 * s, 23 * s),

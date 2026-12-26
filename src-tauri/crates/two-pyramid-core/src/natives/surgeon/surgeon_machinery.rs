@@ -103,11 +103,11 @@
         Ok(true)
     }
 
-    /// 旧的 `process_villager2_machinery`。
     fn villager2_machinery(tx: &mut Tx<'_>) -> Result<bool, AromError> {
         let villager = format!("{CONTAINER}/villager.png");
-        if !tx.exists(&villager) {
-            crate::log_info!("villager.png not found, skip villager2 machinery");
+        let villager2 = format!("{CONTAINER}/villager2.png");
+        if tx.exists(&villager2) || !tx.exists(&villager) {
+            crate::log_info!("villager.png missing or villager2.png exists, skip villager2 machinery");
             return Ok(false);
         }
         let img: RgbaImage = (*tx.image(&villager)?).clone();
@@ -174,26 +174,27 @@
             }
         }
 
-        // 可选贴 anvil（缩放到**新图**尺寸）
+        // 贴 anvil 的错误红叉到 villager2 的 (311*s, 0)（按方形 width×height 缩放，避免横向拉伸 2 倍）
         let anvil = format!("{CONTAINER}/anvil.png");
         if tx.exists(&anvil) {
             let anvil_img: RgbaImage = (*tx.image(&anvil)?).clone();
-            let resized = if anvil_img.dimensions() != (new_w, new_h) {
-                imageops::resize(&anvil_img, new_w, new_h, imageops::FilterType::Nearest)
+            let resized = if anvil_img.dimensions() != (width, height) {
+                imageops::resize(&anvil_img, width, height, imageops::FilterType::Nearest)
             } else {
                 anvil_img
             };
             let crop = imageops::crop_imm(&resized, 176 * s, 0, 28 * s, 21 * s).to_image();
-            imageops::overlay(&mut out, &crop, (176 * s) as i64, 0);
+            imageops::overlay(&mut out, &crop, (311 * s) as i64, 0);
         }
 
-        // **先把原图备份**（已存在则跳过备份），再写回 villager.png
+        // 备份原图供逆向恢复；1.14–1.20.1 读取 container/villager2.png，移除旧的 256×256 villager.png
         let backup = format!("{CONTAINER}/villager_backup.png");
         if !tx.exists(&backup) {
             let bytes = tx.read(&villager)?.unwrap_or_default();
             tx.put(&backup, bytes)?;
         }
-        tx.put_image(&villager, &out)?;
+        tx.put_image(&villager2, &out)?;
+        tx.remove(&villager)?;
         Ok(true)
     }
 
