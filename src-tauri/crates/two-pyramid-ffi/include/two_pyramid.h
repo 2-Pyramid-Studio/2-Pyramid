@@ -25,8 +25,6 @@
  *     },
  *     "compat": {
  *       "fix_alpha_layers": false,
- *       "adapt_shaders": true,
- *       "delete_shaders": false,
  *       "run_gui_surgeon": true
  *     },
  *     "metadata": {"write_gen_metadata": true}

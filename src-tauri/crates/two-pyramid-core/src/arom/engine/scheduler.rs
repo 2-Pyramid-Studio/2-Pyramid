@@ -670,29 +670,22 @@ mod tests {
             .unwrap_or(false)
     }
 
-    /// (6,7) 升版必须同时登记雪球贴图生成与着色器体系适配——`HashMap::insert` 是覆盖语义，
+    /// (6,7) 升版必须登记雪球贴图生成——`HashMap::insert` 是覆盖语义，
     /// 拆成两条 insert 会让先写的那条静默失效。
     #[test]
-    fn forward_6_to_7_keeps_both_tasks() {
+    fn forward_6_to_7_keeps_snow_task() {
         let maps = ConversionMaps::new();
         assert!(
             has(&maps.forward, (6, 7), "generate_snow_bucket"),
             "(6,7) 丢失 generate_snow_bucket：HashMap::insert 覆盖语义导致任务被吞"
         );
-        assert!(
-            has(&maps.forward, (6, 7), "adapt_java_shaders"),
-            "(6,7) 丢失 adapt_java_shaders"
-        );
     }
 
-    /// (7,6) 降版必须保留着色器体系适配：一条空表 insert 会覆盖有效登记。
+    /// (7,6) 降版边本身必须保留（任务列表为空也不影响版本图连通）。
     #[test]
-    fn reverse_7_to_6_keeps_shader_task() {
+    fn reverse_7_to_6_edge_remains_registered() {
         let maps = ConversionMaps::new();
-        assert!(
-            has(&maps.reverse, (7, 6), "adapt_java_shaders"),
-            "(7,6) 丢失 adapt_java_shaders：空表 insert 覆盖了有效登记"
-        );
+        assert!(maps.reverse.contains_key(&(7, 6)), "(7,6) 版本边被删掉");
     }
 
     /// (69,64) 逆变换应保留铜材质逆生成：先登记的空表会覆盖它。
@@ -724,14 +717,6 @@ mod tests {
         for key in [(7, 6), (6, 5), (97, 88), (104, 97), (1000, 97), (1000, 104)] {
             assert!(maps.reverse.contains_key(&key), "reverse 缺少区间 {:?}", key);
         }
-        assert!(
-            has(&maps.forward, (97, 104), "adapt_java_shaders"),
-            "26.3 → 26.4 必须走着色器适配"
-        );
-        assert!(
-            has(&maps.reverse, (104, 97), "adapt_java_shaders"),
-            "26.4 → 26.3 也必须走着色器适配"
-        );
     }
 
     /// 1.21.4+ 物品模型定义的两个任务必须挂在正确的版本边上，位置有语义：

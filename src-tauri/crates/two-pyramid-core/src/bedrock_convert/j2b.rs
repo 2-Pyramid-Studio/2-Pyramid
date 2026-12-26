@@ -10,7 +10,6 @@ use super::metadata::{
     cleanup_empty_assets, convert_lang_java_to_bedrock, convert_sounds_java_to_bedrock,
     read_description_from_mcmeta, strip_java_only, write_manifest,
 };
-use super::shaders::adapt_java_shaders_for_bedrock;
 use super::skybox::convert_java_skybox_for_bedrock;
 use super::textures::{move_java_font_to_bedrock, reorganize_java_textures_for_bedrock};
 
@@ -32,8 +31,6 @@ pub fn convert_java_to_bedrock(temp_dir: &Path, pack_name: &str) -> Result<(), S
     reorganize_java_textures_for_bedrock(&minecraft, &temp_dir.join("textures"))?;
     convert_lang_java_to_bedrock(&minecraft, temp_dir);
     convert_sounds_java_to_bedrock(&minecraft, temp_dir);
-    // 着色器：先于 strip（strip 会删 assets/minecraft/shaders）
-    adapt_java_shaders_for_bedrock(&minecraft, temp_dir);
     // 天空盒：Java panorama → 基岩 cubemap_*（国际基岩顺序）
     convert_java_skybox_for_bedrock(&temp_dir.join("textures"));
     strip_java_only(&minecraft, temp_dir);

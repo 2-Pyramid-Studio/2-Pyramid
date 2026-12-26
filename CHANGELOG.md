@@ -2,6 +2,7 @@
 
 ### Changed
 
+- **移除转换期着色器适配与删除**：删除 `adapt_java_shaders` 任务与 `shader_adapt.rs`，移除 Bedrock 的 Java shader 结构转存；GUI / CLI / FFI / core 中的 `adapt_shaders` / `delete_shaders` 开关一并移除（旧配置里的这些键会被忽略）。Java 转换现在原样保留包内 `shaders` / `post_effect`，不再改写或删除；`2pyr-gen.json`、EULA、隐私声明和界面说明同步改为五个转换开关。历史 Release Notes 保留当时的功能记录。
 - **开发流程：CI 与合并门禁**：新增 Windows CI workflow（`.github/workflows/ci.yml`）、PR 模板与 CODEOWNERS；`master` 的 `protect-master` ruleset 要求 GitHub Actions 的 `test` 检查通过并保持分支最新，文档见 [`docs/ci.md`](docs/ci.md)。贡献指南同步更新，并修正 core 抽取后的模块路径。
 - **转换内核抽为独立 crate**：新增 `src-tauri/crates/two-pyramid-core`（纯 Rust，不依赖 Tauri），A-ROM、原生任务、`native_run`、版本转换、结构分析与 Bedrock 转换整体迁入；桌面应用改为依赖 core，原有模块路径通过 re-export 保持兼容。应用 / CLI 行为不变。
 - **核心库门面（Phase 2）**：`Engine` 支持 `probe` / `analyze` / `plan` / `convert` / `convert_with` / `convert_batch`；新增 `ProgressEvent` / `ProgressCallback`（阶段与任务事件）、协作式 `CancelToken`、`Output::Zip(path)` 精确输出、`BatchRequest` / `BatchReport`。`ProcessOptions` / `process_zip_timed_with` 作为旧入口之上的 hooks 版本；`process_zip_timed` 位置参数签名保持不变。

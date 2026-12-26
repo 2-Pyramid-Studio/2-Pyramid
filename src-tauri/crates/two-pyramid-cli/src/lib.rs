@@ -1,5 +1,5 @@
 //! 无界面转换 CLI：
-//! `2-pyramid.exe --convert <路径> [--to <版本>] [--out <目录>] [--report <file.json>] [--folder] [--delete-shaders] [--no-item-definitions] [--cit] [--delete-cit] [--no-content-gen] [--no-gen-metadata]`
+//! `2-pyramid.exe --convert <路径> [--to <版本>] [--out <目录>] [--report <file.json>] [--folder] [--no-item-definitions] [--cit] [--delete-cit] [--no-content-gen] [--no-gen-metadata]`
 //!
 //! 另有 `2-pyramid.exe --versions`（列出全部目标标签 + pack_format，供脚本枚举）。
 //!
@@ -163,7 +163,7 @@ pub fn run_convert(args: &[String], idx: usize) -> i32 {
         Some(v) => v.clone(),
         None => {
             eprintln!(
-                "用法: 2-pyramid.exe --convert <资源包.zip | 目录> [--to <版本|pack_format>] [--out <目录>] [--report <报告.json>] [--folder] [--fast] [--delete-shaders] [--no-item-definitions] [--cit] [--delete-cit] [--no-content-gen] [--no-gen-metadata]\n       2-pyramid.exe --versions"
+                "用法: 2-pyramid.exe --convert <资源包.zip | 目录> [--to <版本|pack_format>] [--out <目录>] [--report <报告.json>] [--folder] [--fast] [--no-item-definitions] [--cit] [--delete-cit] [--no-content-gen] [--no-gen-metadata]\n       2-pyramid.exe --versions"
             );
             return 2;
         }
@@ -186,8 +186,7 @@ pub fn run_convert(args: &[String], idx: usize) -> i32 {
     let run_gui_surgeon = !fast;
     // 破坏性开关，**默认关**：不加这个 flag 时产物与改动前逐字节相同。
     // 与 GUI 转换页的开关共用同一条管线参数（`process_zip_timed` 的最后一个 bool）。
-    let delete_shaders = args.iter().any(|a| a == "--delete-shaders");
-    // 物品定义 / CIT 三项，与 GUI 转换页同义（默认：物品定义转换开、CIT 转换关、删除关）。
+        // 物品定义 / CIT 三项，与 GUI 转换页同义（默认：物品定义转换开、CIT 转换关、删除关）。
     // 反向 flag 而不是 `--convert-cit=false`：CLI 的布尔开关全部是"出现即生效"，
     // 保持同一种读法，脚本里不会出现两种写法。
     let convert_item_definitions = !args.iter().any(|a| a == "--no-item-definitions");
@@ -290,9 +289,7 @@ pub fn run_convert(args: &[String], idx: usize) -> i32 {
             None,
             out_dir.as_ref().map(|d| d.to_string_lossy().to_string()).as_deref(),
             false,
-            true,
             run_gui_surgeon,
-            delete_shaders,
             convert_item_definitions,
             convert_cit,
             delete_cit,

@@ -5,8 +5,8 @@
 import { readonly, ref } from 'vue';
 
 /**
- * Experimental opt-in, persisted like every other experimental flag in the
- * app (`conversion.adaptShaders` set the pattern).
+ * Experimental opt-in, persisted in localStorage like other experimental
+ * flags in the app.
  *
  * Off by default. The in-app browser is an immersive-experience experiment:
  * it has no guarantee of safety or usability — it can be pointed at network

@@ -20,15 +20,14 @@ pub struct TaskMeta {
     pub tier: Tier,
 }
 
-/// 94 个任务的元数据，**顺序与旧注册表逐字一致**（勿排序、勿插入；本版的
-/// 四个新任务追加在表尾，见文件末尾注释）。
+/// 93 个任务的元数据，**顺序与旧注册表逐字一致**（勿排序、勿插入；本版的
+/// 新任务追加在表尾，见文件末尾注释）。
 pub const REGISTRY: &[TaskMeta] = &[
     TaskMeta { name: "rename_blocks_items", task_type: TaskType::Exclusive, tier: Tier::Eraser },
     TaskMeta { name: "convert_animated_textures", task_type: TaskType::Exclusive, tier: Tier::Eraser },
     TaskMeta { name: "delete_blockstates_models", task_type: TaskType::Exclusive, tier: Tier::Eraser },
     TaskMeta { name: "delete_horse_folder", task_type: TaskType::Exclusive, tier: Tier::Eraser },
     TaskMeta { name: "delete_enchanted_item_glint", task_type: TaskType::Exclusive, tier: Tier::Eraser },
-    TaskMeta { name: "delete_shaders_folder", task_type: TaskType::Exclusive, tier: Tier::Eraser },
     TaskMeta { name: "delete_font_folder", task_type: TaskType::Exclusive, tier: Tier::Eraser },
     TaskMeta { name: "process_chest_folder", task_type: TaskType::Exclusive, tier: Tier::Eraser },
     TaskMeta { name: "rename_mcpatcher_to_optifine", task_type: TaskType::Exclusive, tier: Tier::Eraser },
@@ -158,14 +157,13 @@ pub const REGISTRY: &[TaskMeta] = &[
 /// **不在** [`REGISTRY`] 里、但会出现在计划中的任务的阶段。
 ///
 /// 因此不在上面那张表里；但 `native_placements` 仍需要它们的阶段来决定放置侧
-/// **注意**：这张表只提供**查询兜底**，不改变任何注册条件（尤其不改变 `adapt_shaders` 开关）。
+/// **注意**：这张表只提供**查询兜底**，不改变任何注册条件。
 ///
 /// **历史**：这里曾有 `fix_alpha_layers_in_textures`——那时的"图层修复"开关只有
 /// bool 透传、没有任务实现，本表只是给一个不存在于 `plan()` 里的名字留的阶段查询。
 /// 本版把它原生化并接进 `REGISTRY`（见表尾），于是它从这张兜底表移除：
 /// 一个任务有实现之后，它的阶段必须来自唯一事实来源，而不是辅助表。
 pub const AUXILIARY: &[TaskMeta] = &[
-    TaskMeta { name: "adapt_java_shaders", task_type: TaskType::Exclusive, tier: Tier::Surgeon },
     TaskMeta { name: "bedrock_java_to_bedrock", task_type: TaskType::Exclusive, tier: Tier::Surgeon },
     TaskMeta { name: "bedrock_bedrock_to_java", task_type: TaskType::Exclusive, tier: Tier::Surgeon },
 ];
@@ -205,11 +203,11 @@ mod tests {
     fn registry_shape_is_pinned() {
         assert_eq!(
             REGISTRY.len(),
-            94,
+            93,
             "元数据表项数必须与旧注册表 + 纹理卫生三任务 + 旧原版模型停用一致"
         );
         let names: BTreeSet<&str> = REGISTRY.iter().map(|m| m.name).collect();
-        assert_eq!(names.len(), 94, "出现重名：表里每个任务名必须唯一");
+        assert_eq!(names.len(), 93, "出现重名：表里每个任务名必须唯一");
 
         // 三种阶段都必须有实例，否则「阶段」这个维度事实上没被覆盖
         for tier in [Tier::Eraser, Tier::Architect, Tier::Surgeon] {
@@ -230,7 +228,7 @@ mod tests {
             assert_eq!(lookup(m.name).map(|x| x.name), Some(m.name));
             assert_eq!(tier_of(m.name), Some(m.tier));
         }
-        // 辅助表（Bedrock 两项 + 着色器适配）也必须答得出来
+        // 辅助表（Bedrock 两项）也必须答得出来
         for m in AUXILIARY {
             assert_eq!(tier_of(m.name), Some(m.tier), "辅助表项 {} 查不到", m.name);
         }

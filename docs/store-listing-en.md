@@ -17,7 +17,7 @@ What you can do:
 • Convert between Java version ranges (upgrade or downgrade)
 • Convert Java ↔ Bedrock (.mcpack / .zip)
 • Batch-process multiple packs with multi-threading
-• Auto-adapt animated textures, UI atlases, shaders, and item/block textures
+• Auto-adapt animated textures, UI atlases, and item/block textures
 • Customize output name templates (version / name / time)
 • Overlay packs on a parent pack without modifying the original
 • Chinese / English UI with custom background and animations
@@ -47,7 +47,6 @@ Fully local and offline conversion — your files stay on your PC
 Batch conversion with multi-threading
 Animated texture and frame auto-adaptation
 UI atlas and container screen normalization
-Shader/core program cleanup by version whitelist
 Smart item, block, and armor texture mapping
 Customizable output file name templates
 Overlay pack preview without touching the original

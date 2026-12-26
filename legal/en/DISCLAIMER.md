@@ -12,10 +12,10 @@ The software is provided **AS IS**, without warranty of any kind, express or imp
 
 ## 2. Conversion risk is yours
 
-Resource-pack version conversion involves many heuristics for textures, models, shaders, and UI. There is **no guarantee** of usable results for every pack and every target version. You may see:
+Resource-pack version conversion involves many heuristics for textures, models, and UI. There is **no guarantee** of usable results for every pack and every target version. You may see:
 
 - Misaligned textures, color shifts, or UI glitches
-- Shaders that fail or crash the client on the target version
+- Java shaders are not version-adapted and may fail or crash the client on the target version
 - Output structure that does not match your expectations
 - **Java <-> Bedrock conversion is experimental**, incomplete and known to be broken (selecting that target shows a warning). **Do not use its output in a release or any live environment** -- it is for testing only.
 
