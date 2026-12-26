@@ -1,6 +1,6 @@
 [package]
 name = "two-pyramid-ffi"
-version = "2.206.0"
+version = "2.207.0"
 edition = "2021"
 license = "MIT"
 description = "C ABI adapter for two-pyramid-core (JSON in/out)."

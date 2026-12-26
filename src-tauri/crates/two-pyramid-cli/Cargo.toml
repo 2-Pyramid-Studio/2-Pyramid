@@ -1,6 +1,6 @@
 [package]
 name = "two-pyramid-cli"
-version = "2.206.0"
+version = "2.207.0"
 edition = "2021"
 license = "MIT"
 description = "2-Pyramid command-line interface (core consumer)."

@@ -2,7 +2,7 @@
 
 - 状态：**Phase 4 收尾（2026-12-20）：资源 embedding / Bedrock 计划 / 输出命名注入 / Python binding / Fast-Pack 冒烟基准已落地**
 - 日期：2026-12-20
-- 对象：2-Pyramid 2.206.0 / BUILD 22061
+- 对象：2-Pyramid 2.207.0 / BUILD 22070
 - 对标：`LongCold-ColdEternity-Team/Fast-Pack`（本地快照 1.3.26，commit `8d2e0c1`，GPL-3.0-only）
 - 相关：[architecture.md](./architecture.md)、[benchmark.md](./benchmark.md)
 
@@ -15,9 +15,9 @@ Phase 1 已完成：
 - 抽出 `src-tauri/crates/two-pyramid-core`：A-ROM、原生任务、`native_run`、`pack`、Bedrock、`perf`、日志与资源解析都在纯 Rust 侧；`cargo tree -p two-pyramid-core` 不再包含 Tauri。
 - 桌面应用改为依赖 core；`src-tauri/src` 只保留 Tauri 命令、Foray、覆盖包工作台、更新器、资源解析桥接等应用代码。
 - Tauri 应用启动时把解析到的 `UImage` 目录注册进 core；core 的 `resource_resolver` 不再需要 `AppHandle`。
-- `2pyr-gen.json` 的 `generator_version` / `generator_build` 改为宿主注入（桌面/CLI 保持 2.206.0 / BUILD 值），核心库默认回落自身版本。
+- `2pyr-gen.json` 的 `generator_version` / `generator_build` 改为宿主注入（桌面/CLI 保持当前版本 / BUILD 值），核心库默认回落自身版本。
 - 新增 `Engine` 门面：`probe` / `analyze` / `plan` / `convert` / `convert_with` / `convert_batch` + `ConvertRequest` / 分组 `ConvertOptions` / `PackInfo` / `ConvertReport`；底层模块仍可继续使用，但不作为稳定契约。
-- 验证：core 297 passed / 6 ignored（`--features embed-assets` 为 298）；应用库 99 passed；应用二进制 `cargo check --bin 2-pyramid` 通过。
+- 验证（2.207.0 收尾）：core 292 passed / 6 ignored；应用库 96 passed；`cargo check --workspace --bins` 通过。
 
 Phase 2 已完成（2026-12-20）：
 
@@ -481,7 +481,7 @@ void tp_string_free(char *value);
 ### 6.3 版本协议
 
 - 三个版本分开：
-  - `engine_version`：转换引擎版本（如 `2.206.0`）
+  - `engine_version`：转换引擎版本（如 `2.207.0`）
   - `api_version`：库门面/ABI 主版本
   - `schema_version`：JSON 请求/报告结构版本
 - 新增可选字段、枚举新值、错误码新增：小版本/兼容变更。
