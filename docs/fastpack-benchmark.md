@@ -54,7 +54,7 @@ python tools\benchmark\fastpack_compare.py `
 | 2-Pyramid CLI（2.206.0） | 0.314 s | 0.309 / 0.331 s | 3/3 | 158,657 B |
 | Fast-Pack CLI（1.3.26） | 0.168 s | 0.165 / 0.171 s | 3/3 | 514,452 B |
 
-2-Pyramid 单轮报告（代表性）：`pureS=0.048s`，`totalS=0.206s`，其中 `extractS=0.157s`、`pipelineS=0.046s`；抽任务画像 7 项，`cut_gui` / `adapt_java_shaders` 等任务在列。
+2-Pyramid 单轮报告（代表性）：`pureS=0.048s`，`totalS=0.206s`，其中 `extractS=0.157s`、`pipelineS=0.046s`；抽任务画像 7 项，`cut_gui` 等任务在列。
 
 **重要限制**：这不是同能力比较。Fast-Pack 报告称本轮额外生成 269 个协议物品资源，Fast-Pack 的输出也更大（514 KB vs 158 KB）；两边的 Java 兼容任务集并不相同。此数据只证明“同一输入两边都能跑”的冒烟流程和脚本可用，不能据此下“谁更快”的最终结论。完整的 64x / 256x / 降级 / 多文件矩阵仍需在自有测试素材上补齐。
 

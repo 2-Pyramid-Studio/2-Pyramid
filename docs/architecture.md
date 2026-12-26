@@ -79,7 +79,7 @@
 - **目录规整**：`normalize_pack_structure` 把嵌套或带额外扩展名的 `pack.mcmeta` 提到包根（内容必须能解析出版本号才认）。
 - **Eraser**：删除、改名、停用（整棵子树删除、目录改名、旧原版模型指纹停用、假 PNG 重编码）。
 - **Architect**：生成目标版本新增的内容（贴图 / UI / 物品定义），多数受「内容生成」开关控制。
-- **Surgeon**：原位改写与重排（GUI 图集、盔甲模型路径、着色器体系、OptiFine CIT 转物品定义）。
+- **Surgeon**：原位改写与重排（GUI 图集、盔甲模型路径、OptiFine CIT 转物品定义）。
 - 阶段类型 `arom::task::Tier` 是全库唯一的阶段枚举（Eraser → Architect → Surgeon → Closure，Closure 桶当前无任务登记）。
 
 ### 反向任务与「无法反推 ⇒ 显式空操作」
@@ -129,7 +129,7 @@
 
 ## 4. 任务元数据与派发
 
-- `task_registry.rs`：`REGISTRY`（名字 / 并发类型 / 阶段，顺序即语义）+ `AUXILIARY`（`adapt_java_shaders` 与两个 Bedrock 任务）
+- `task_registry.rs`：`REGISTRY`（名字 / 并发类型 / 阶段，顺序即语义）+ `AUXILIARY`（两个 Bedrock 任务）
   + `lookup` / `tier_of`。任务数以 `task_registry.rs` 为准；查不到阶段的名字会被驱动兜底当成 Eraser，因此登记必须完整。
 - `natives/`：每个任务模块提供 `decl() -> TaskDecl` 与 `run(&mut Tx) -> Result<Outcome, AromError>`
   （`PilotFn`），`Outcome` 携带 `changed` / `skipped` / `notes` / `deferred_removals`。
@@ -139,7 +139,7 @@
   3. **前置批**：Eraser 级任务与 `EARLY_NATIVES` 名单里的任务先于计划槽位执行；
   4. 其余任务按 tier 段执行：并行批用 rayon **只并发算层**（`build_layer_for_task` 只读 `&Pack`），
      再由 `apply_parallel_layers` **按计划顺序串行落盘并 `pack.commit`**，因此产物与逐任务串行执行一致；
-  5. 清理点统一应用延迟删除，以及 `delete_shaders` / `delete_cit` 两个整棵删除开关；
+  5. 清理点统一应用延迟删除，以及 `delete_cit` 整棵删除开关；
   6. `cut_gui` 直连步骤 → `tail`（改写 `pack.mcmeta`、可选写 `2pyr-gen.json`）→ 输出；
   7. 输出：`Output::Zip` 由 `write_zip` 直接从视图序列化（不物化 workdir）；`Output::Dir` 才逐层镜像到目录并 `harvest` 差异。
 - `native_for(name)` 是「这个名字有没有原生实现」的唯一来源；计划里出现没有实现的名字会**直接报错**，不静默跳过。

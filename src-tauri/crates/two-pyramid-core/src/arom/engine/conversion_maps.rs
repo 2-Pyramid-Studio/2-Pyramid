@@ -38,15 +38,13 @@ impl ConversionMaps {
         forward.insert((13, 15), vec![]);
         forward.insert((15, 18), vec!["cut_gui".to_string()]);
         forward.insert((18, 22), vec![]);
-        forward.insert((22, 32), vec!["adapt_java_shaders".to_string()]);
-        forward.insert((32, 34), vec!["generate_tricky_trials_breeze".to_string(), "adapt_java_shaders".to_string()]);
-        forward.insert((34, 42), vec!["adapt_java_shaders".to_string()]);
-        // 1.17 着色器体系边界（format 7）：6→7 既要生成雪球贴图，也要换着色器体系，
-        // 两件事必须写在同一条 insert 里——`HashMap::insert` 是覆盖语义，
-        // 拆成两条会让先写的那条静默失效。
-        forward.insert((6, 7), vec!["generate_snow_bucket".to_string(), "adapt_java_shaders".to_string()]);
-        reverse.insert((7, 6), vec!["adapt_java_shaders".to_string()]);
-        forward.insert((42, 46), vec!["fix2_horse_ui".to_string(), "fix_armor_models".to_string(), "generate_pale_planks".to_string(), "generate_item_definitions".to_string(), "adapt_java_shaders".to_string()]);
+        forward.insert((22, 32), vec![]);
+        forward.insert((32, 34), vec!["generate_tricky_trials_breeze".to_string()]);
+        forward.insert((34, 42), vec![]);
+        // 1.17 版本边（format 7）：6→7 生成雪球贴图；边本身保留。
+        forward.insert((6, 7), vec!["generate_snow_bucket".to_string()]);
+        reverse.insert((7, 6), vec![]);
+        forward.insert((42, 46), vec!["fix2_horse_ui".to_string(), "fix_armor_models".to_string(), "generate_pale_planks".to_string(), "generate_item_definitions".to_string()]);
         // 1.21.4+ 物品模型定义的两条腿，同一次转换里各跑一次：`generate_item_definitions`
         // 挂在 (42,46)（机制在 46 才诞生，它把 `models/item/*.json` 的 `overrides` 升上来）；
         // `generate_cit_item_definitions` 挂在 (46,55)，在上一项写好的默认定义上追加 `select`。
@@ -57,17 +55,16 @@ impl ConversionMaps {
         //
         // 两条都只登记一处：`get_tasks_for_path_with_rules` 按 `seen` 去重，重复登记不会让它
         // 多跑一次，只会让计划里多出永远不生效的条目。
-        forward.insert((46, 55), vec!["generate_cit_item_definitions".to_string(), "adapt_java_shaders".to_string()]);
+        forward.insert((46, 55), vec!["generate_cit_item_definitions".to_string()]);
         forward.insert((55, 63), vec![]);
         forward.insert((63, 64), vec![]);
         forward.insert((64, 69), vec!["generate_copper_ingot".to_string(), "generate_copper_block".to_string(), "generate_copper_tools".to_string(), "generate_copper_armor_models".to_string()]);
-        forward.insert((69, 75), vec!["adapt_java_shaders".to_string()]);
-        forward.insert((75, 84), vec!["adapt_java_shaders".to_string()]);
-        forward.insert((84, 88), vec!["adapt_java_shaders".to_string()]);
-        forward.insert((88, 97), vec!["generate_poplar_planks".to_string(), "adapt_java_shaders".to_string()]);
-        // 26.4 / 26.4.1：同一资源格式 104.0（26.4 新增的霜冻内容由目标版本原版资源补齐；
-        // 26.4 仅重排 / 替换了部分核心着色器，边任务与 26.3 一样只做着色器适配）。
-        forward.insert((97, 104), vec!["adapt_java_shaders".to_string()]);
+        forward.insert((69, 75), vec![]);
+        forward.insert((75, 84), vec![]);
+        forward.insert((84, 88), vec![]);
+        forward.insert((88, 97), vec!["generate_poplar_planks".to_string()]);
+        // 26.4 / 26.4.1：同一资源格式 104.0；版本边保留，任务列表为空。
+        forward.insert((97, 104), vec![]);
         // Bedrock：最新 Java 26.4-26.4.1（104）↔ 1000
         forward.insert((84, 1000), vec!["bedrock_java_to_bedrock".to_string()]);
         forward.insert((88, 1000), vec!["bedrock_java_to_bedrock".to_string()]);
@@ -78,19 +75,19 @@ impl ConversionMaps {
         reverse.insert((1000, 88), vec!["bedrock_bedrock_to_java".to_string()]);
         reverse.insert((1000, 84), vec!["bedrock_bedrock_to_java".to_string()]);
 
-        reverse.insert((104, 97), vec!["adapt_java_shaders".to_string()]);
-        reverse.insert((97, 88), vec!["reverse_generate_poplar_planks".to_string(), "adapt_java_shaders".to_string()]);
-        reverse.insert((88, 84), vec!["adapt_java_shaders".to_string()]);
-        reverse.insert((84, 75), vec!["adapt_java_shaders".to_string()]);
-        reverse.insert((75, 69), vec!["adapt_java_shaders".to_string()]);
+        reverse.insert((104, 97), vec![]);
+        reverse.insert((97, 88), vec!["reverse_generate_poplar_planks".to_string()]);
+        reverse.insert((88, 84), vec![]);
+        reverse.insert((84, 75), vec![]);
+        reverse.insert((75, 69), vec![]);
         // (69,64) 的铜材质逆变换在下方统一登记，此处不再写空表覆盖
         reverse.insert((64, 63), vec![]);
         reverse.insert((63, 55), vec![]);
-        reverse.insert((55, 46), vec!["adapt_java_shaders".to_string()]);
-        reverse.insert((46, 42), vec!["reverse_fix_armor_models".to_string(), "reverse_fix2_horse_ui".to_string(), "reverse_generate_pale_planks".to_string(), "adapt_java_shaders".to_string()]);
-        reverse.insert((42, 34), vec!["reverse_fix2_horse_ui".to_string(), "adapt_java_shaders".to_string()]);
-        reverse.insert((34, 32), vec!["reverse_generate_tricky_trials_breeze".to_string(), "adapt_java_shaders".to_string()]);
-        reverse.insert((32, 22), vec!["adapt_java_shaders".to_string()]);
+        reverse.insert((55, 46), vec![]);
+        reverse.insert((46, 42), vec!["reverse_fix_armor_models".to_string(), "reverse_fix2_horse_ui".to_string(), "reverse_generate_pale_planks".to_string()]);
+        reverse.insert((42, 34), vec!["reverse_fix2_horse_ui".to_string()]);
+        reverse.insert((34, 32), vec!["reverse_generate_tricky_trials_breeze".to_string()]);
+        reverse.insert((32, 22), vec![]);
         reverse.insert((22, 18), vec![]);
         reverse.insert((18, 15), vec!["reverse_cut_gui".to_string()]);
         reverse.insert((15, 13), vec![]);
@@ -98,7 +95,7 @@ impl ConversionMaps {
         reverse.insert((12, 9), vec!["reverse_generate_redwood_cherry_bamboo_planks".to_string()]);
         reverse.insert((9, 8), vec![]);
         reverse.insert((8, 7), vec!["reverse_rename_mcpatcher_to_optifine".to_string()]);
-        // (7,6) 已在着色器边界处登记 adapt_java_shaders，此处不可再 insert 空表覆盖
+        // (7,6) 已在版本边处登记，保留空任务边。
         reverse.insert((6, 5), vec!["reverse_generate_snow_bucket".to_string()]);
         reverse.insert((69, 64), vec!["reverse_generate_copper_ingot".to_string(), "reverse_generate_copper_block".to_string(), "reverse_generate_copper_tools".to_string(), "reverse_generate_copper_armor_models".to_string()]);
         reverse.insert((5, 4), vec!["reverse_process_chest_folder".to_string(), "reverse_generate_netherite_block".to_string(), "reverse_generate_netherite_ingot".to_string(), "reverse_generate_netherite_tools".to_string(), "reverse_generate_netherite_armor_models".to_string(), "reverse_generate_smithing_ui".to_string()]);

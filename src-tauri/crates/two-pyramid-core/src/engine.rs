@@ -118,8 +118,6 @@ impl Default for ContentOptions {
 #[non_exhaustive]
 pub struct CompatOptions {
     pub fix_alpha_layers: bool,
-    pub adapt_shaders: bool,
-    pub delete_shaders: bool,
     pub run_gui_surgeon: bool,
 }
 
@@ -127,8 +125,6 @@ impl Default for CompatOptions {
     fn default() -> Self {
         Self {
             fix_alpha_layers: false,
-            adapt_shaders: true,
-            delete_shaders: false,
             run_gui_surgeon: true,
         }
     }
@@ -369,8 +365,6 @@ impl Engine {
         opts.target_version = java_target;
         opts.run_gui_surgeon = request.options.compat.run_gui_surgeon;
         opts.fix_alpha_layers = request.options.compat.fix_alpha_layers;
-        opts.adapt_shaders = request.options.compat.adapt_shaders;
-        opts.delete_shaders = request.options.compat.delete_shaders;
         opts.convert_item_definitions = request.options.content.convert_item_definitions;
         opts.convert_cit = request.options.content.convert_cit;
         opts.delete_cit = request.options.content.delete_cit;
@@ -518,9 +512,7 @@ impl Engine {
             output_dir_override,
             output_naming: request.options.output_naming.clone(),
             fix_alpha_layers: opts.compat.fix_alpha_layers,
-            adapt_shaders: opts.compat.adapt_shaders,
             run_gui_surgeon: opts.compat.run_gui_surgeon,
-            delete_shaders: opts.compat.delete_shaders,
             convert_item_definitions: opts.content.convert_item_definitions,
             convert_cit: opts.content.convert_cit,
             delete_cit: opts.content.delete_cit,

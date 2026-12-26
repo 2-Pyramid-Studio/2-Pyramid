@@ -29,7 +29,6 @@ pub fn register_tasks(
     source_version: u32,
     run_gui_surgeon: bool,
     fix_alpha_layers: bool,
-    adapt_shaders: bool,
 ) {
     use crate::log_debug;
 
@@ -41,5 +40,5 @@ pub fn register_tasks(
         source_version,
         target_version
     );
-    let _ = (scheduler, target_path, run_gui_surgeon, fix_alpha_layers, adapt_shaders);
+    let _ = (scheduler, target_path, run_gui_surgeon, fix_alpha_layers);
 }

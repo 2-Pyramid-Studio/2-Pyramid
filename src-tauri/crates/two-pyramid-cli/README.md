@@ -23,6 +23,6 @@ cargo run -p two-pyramid-cli -- --versions
 --pack-diff <A> <B> [--strict] [--json <out>]
 ```
 
-`--convert` 的开关与主程序一致：`--fast`、`--delete-shaders`、`--no-item-definitions`、`--cit`、`--delete-cit`、`--no-content-gen`、`--no-gen-metadata`。
+`--convert` 的开关与主程序一致：`--fast`、`--no-item-definitions`、`--cit`、`--delete-cit`、`--no-content-gen`、`--no-gen-metadata`。
 
 独立 CLI 的生成器版本是自身 `CARGO_PKG_VERSION`，构建号默认 `dev`；主程序调用时由主程序注入自己的版本 / BUILD。

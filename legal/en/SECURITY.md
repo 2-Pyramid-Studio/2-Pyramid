@@ -37,7 +37,7 @@ We aim to respond within **7 business days**. Valid issues get coordinated fix a
 ## 4. Known boundaries (not vulnerabilities, but know them)
 
 - Converting **arbitrary** user zip/packs parses many PNG / JSON / text files; bad input may be slow or fail; pack code is generally not executed
-- Shader work rewrites GLSL sources and **does not** compile untrusted binaries on your GPU
+- Shader files in overlay projects and Foray analysis are handled as text only; **no** untrusted binaries are compiled on your GPU
 - Installers from unofficial channels may bypass the SHA chain; trust only this repository's GitHub Releases
 
 ## 5. Credit

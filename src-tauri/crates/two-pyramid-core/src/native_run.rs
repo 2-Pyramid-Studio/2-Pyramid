@@ -66,16 +66,6 @@ pub struct MixedRunOptions {
     /// 是否执行 GuiSurgeon 的 sprite 手术（任务之后的那一步直接步骤）。
     pub run_gui_surgeon: bool,
     pub fix_alpha_layers: bool,
-    pub adapt_shaders: bool,
-    /// **彻底删除 shaders**（用户开关，默认 false）。
-    ///
-    /// `adapt_java_shaders` 只做文本改写，救不了一份结构上已经不兼容的着色器包；唯一可控的做法是
-    /// 把 shaders 整棵拿掉，代价是包里的自定义光影不再生效、游戏改用原版渲染——所以这是用户显式
-    /// 选择，不是默认优化。语义见 [`run_native`] 里"shaders 全删"那一段（删两个根，走延迟删除的
-    /// 清理点）。
-    ///
-    /// 关闭时不参与任何任务、不改计划与序列化选项，只在为真时多提交一个 tombstone 层。
-    pub delete_shaders: bool,
     /// **是否把旧 `overrides` 升成 1.21.4+ 物品定义**（`generate_item_definitions`，默认 true）。
     ///
     /// 关闭 = 计划里不派发该任务：不写 `assets/minecraft/items/*.json`，包里的
@@ -152,8 +142,6 @@ impl Default for MixedRunOptions {
             target_version: 34,
             run_gui_surgeon: true,
             fix_alpha_layers: false,
-            adapt_shaders: true,
-            delete_shaders: false,
             convert_item_definitions: true,
             // 内容生成默认开：升级时先把新版本内容补齐；用户可在转换页关闭。
             generate_content: true,
@@ -201,14 +189,9 @@ pub struct MixedRunReport {
     pub notes: Vec<String>,
     /// 原生任务登记的**延迟删除**路径（在清理点统一应用）。
     pub deferred_removals: Vec<String>,
-    /// **`delete_shaders` 实际删掉的条目数**（0 = 没开，或包里本来没有 shaders）。
-    ///
-    /// 为什么要单独记一个数：这个开关是"删掉产物里的一整块"，而 `removed`/`stats.files`
-    /// 都是全量口径，看不出"到底删了几条"。单测靠它钉住"开启时确实删到了东西"，
-    pub deleted_shaders: usize,
     /// **`delete_cit` 实际删掉的条目数**（0 = 没开，或包里本来没有 CIT 源目录）。
     ///
-    /// 与 `deleted_shaders` 同一个理由：`removed`/`stats.files` 是全量口径，
+    /// 与 `removed`/`stats.files` 同一个理由：它们是全量口径，
     /// 看不出"到底删了几条 CIT"。单测靠它钉住"开启时确实删到了东西"，
     /// 日志靠它回答用户"包里的 24 条 CIT 规则已经删了"。
     pub deleted_cit: usize,
@@ -780,47 +763,6 @@ where
     trace_step("after-direct-steps", &mut trace);
 
     // ══════════════════════════════════════════════════════════════════════
-    // **`delete_shaders`：把 shaders 整棵删掉**（用户开关，默认关）。
-    //
-    // ## 做什么
-    //
-    // 删**两个根**，两个都要删，因为它们的来源不同：
-    //   * `assets/minecraft/shaders` —— 自定义 **core 着色器**（改 GUI/文字渲染的地方），
-    //     也是 `adapt_java_shaders` 唯一处理的那棵树；
-    //   * `shaders/`（包顶层）—— OptiFine / Iris **光影包**的落点，`adapt_java_shaders`
-    //     **完全不碰**它（它的 `SHADERS` 常量是 `assets/minecraft/shaders`），
-    //     所以"适配"救不了这类包，只能整删。
-    //
-    if opts.delete_shaders {
-        // 先数一遍：既用于"存在才登记"（避免给不存在的路径留 tombstone），
-        // 也用于日志与报告里的"删掉了几条"。这次 `entries()` 走包级缓存。
-        let entries = pack.view().entries()?;
-        let mut total = 0usize;
-        let mut hits: Vec<&'static str> = Vec::new();
-        for root in SHADER_ROOTS {
-            let n = entries
-                .iter()
-                .filter(|e| e.path == *root || e.path.starts_with(&format!("{root}/")))
-                .count();
-            if n > 0 {
-                hits.push(root);
-                total += n;
-            }
-        }
-        report.deleted_shaders = total;
-        if hits.is_empty() {
-            crate::log_info!("delete_shaders: 包内没有 shaders 目录，跳过（产物不受影响）");
-        } else {
-            report.deferred_removals.extend(hits.iter().map(|s| s.to_string()));
-            crate::log_info!(
-                "delete_shaders: 将在清理点删除 {} 条 shaders 条目（{}）—— 自定义光影将不再生效",
-                total,
-                hits.join(", ")
-            );
-        }
-    }
-
-    // ══════════════════════════════════════════════════════════════════════
     // **`delete_cit`：把两棵 CIT 源目录整棵删掉**（用户开关，默认关）。
     //
     // ## 做什么
@@ -1010,16 +952,6 @@ where
 }
 
 
-/// **`delete_shaders` 要整棵删掉的两个根**。
-///
-/// * `assets/minecraft/shaders` —— 自定义 core 着色器（`adapt_java_shaders` 处理的那棵）；
-/// * `shaders` —— 包顶层，OptiFine / Iris 光影包的落点，**适配器不碰它**。
-///
-/// 两个都写在这里而不是各写一处：清理点只认这份清单，单测也直接引用它，
-/// 避免"文档说删两棵、代码只删一棵"这类只在真实包上才暴露的分叉。
-/// 顺序即日志里的报告顺序（先 core，后顶层）。
-const SHADER_ROOTS: [&str; 2] = ["assets/minecraft/shaders", "shaders"];
-
 /// **`delete_cit` 要整棵删掉的两个根**。
 ///
 /// * `assets/minecraft/optifine/cit` —— 现行 OptiFine CIT；
@@ -1044,7 +976,6 @@ pub(crate) const CIT_ROOTS: [&str; 2] = [
 /// |---|---|
 /// | `generate_item_definitions` | `convert_item_definitions` |
 /// | `generate_cit_item_definitions` | `convert_cit && !delete_cit` |
-/// | `adapt_java_shaders` | `adapt_shaders` |
 /// | Architect 的 `generate_*`（除上表） | `generate_content` |
 ///
 /// 其余任务一律 `true`。**默认组合（convert_item_definitions=true / convert_cit=false /
@@ -1052,7 +983,6 @@ fn plan_task_enabled(name: &str, opts: &MixedRunOptions) -> bool {
     match name {
         "generate_item_definitions" => opts.convert_item_definitions,
         "generate_cit_item_definitions" => opts.convert_cit && !opts.delete_cit,
-        "adapt_java_shaders" => opts.adapt_shaders,
         n if is_content_generation_task(n) => opts.generate_content,
         _ => true,
     }
@@ -1165,7 +1095,6 @@ fn insert_task_by_tier_once(plan: &mut Vec<String>, name: &str, tier: Tier) {
 ///
 /// **注意：`Scheduler::plan` 的返回值并不是严格按 tier 排序的**——版本边表里任务的
 /// 登记顺序按"这条边要做什么"排列，真实计划里会出现 Architect 与 Surgeon 交错
-/// （例如 15→34 的 `[generate_snow_bucket, adapt_java_shaders, generate_redwood…]`）。
 /// 因此本函数不能假设"找到第一个更高 tier 就插到段尾"，而是找**第一个 tier >= 新任务**
 /// 的位置头插：
 ///
@@ -1544,11 +1473,6 @@ fn native_for(
             crate::natives::drop_horse::decl(),
             crate::natives::drop_horse::run,
         )),
-        "delete_shaders_folder" => Some((
-            "drop_shaders",
-            crate::natives::drop_shaders::decl(),
-            crate::natives::drop_shaders::run,
-        )),
         "delete_enchanted_item_glint" => Some((
             "drop_glint",
             crate::natives::drop_glint::decl(),
@@ -1565,13 +1489,6 @@ fn native_for(
             "mcpatcher_optifine",
             crate::natives::mcpatcher_optifine::decl(),
             crate::natives::mcpatcher_optifine::run,
-        )),
-        // （`run_from_pack`），因此不需要改驱动签名——真实包里没有 `shaders/`，
-        // 生产路径上它是「源缺失 → 跳过」，与原实现一致。
-        "adapt_java_shaders" => Some((
-            "shader_adapt",
-            crate::natives::shader_adapt::decl(),
-            crate::natives::shader_adapt::run_from_pack,
         )),
         "fix_smithing2_villager2_ui" => Some((
             "surgeon_smithing2",
@@ -2007,59 +1924,18 @@ mod tests {
     /// 夹具刻意带上几个会被真实任务处理的结构（mcpatcher 目录、font 目录、
     /// item 下的动画 mcmeta、旧贴图路径）。
     fn fixture(path: &Path) {
-        fixture_ex(path, false)
+        fixture_ex(path)
     }
 
-    /// 夹具本体；`with_shaders` 为真时额外写入**两棵** shaders 树，专供
-    /// `delete_shaders` 的用例使用。
-    ///
-    /// 为什么带上**显式目录条目**（`assets/minecraft/shaders/` 与 `.../core/`）：
-    /// 不是"只由文件隐含"。`tx.remove(前缀)` 的 tombstone 对精确路径与子路径都生效，
-    /// 但**这条性质必须有测试守**——只测隐含目录的话，将来"优化"成按文件枚举删除
-    /// 就会把目录条目留在产物里，而游戏恰好也可能因为空目录继续报错。
-    ///
-    /// 为什么顶层 `shaders/` 也要有：`adapt_java_shaders` 只认
-    /// `assets/minecraft/shaders`（它的 `SHADERS` 常量），**完全不会碰** OptiFine /
-    /// Iris 的顶层光影包。只删 core 那一棵树，等于对"光影导致加载失败"的场景无效。
-    fn fixture_ex(path: &Path, with_shaders: bool) {
+    fn fixture_ex(path: &Path) {
         let f = std::fs::File::create(path).expect("create fixture");
         let mut zip = zip::ZipWriter::new(f);
         let opts = zip::write::FileOptions::default();
-        // 目录条目必须先于 `add` 闭包写：闭包会独占 `&mut zip`。
-        if with_shaders {
-            zip.add_directory("assets/minecraft/shaders/", opts).expect("dir");
-            zip.add_directory("assets/minecraft/shaders/core/", opts).expect("dir");
-            zip.add_directory("shaders/", opts).expect("dir");
-            zip.add_directory("shaders/post/", opts).expect("dir");
-        }
         let mut add = |name: &str, body: Vec<u8>| {
             zip.start_file(name, opts).expect("start");
             zip.write_all(&body).expect("write");
         };
 
-        if with_shaders {
-            add(
-                "assets/minecraft/shaders/core/rendertype_lines.vsh",
-                b"#version 150\n// lines\n".to_vec(),
-            );
-            add(
-                "assets/minecraft/shaders/core/rendertype_lines.fsh",
-                b"#version 150\n// lines\n".to_vec(),
-            );
-            add(
-                "assets/minecraft/shaders/core/rendertype_lines.json",
-                br#"{"blend":{}}"#.to_vec(),
-            );
-            add(
-                "assets/minecraft/shaders/core/position_color.vsh",
-                b"#version 150\n// pos\n".to_vec(),
-            );
-            add(
-                "shaders/post/color_convolve.json",
-                br#"{"targets":{}}"#.to_vec(),
-            );
-            add("shaders/lib/util.glsl", b"// util\n".to_vec());
-        }
         add(
             "pack.mcmeta",
             br#"{"pack":{"pack_format":34,"description":"fixture"}}"#.to_vec(),
@@ -2208,9 +2084,7 @@ mod tests {
         let mut scheduler = Scheduler::new();
         // `task_tier()`（元数据表）。因此默认构建下它照样守得住「Eraser → 前阶段」这条
         // 最贵的教训（这正是「元数据与闭包拆开」的直接收益）。
-        crate::invoke_conversion::register_tasks(
-            &mut scheduler, &input, 97, 1, true, false, true,
-        );
+        crate::invoke_conversion::register_tasks(&mut scheduler, &input, 97, 1, true, false);
         let plan = scheduler.plan(1, 97).expect("plan");
 
         // 只在本夹具能覆盖到这些任务时才断言（夹具的任务集合可能随版本映射变化）
@@ -2471,8 +2345,7 @@ mod tests {
         (out, report)
     }
 
-    /// zip 的**全部**条目名（含目录条目，保留尾斜杠）——目录条目是 shaders 删除的
-    /// 关键对象之一，`zip_entry_digests` 会跳过它们，所以这里单独读一遍。
+    /// zip 的**全部**条目名（含目录条目，保留尾斜杠）；`zip_entry_digests` 会跳过它们。
     fn zip_entry_names(zip_path: &Path) -> Vec<String> {
         let f = std::fs::File::open(zip_path).expect("open zip");
         let mut ar = zip::ZipArchive::new(f).expect("zip");
@@ -2483,41 +2356,6 @@ mod tests {
         }
         out.sort();
         out
-    }
-
-    /// 该路径是否落在 `SHADER_ROOTS` 之下（入口与子路径都算，容忍目录的尾斜杠）。
-    fn is_shader_path(name: &str) -> bool {
-        let p = name.trim_end_matches('/');
-        SHADER_ROOTS.iter().any(|r| p == *r || p.starts_with(&format!("{r}/")))
-    }
-
-    /// `delete_shaders` 的变体：其余选项与生产同口径（全原生 + GUI 手术开）。
-    fn native_output_delete_shaders(
-        input: &Path,
-        tmp: &Path,
-        delete_shaders: bool,
-        tag: &str,
-    ) -> (PathBuf, MixedRunReport) {
-        let work = tmp.join(format!("del_work_{tag}"));
-        let out = tmp.join(format!("del_{tag}.zip"));
-        let opts = MixedRunOptions {
-            source_version: 34,
-            target_version: 55,
-            delete_shaders,
-            native: NativeSwitches::all(),
-            ..MixedRunOptions::default()
-        };
-        let report = run_native(input, &work, &Output::Zip(out.clone()), &opts, |tx| {
-            if tx.exists("pack.mcmeta") {
-                let cur = tx.text("pack.mcmeta").map_err(|e| e.to_string())?;
-                let next = crate::pack::version_converter::rewrite_pack_mcmeta_text(&cur, 55)?;
-                tx.put("pack.mcmeta", next.into_bytes())
-                    .map_err(|e| e.to_string())?;
-            }
-            Ok(())
-        })
-        .expect("run_native with delete_shaders");
-        (out, report)
     }
 
     /// **纹理卫生：注入条件与顺序的纯函数契约**。
@@ -2699,7 +2537,7 @@ mod tests {
     /// 目标内容迁移只由版本与用户开关决定，不读包；并且已有任务不得重复。
     #[test]
     fn target_content_injection_is_static_and_deduped() {
-        let base = ["adapt_java_shaders", "generate_poplar_planks"];
+        let base = ["generate_poplar_planks"];
         let plan_for = |source: u32, target: u32, item: bool, cit: bool| {
             let opts = MixedRunOptions {
                 source_version: source,
@@ -2717,7 +2555,6 @@ mod tests {
             plan_for(75, 104, true, true),
             vec![
                 "generate_item_definitions",
-                "adapt_java_shaders",
                 "generate_poplar_planks",
                 "generate_cit_item_definitions",
             ],
@@ -2931,98 +2768,13 @@ mod tests {
         );
     }
 
-    /// **`delete_shaders`：开启时两棵 shaders 树消失，其余条目逐条不变。**
-    ///
-    /// 钉住四件事（每一条都对应一个真实的失败形态）：
-    ///
-    /// 1. **默认必须是关的**。这是"不加这个选项时产物逐字节相同"的第一道闸门——
-    ///    真正的逐字节对照由已有的夹具/真实包闸门守（它们跑的就是默认配置），
-    ///    这里只保证默认值不会被人"顺手改成 true"。
-    /// 2. **关**：两棵树都还在（core 与顶层各至少一条），`deleted_shaders == 0`，
-    ///    且清理点里**没有**这两个根（说明没有偷偷登记删除）。
-    /// 3. **开**：一条不剩——包括**显式目录条目**；`deleted_shaders` 必须等于关闭时
-    ///    那两棵树的条目数（含目录），否则说明"数出来的"和"删掉的"不是同一批东西。
-    /// 4. **删除走延迟删除的清理点**：`report.deferred_removals` 里能看到两个根。
-    #[test]
-    fn delete_shaders_removes_both_roots_and_nothing_else() {
-        assert!(
-            !MixedRunOptions::default().delete_shaders,
-            "默认必须关闭：否则所有用户的产物都会少掉 shaders"
-        );
-
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let input = tmp.path().join("fixture_shaders.zip");
-        fixture_ex(&input, true);
-
-        let (off_zip, off_report) = native_output_delete_shaders(&input, tmp.path(), false, "off");
-        let (on_zip, on_report) = native_output_delete_shaders(&input, tmp.path(), true, "on");
-
-        // ── 关闭：两棵树都在，且什么都没登记删除 ──────────────────────────
-        let off_entries = zip_entry_names(&off_zip);
-        let off_shader_entries: Vec<&String> =
-            off_entries.iter().filter(|n| is_shader_path(n)).collect();
-        assert!(
-            off_shader_entries
-                .iter()
-                .any(|n| n.starts_with("assets/minecraft/shaders/core/")),
-            "关闭时 core 着色器必须原样保留，实际条目：{off_entries:?}"
-        );
-        assert!(
-            off_shader_entries.iter().any(|n| n.starts_with("shaders/post/")),
-            "关闭时顶层 shaders 必须原样保留，实际条目：{off_entries:?}"
-        );
-        assert_eq!(off_report.deleted_shaders, 0);
-        assert!(
-            !off_report
-                .deferred_removals
-                .iter()
-                .any(|p| SHADER_ROOTS.contains(&p.as_str())),
-            "关闭时不应登记任何 shaders 删除：{:?}",
-            off_report.deferred_removals
-        );
-
-        // ── 开启：一条不剩（含显式目录条目）─────────────────────────────
-        let on_entries = zip_entry_names(&on_zip);
-        let leftovers: Vec<&String> = on_entries.iter().filter(|n| is_shader_path(n)).collect();
-        assert!(
-            leftovers.is_empty(),
-            "开启后 shaders 必须一条不剩（含目录条目），残留：{leftovers:?}"
-        );
-        assert_eq!(
-            on_report.deleted_shaders,
-            off_shader_entries.len(),
-            "删掉的条目数必须等于关闭时两棵树里的条目数（含目录）"
-        );
-        for root in SHADER_ROOTS {
-            assert!(
-                on_report.deferred_removals.iter().any(|p| p == root),
-                "`{root}` 必须登记在延迟删除清单里（清理点时机），实际：{:?}",
-                on_report.deferred_removals
-            );
-        }
-
-        // ── 其余条目逐条相同（开关只该删 shaders）───────────────────────
-        let off_rest: Vec<_> = zip_entry_digests(&off_zip)
-            .into_iter()
-            .filter(|(n, _, _)| !is_shader_path(n))
-            .collect();
-        let on_rest: Vec<_> = zip_entry_digests(&on_zip)
-            .into_iter()
-            .filter(|(n, _, _)| !is_shader_path(n))
-            .collect();
-        assert_eq!(
-            off_rest, on_rest,
-            "开启 delete_shaders 后，除 shaders 之外的条目必须逐条相同"
-        );
-    }
-
     /// **三个 CIT / 物品定义开关的默认值**：物品定义转换默认开、**CIT 转换默认关**、
     /// 删除默认关。
     ///
     /// 这是"默认产物"的第一道闸门。`convert_cit=false` 是 2026-10 的 A1 止血改默认
     /// （CIT 的附魔条件在 1.21.9+ 可能让物品定义整份失效 ⇒ 黑紫格，见
     /// `MixedRunOptions::convert_cit` 的字段注释）；另外两个默认值守住"不改选项时
-    /// 产物不变"：物品定义与着色器任务照跑，删除类一个都不动。
+    /// 产物不变"：物品定义任务照跑，删除类一个都不动。
     #[test]
     fn cit_switches_default_to_off_on_off() {
         let opts = MixedRunOptions::default();
@@ -3039,7 +2791,6 @@ mod tests {
             "默认组合下 CIT 转换任务不得派发"
         );
         // 其余任务不受影响（这里抽两个不同阶段的代表）
-        assert!(plan_task_enabled("adapt_java_shaders", &opts), "着色器适配默认开");
         assert!(plan_task_enabled("cut_gui", &opts));
 
         // 反向确认：显式打开时任务回来——默认关是靠默认值，不是靠删掉任务能力。
@@ -3054,7 +2805,7 @@ mod tests {
     }
 
     /// **可选内容生成**：关闭只过滤 Architect 的 `generate_*` 内容生成器；
-    /// 物品定义迁移、CIT、着色器适配与反向任务一个都不连坐；默认开保持历史行为。
+    /// 物品定义迁移、CIT 与反向任务一个都不连坐；默认开保持历史行为。
     #[test]
     fn content_generation_switch_filters_architect_generators_only() {
         let on = MixedRunOptions::default();
@@ -3091,7 +2842,6 @@ mod tests {
             plan_task_enabled("generate_cit_item_definitions", &off),
             "CIT 转换不该被内容生成开关连坐"
         );
-        assert!(plan_task_enabled("adapt_java_shaders", &off), "着色器适配不受影响");
         assert!(
             plan_task_enabled("reverse_generate_tricky_trials_breeze", &off),
             "反向删除任务不归内容生成开关管"
@@ -3172,36 +2922,6 @@ mod tests {
             zip_entry_bytes(&off_zip, "pack.mcmeta").is_some(),
             "关闭内容生成后转换产物仍然可用"
         );
-    }
-
-    /// **`adapt_shaders` 开关真的被计划过滤消费**（2026-10 修复 M3 回归）。
-    ///
-    /// 背景：`adapt_shaders` 在 2.1.3 引入时门控任务注册；M3 换成
-    /// `Scheduler::plan` 之后它只被传递、没有消费者，UI 上关掉也照样适配。
-    /// 这条用例钉住"关掉之后 `adapt_java_shaders` 不再派发"，并且不误伤
-    /// 物品定义 / CIT 的任务。
-    #[test]
-    fn adapt_shaders_switch_filters_only_the_shader_task() {
-        let opts = MixedRunOptions {
-            adapt_shaders: false,
-            // 本用例只测「着色器开关不连坐」，因此把 CIT 转换**显式打开**：
-            // A1 之后它的默认值是 false，用默认值会得到"没派发"而与本开关无关。
-            convert_cit: true,
-            ..MixedRunOptions::default()
-        };
-        assert!(
-            !plan_task_enabled("adapt_java_shaders", &opts),
-            "关掉着色器适配后不该派发 adapt_java_shaders"
-        );
-        assert!(
-            plan_task_enabled("generate_item_definitions", &opts),
-            "物品定义开关不该被连坐"
-        );
-        assert!(
-            plan_task_enabled("generate_cit_item_definitions", &opts),
-            "CIT 开关不该被连坐"
-        );
-        assert!(plan_task_enabled("delete_shaders_folder", &opts), "删除任务不受影响");
     }
 
     /// **关掉转换项只跳过对应任务，源文件一个字节都不动。**
@@ -3366,7 +3086,6 @@ mod tests {
             on_entries.iter().any(|n| n == "assets/minecraft/items/bow.json"),
             "物品定义任务不受 delete_cit 影响，仍应写出 bow：{on_entries:?}"
         );
-        assert_eq!(on_report.deleted_shaders, 0, "CIT 开关不该顺手动 shaders");
 
         // 只该删 CIT：其余条目与"只关 CIT"的产物逐条相同
         let off_rest: Vec<_> = zip_entry_digests(&off_zip)
@@ -3410,8 +3129,6 @@ mod tests {
             Some("Java 1.21.5"),
             crate::gen_metadata::GenOptions {
                 fix_alpha_layers: false,
-                adapt_shaders: true,
-                delete_shaders: false,
                 convert_item_definitions: true,
                 convert_cit: false,
                 delete_cit: false,
@@ -3527,60 +3244,6 @@ mod tests {
         assert!(
             !dir_without.join(crate::gen_metadata::FILE_NAME).exists(),
             "默认 None 时 Dir 产物不得有该文件"
-        );
-    }
-
-    /// **`adapt_shaders=false` 真的把任务从计划里去掉**（不只停留在纯函数）。
-    ///
-    /// 纯函数用例只证明 `plan_task_enabled` 的返回值；这条跑完整 `run_native`，
-    /// 用 `native_names` 观察"任务到底有没有被派发"。夹具带两棵 shaders 树，
-    /// 所以 `adapt_java_shaders` 一定会出现在 34→55 的计划里。
-    #[test]
-    fn adapt_shaders_false_removes_the_task_from_the_plan() {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let input = tmp.path().join("fixture_shaders.zip");
-        fixture_ex(&input, true);
-
-        let run = |adapt: bool, tag: &str| {
-            let work = tmp.path().join(format!("adapt_work_{tag}"));
-            let out = tmp.path().join(format!("adapt_{tag}.zip"));
-            let opts = MixedRunOptions {
-                source_version: 34,
-                target_version: 55,
-                adapt_shaders: adapt,
-                native: NativeSwitches::all(),
-                ..MixedRunOptions::default()
-            };
-            let report = run_native(&input, &work, &Output::Zip(out), &opts, |tx| {
-                if tx.exists("pack.mcmeta") {
-                    let cur = tx.text("pack.mcmeta").map_err(|e| e.to_string())?;
-                    let next =
-                        crate::pack::version_converter::rewrite_pack_mcmeta_text(&cur, 55)?;
-                    tx.put("pack.mcmeta", next.into_bytes())
-                        .map_err(|e| e.to_string())?;
-                }
-                Ok(())
-            })
-            .expect("run_native with adapt_shaders");
-            report
-        };
-
-        let on = run(true, "on");
-        let off = run(false, "off");
-        assert!(
-            on.native_names.iter().any(|n| n == "adapt_java_shaders"),
-            "默认必须派发 adapt_java_shaders：{:?}",
-            on.native_names
-        );
-        assert!(
-            !off.native_names.iter().any(|n| n == "adapt_java_shaders"),
-            "关闭后不该派发：{:?}",
-            off.native_names
-        );
-        assert_eq!(
-            off.plan_len + 1,
-            on.plan_len,
-            "关掉一个任务后计划长度必须恰好少 1"
         );
     }
 

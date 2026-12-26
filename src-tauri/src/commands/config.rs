@@ -58,18 +58,6 @@ pub struct AppConfig {
     pub log_redaction: Option<bool>,
     /// 性能档位："balanced"（默认）| "performance"。
     pub performance_mode: Option<String>,
-    /// **转换时是否把 shaders 整棵删掉**（`None` 视为 false，保持历史行为）。
-    ///
-    /// 为什么存在配置文件里：和 `performance_mode` / `theme_mode` 同一类——它是
-    /// **用户偏好**，应当跟着配置一起备份、重置、迁移，重装后不该丢。转换页上的
-    /// 另外两个开关（Alpha 修复 / 着色器适配）目前只写 localStorage，那是历史遗留；
-    /// 本项从一开始就两端都写（localStorage 只用于首帧快速恢复），因为它是**破坏性**
-    /// 选项：用户重装后如果它还亮着而配置里查不到，下一次转换会悄悄删掉 shaders。
-    ///
-    /// 注意 `Option<bool>` 在 serde 里天然可选：旧配置文件没有这个键时读出 `None`，
-    /// 不会让整份配置解析失败（`read_config_file` 解析失败会**回落到默认值**，
-    /// 那会把用户所有设置一次清空——这是必须避免的失败形态）。
-    pub delete_shaders: Option<bool>,
     /// **是否把旧包的 `models/item/*.json` `overrides` 升成 1.21.4+ 物品定义**。
     ///
     /// `None` 视为 **true**（保持 8a27615 以来的行为）。这不是破坏性选项：
@@ -78,7 +66,7 @@ pub struct AppConfig {
     /// `CustomModelData` 自定义外观会退回原版。
     ///
     /// 为什么它需要跟随配置/备份：它是**产物形态**的选择（新版外观能不能用），
-    /// 与 `delete_shaders` 同类；只写 localStorage 会让"重装后忘了自己关过"变成
+    /// 只写 localStorage 会让"重装后忘了自己关过"变成
     /// 一次难以解释的静默差异。
     pub convert_item_definitions: Option<bool>,
     /// **是否把 OptiFine CIT 转成 1.21.4+ 物品定义**。
@@ -101,19 +89,19 @@ pub struct AppConfig {
     /// 同时 **CIT 转换任务被跳过**——`delete_cit` 优先于 [`AppConfig::convert_cit`]：
     /// 删除就是删除，没有"先转一遍再删"的意义。
     ///
-    /// 和 `delete_shaders` 一样两端都写（配置 + localStorage）：破坏性选项
+    /// 和其它持久化配置一样两端都写（配置 + localStorage）：破坏性选项
     /// 重装后不该"看起来关着、实际还开着"，也不该反过来。
     pub delete_cit: Option<bool>,
     /// **是否在升级时近似生成目标版本新增内容**（Architect 各生成任务，`None` 视为 **true**）。
     ///
     /// 关闭后只做版本 / 结构转换，`generate_*` 内容生成任务全部不派发；已有的文件与
-    /// 物品定义迁移、CIT、着色器适配不受影响（它们各有独立开关）。默认开是为了保持
+    /// 物品定义迁移与 CIT 不受影响（它们各有独立开关）。默认开是为了保持
     /// 历史产物；它是普通偏好，重装/迁移后应当保留用户选择。
     pub generate_content: Option<bool>,
     /// **是否在产物根目录写入 `2pyr-gen.json`**（转换参数记录，`None` 视为 **true**）。
     ///
     /// 记录内容：生成器名与版本/BUILD、源与目标的 pack_format（以及能可靠取到的
-    /// 目标版本标签）、本次七个转换开关、UTC 时间戳。**不含**路径、用户名、
+    /// 目标版本标签）、本次五个转换开关、UTC 时间戳。**不含**路径、用户名、
     /// 机器标识或任何网络信息——这一点在 [`crate::gen_metadata`] 的字段清单和
     /// `legal/PRIVACY.md` 里是同一份承诺，改动任何一侧都要同步。
     ///
@@ -168,9 +156,6 @@ pub struct ConfigPatch {
     pub log_redaction: Option<bool>,
     #[serde(alias = "performanceMode")]
     pub performance_mode: Option<String>,
-    /// 与 [`AppConfig::delete_shaders`] 对应（前端 camelCase 传参）。
-    #[serde(alias = "deleteShaders")]
-    pub delete_shaders: Option<bool>,
     /// 与 [`AppConfig::convert_item_definitions`] 对应。
     #[serde(alias = "convertItemDefinitions")]
     pub convert_item_definitions: Option<bool>,
@@ -517,7 +502,6 @@ pub fn update_config(patch: ConfigPatch) -> Result<serde_json::Value, String> {
     let changed: Vec<&'static str> = [
         patch.log_redaction.as_ref().map(|_| "log_redaction"),
         patch.performance_mode.as_ref().map(|_| "performance_mode"),
-        patch.delete_shaders.as_ref().map(|_| "delete_shaders"),
         patch.convert_item_definitions.as_ref().map(|_| "convert_item_definitions"),
         patch.convert_cit.as_ref().map(|_| "convert_cit"),
         patch.delete_cit.as_ref().map(|_| "delete_cit"),
@@ -633,11 +617,6 @@ pub fn update_config(patch: ConfigPatch) -> Result<serde_json::Value, String> {
         };
         cfg.performance_mode = Some(normalized);
     }
-    if let Some(v) = patch.delete_shaders {
-        // 不给"归一化"留余地：只有 true/false 两种值，语义就是用户点没点开。
-        // 这里**不要**顺手把旧配置迁移成 true —— 默许删除用户数据是不可接受的。
-        cfg.delete_shaders = Some(v);
-    }
     if let Some(v) = patch.convert_item_definitions {
         cfg.convert_item_definitions = Some(v);
     }
@@ -666,59 +645,9 @@ pub fn update_config(patch: ConfigPatch) -> Result<serde_json::Value, String> {
 mod tests {
     use super::*;
 
-    /// **旧配置文件里没有这个键时必须读出 `None`，而不是解析失败。**
-    ///
-    /// 这条不是形式主义：`read_config_file` 对解析失败的处理是
-    /// `unwrap_or_default()` —— 一旦 `delete_shaders` 让整份配置解析失败，
-    /// 用户会**一次性丢掉所有设置**（主题、输出目录、通知……），而界面上
-    /// 只会表现为"设置全没了"。`Option<bool>` 是 serde 里天然可选的字段，
-    /// 这个用例把那条性质钉住。
-    #[test]
-    fn old_config_without_delete_shaders_still_parses() {
-        let raw = r#"{"performance_mode":"performance","theme_mode":"dark"}"#;
-        let cfg: AppConfig = serde_json::from_str(raw).expect("旧配置必须能解析");
-        assert_eq!(cfg.delete_shaders, None);
-        // 顺带确认其他字段没有被"顺手"改掉（解析失败回落默认值的反例）
-        assert_eq!(cfg.performance_mode.as_deref(), Some("performance"));
-        assert_eq!(cfg.theme_mode.as_deref(), Some("dark"));
-    }
-
-    /// **前端传 camelCase，Rust 侧是 snake_case**：别名必须两边都收。
-    /// 少了 alias 时不会报错，而是**静默不生效**（patch 里的值被忽略，
-    /// 用户点了开关、配置却没存下来），所以用断言把两种写法都钉住。
-    #[test]
-    fn patch_accepts_both_camel_and_snake_case() {
-        let camel: ConfigPatch =
-            serde_json::from_str(r#"{"deleteShaders":true}"#).expect("camelCase patch");
-        assert_eq!(camel.delete_shaders, Some(true));
-
-        let snake: ConfigPatch =
-            serde_json::from_str(r#"{"delete_shaders":false}"#).expect("snake_case patch");
-        assert_eq!(snake.delete_shaders, Some(false));
-    }
-
-    /// 存进文件再读回来是同一个值（配置要能跟着备份/迁移走）。
-    #[test]
-    fn delete_shaders_survives_a_round_trip() {
-        let cfg = AppConfig {
-            delete_shaders: Some(true),
-            ..AppConfig::default()
-        };
-        let raw = serde_json::to_string(&cfg).expect("serialize");
-        let back: AppConfig = serde_json::from_str(&raw).expect("deserialize");
-        assert_eq!(back.delete_shaders, Some(true));
-    }
-
-    /// **旧配置没有 CIT 三项时：解析不能失败，更不能被"迁移"成删除。**
-    ///
-    /// 这条比 `delete_shaders` 那条更要紧：三项里有一个是破坏性的。
-    /// `read_config_file` 解析失败会回落默认值，而 `delete_cit` 的默认是关；
-    /// 但一旦有人把字段写成非 `Option`（或加 `#[serde(default = "true")]`），
-    /// 旧配置就会读出 `Some(false)`/`Some(true)` 的**猜测值**——前者悄悄改变产物，
-    /// 后者下一次转换直接删掉用户的 CIT。三者都必须是 `None`。
     #[test]
     fn old_config_without_cit_switches_still_parses() {
-        let raw = r#"{"performance_mode":"performance","theme_mode":"dark","delete_shaders":true}"#;
+        let raw = r#"{"performance_mode":"performance","theme_mode":"dark"}"#;
         let cfg: AppConfig = serde_json::from_str(raw).expect("旧配置必须能解析");
         assert_eq!(cfg.convert_item_definitions, None, "缺省必须是 None（运行时按 true 处理）");
         assert_eq!(cfg.convert_cit, None, "缺省必须是 None（运行时按 false 处理）");
@@ -728,7 +657,6 @@ mod tests {
         // 顺带确认别的键没被解析失败连带清空
         assert_eq!(cfg.performance_mode.as_deref(), Some("performance"));
         assert_eq!(cfg.theme_mode.as_deref(), Some("dark"));
-        assert_eq!(cfg.delete_shaders, Some(true));
     }
 
     /// 前端 camelCase / 旧 snake_case 都要能被 patch 接收——少了 alias 不会报错，

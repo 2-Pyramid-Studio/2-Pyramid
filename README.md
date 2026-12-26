@@ -42,12 +42,6 @@
   - 贴图别名对齐 vanilla Bedrock（药水瓶、床、桶、木板/原木、盔甲层等）
   - 生成 `gui/icons.png` HUD 图集、`textures_list.json`、容器界面扁平化与 POT 适配
   - 平台独有内容按方向剥离（不互转 Java model ↔ Bedrock geometry）
-- **着色器按目标版本适配** — `natives/surgeon/shader_adapt.rs` 直接改写 GLSL 与 JSON，不只是切换或停用：
-  - **core 着色器成组改名**（`.json`/`.vsh`/`.fsh` 三件套），按目标格式在**现代白名单**与**旧版白名单**之间裁剪，并清理已移除的 stem；缺失的 `.json` 会补最小骨架
-  - **导入指令迁移**：`#moj_import` 命名空间化；目标格式 ≥97（26.3+）改成 **`#include`**；`globals.glsl` 引用按需注入
-  - **JSON 侧改写**：矩阵类型升级、按 UBO 需要剥离 `uniforms`、`post` 路径迁移
-  - 走查时跳过 `include/` 目录 —— 弄坏它会导致整包重载失败
-  - 目标格式由任务自己从 `pack.mcmeta` 读取，不依赖调用方传参
 - **完全本地** — 无云端、无账号、无遥测，**转换全程不联网**（更新检查与可选的 Foray AI 分析会联网，详见「已知限制」）
 - **批量处理** — 一次拖入多个资源包；**性能档位**（设置里二选一）：**平衡**用一半核心（下限 2、上限 8）并同时转换 2 个包，机器可继续正常使用；**性能**吃满核心（上限 32）并同时最多 6 个包（可用内存低于 1500 MB 时自动降为 1 个包）。设置项下方实时显示本机解析结果（核数 · 线程预算 · 并发包数）
 - **目录规整防呆** — 自动把嵌套的 `pack.mcmeta` 提升到压缩包根目录；`pack.mcmeta.txt` 之类多扩展名文件只要内容是合法 mcmeta（能解析出 format 数值）也会统一改名为 `pack.mcmeta`
@@ -73,6 +67,7 @@
 
 - **目标版本的新增内容为「近似生成」**：升级时若目标版本引入了原包不存在的新方块 / 新物品（例如 netherite、copper、pale / poplar 木板、部分树叶；1.21 风弹贴图已不再自动生成），程序会从**最接近的现有贴图**按**手工标定的色相/饱和度/明度参数**派生一张近似贴图（部分树叶额外钉住色相以避免漂色）。**这些贴图不是原版资源，与原版视觉存在差异** —— 想要 1:1 原版观感，请在转换后自行替换这些文件。该功能可在转换页关闭（CLI `--no-content-gen`），关闭后不生成这些近似贴图，新内容交由目标版本原版资源。
 - **结构转换优先，不做像素重绘**：物品 / 方块贴图分辨率、GUI 布局、模型与动画按版本规则改写（含九宫格等厚、sprite 切割、图集生成等），但不会重画美术资源。
+- **Java 着色器不做版本适配**：转换器不再改写或删除包里的着色器；文件原样保留，目标版本兼容性由着色器自身决定。
 - **Bedrock 双向转换为实验性**：j2b / b2j 未完成且存在严重问题，仅用于测试；选中该目标会弹出警示（`.mcpack` 可直接作为 b2j 的输入）。
 - **OptiFine CIT 转换默认关闭（待实机验证）**：用户实机报告过 1.20.1 → 1.21.9–1.21.10 转换后弓 / 钻石剑紫黑；离线 codec 复核显示修复后的附魔条件形状在补齐附魔注册表后可以通过，但本工具没有实机渲染验证、该报告原因尚未复现，故先默认不生成。开启前请自行在游戏内验证；关闭时 CIT 源文件原样保留，OptiFine 客户端仍会读取。
 - **Java 目标的产物根目录会多出一个 `2pyr-gen.json`**：它是转换参数记录（可追溯 / 排障用），不是原包内容；Minecraft 客户端不会读取它，可在转换页关闭写入（Bedrock 目标不写）。
@@ -180,7 +175,7 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 
 **Bedrock 路径（实验性）** 在同一 Scheduler 上以版本边挂载：
 
-- `src-tauri/src/bedrock_convert/` 模块：`mapping` / `textures` / `ui` / `potions` / `metadata` / `shaders` / `skybox` / `j2b` / `b2j`
+- `src-tauri/crates/two-pyramid-core/src/bedrock_convert/` 模块：`mapping` / `textures` / `ui` / `potions` / `metadata` / `skybox` / `j2b` / `b2j`
 - 任务 `bedrock_java_to_bedrock` / `bedrock_bedrock_to_java`（`Exclusive` + `Surgeon`）
 - 边：j2b `(84|88|97|104 → 1000)`、b2j `(1000 → 104|97|88|84)`，均在 `arom/engine/conversion_maps.rs` 声明；Java 中间态统一 **format 104（26.4-26.4.1）**
 
@@ -304,12 +299,6 @@ cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml
   - Vanilla-aligned texture aliases (potions, beds, buckets, planks/logs, armor layers)
   - Builds `gui/icons.png` HUD atlas, `textures_list.json`; flattens container UI and pads to power-of-two
   - Platform-exclusive assets are dropped per direction (no Java model ↔ Bedrock geometry conversion)
-- **Shaders adapted to the target version** — `natives/surgeon/shader_adapt.rs` rewrites GLSL and JSON rather than only switching or disabling them:
-  - **Core shaders renamed as a group** (`.json`/`.vsh`/`.fsh`), pruned against the modern or legacy allowlist for the target format, with removed stems cleaned up; a minimal `.json` is synthesized when one is missing
-  - **Import directives migrated**: `#moj_import` namespaced, switched to **`#include`** at format ≥ 97 (26.3+), and the `globals.glsl` reference injected where needed
-  - **JSON side**: matrix types upgraded, `uniforms` stripped where UBO requires it, `post` paths migrated
-  - The walk skips `include/` — breaking it makes the whole pack fail to reload
-  - The target format is read from `pack.mcmeta` by the task itself rather than passed in
 - **Fully local** — No cloud, no account, no telemetry; **conversion never touches the network** (update checks and the optional Foray AI analysis do — see Known Limitations)
 - **Batch processing** — Multiple packs at once, with a **performance tier** (choose one in Settings): **Balanced** uses half the cores (min 2, max 8) and converts 2 packs at a time so the machine stays usable; **Performance** uses all cores (cap 32) and up to 6 packs at once (auto-reduced to 1 when available memory drops below 1500 MB). Settings show the resolved numbers for your machine (cores · thread budget · concurrent packs) below the option
 - **Directory normalization** — Nested `pack.mcmeta` is promoted to the zip root; `pack.mcmeta.txt`-style files are renamed to `pack.mcmeta` when they contain a valid `format` value
@@ -335,6 +324,7 @@ cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml
 
 - **New content in newer target versions is approximated**: when upgrading, blocks/items introduced by the target version but absent from your pack (e.g. netherite, copper, pale / poplar planks, some leaves; the 1.21 wind charge textures are no longer generated) are derived from the **closest existing texture** using **hand-calibrated hue/saturation/value parameters** (some leaves additionally pin hue to avoid drifting). **These are not vanilla assets and will differ visually** — replace them manually if you need a 1:1 vanilla look. The feature can be switched off on the conversion page (CLI `--no-content-gen`); when off, these approximated textures are not generated and new content falls back to the target version's vanilla resources.
 - **Structure first, no pixel repainting**: item/block resolutions, GUI layout, models and animations are rewritten per version rules (nine-slice equalization, sprite slicing, atlas generation, …), but art is never redrawn.
+- **Java shaders are not version-adapted**: the converter no longer rewrites or deletes shaders in the pack; files are preserved as-is and target-version compatibility is up to the shader itself.
 - **Bedrock conversion is experimental**: j2b / b2j are incomplete and known to be broken — testing only; selecting that target shows a warning (`.mcpack` is accepted directly as b2j input).
 - **OptiFine CIT conversion is off by default (pending in-game verification)**: a user measured purple-black bow / diamond-sword models after a 1.20.1 → 1.21.9–1.21.10 conversion; offline codec review shows the fixed enchantment-condition shape parses once the enchantment registry is supplied, but this tool has no in-game rendering verification and the cause of that report is not reproduced yet, so the path is not generated by default. Verify in-game before enabling; when off, the CIT source files stay as they are and OptiFine clients still read them.
 - **Java-target output pack roots gain a `2pyr-gen.json`**: a conversion-parameter record for traceability / support, not original pack content; Minecraft clients do not read it, and writing it can be turned off in the conversion page (Bedrock targets do not get the file).
@@ -442,7 +432,7 @@ Object model, scheduling and task dispatch are described in [`docs/architecture.
 
 **Bedrock path (experimental)** mounts on the same scheduler as version edges:
 
-- Module: `src-tauri/src/bedrock_convert/` (`mapping` / `textures` / `ui` / `potions` / `metadata` / `shaders` / `skybox` / `j2b` / `b2j`)
+- Module: `src-tauri/crates/two-pyramid-core/src/bedrock_convert/` (`mapping` / `textures` / `ui` / `potions` / `metadata` / `skybox` / `j2b` / `b2j`)
 - Tasks `bedrock_java_to_bedrock` / `bedrock_bedrock_to_java` (`Exclusive` + `Surgeon`)
 - Edges: j2b `(84|88|97|104 → 1000)`, b2j `(1000 → 104|97|88|84)`, both declared in `arom/engine/conversion_maps.rs`; the Java intermediate is always **format 104 (26.4-26.4.1)**
 

@@ -125,59 +125,6 @@
             </label>
           </div>
 
-          <div class="option-row">
-            <div class="option-info">
-              <div class="option-title">
-                {{ t('conversion.adaptShadersLabel') }}
-                <span
-                  class="help-icon"
-                  :title="t('conversion.adaptShadersHelp')"
-                  :aria-label="t('conversion.adaptShadersLabel')"
-                >?</span>
-                <span class="exp-tag">{{ t('common.experimental') }}</span>
-              </div>
-              <p class="option-hint">{{ t('conversion.adaptShadersHint') }}</p>
-            </div>
-            <label class="switch">
-              <input type="checkbox" v-model="adaptShaders" />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <!--
-            彻底删除 shaders。
-
-            为什么单独一行：它与上面两项**不是同一类**——Alpha 修复和着色器适配
-            都是"加工"，这一项是"删除"，代价是包里的自定义光影直接失效。所以它带
-            一个 `会删文件` 徽标（--danger），文案里把代价写在第二句，避免被读成
-            "又一个优化开关"。
-
-            控件沿用本页既有的 `.switch`（与上面两项同一个组件、同一行布局），
-            不新造样式；分隔靠 `.option-row` 的发丝线。
-          -->
-          <div class="option-row is-destructive">
-            <div class="option-info">
-              <div class="option-title">
-                {{ t('conversion.deleteShadersLabel') }}
-                <span
-                  class="help-icon"
-                  :title="t('conversion.deleteShadersHelp')"
-                  :aria-label="t('conversion.deleteShadersLabel')"
-                >?</span>
-                <span class="danger-tag">{{ t('conversion.deleteShadersTag') }}</span>
-              </div>
-              <p class="option-hint">{{ t('conversion.deleteShadersHint') }}</p>
-            </div>
-            <label class="switch">
-              <input
-                type="checkbox"
-                v-model="deleteShaders"
-                :aria-label="t('conversion.deleteShadersLabel')"
-              />
-              <span class="slider"></span>
-            </label>
-          </div>
-
           <!--
             可选内容生成：升级时是否按已有贴图近似生成目标版本新增内容。
             Architect 阶段的 generate_* 生成任务都在这个开关下；它不删除任何东西，
@@ -209,15 +156,13 @@
           <!--
             1.21.4+ 物品定义的两条输入路径 + CIT 删除。
 
-            为什么排在这里：shaders 三项保持原来的相对位置不动（它们是上一轮
-            刚验收过的），这一组接在后面，读起来就是「新版本物品外观」一条独立
-            的链路：先升级旧 overrides → 再转 CIT → 最后才是"删掉 CIT"。
+            这一组是「新版本物品外观」一条独立的链路：
+            先升级旧 overrides → 再转 CIT → 最后才是"删掉 CIT"。
 
             为什么「删除 CIT」必须带破坏性徽标：它不是"不转换"，而是把
             optifine/cit 与 mcpatcher/cit 两棵目录整个删掉，代价是 OptiFine 与
             新版物品定义都不再生效。控件沿用本页既有的 `.switch` 与
-            `.option-row.is-destructive`，不新造样式；与「彻底删除 shaders」
-            同一套排布。
+            `.option-row.is-destructive`，不新造样式。
 
             优先级（代码里由 `native_run::plan_task_enabled` 实现，UI 只能陈述）：
             删除开着时 CIT 转换会被跳过。所以两行同时亮着不是"先转再删"，
@@ -520,18 +465,6 @@ const manyFilesWarning = ref(false);
 // 更新后旧标签可能失效）。
 const selectedVersion = ref(localStorage.getItem('conversion.lastVersion') ?? DEFAULT_VERSION_LABEL);
 const fixAlphaLayers = ref(localStorage.getItem('conversion.fixAlphaLayers') === 'true');
-// 实验：着色器适配默认开；关闭则原样保留 shaders（可能在新版本失效）
-const adaptShaders = ref(localStorage.getItem('conversion.adaptShaders') !== 'false');
-/**
- * 彻底删除 shaders：转换后把 `assets/minecraft/shaders/` 与顶层 `shaders/`
- * 整棵删掉（默认关）。
- *
- * 为什么它和上面两项的持久化方式不同：Alpha 修复 / 着色器适配只写 localStorage，
- * 那是历史遗留；这一项是**破坏性**选项，用户偏好应当跟着配置备份/重置/迁移，
- * 所以两端都写——`update_config` 里存一份（重装/迁移后还在），localStorage 只用于
- * 首帧快速恢复。挂载时以配置为准（见 loadOutputSettings）。
- */
-const deleteShaders = ref(localStorage.getItem('conversion.deleteShaders') === 'true');
 /**
  * 可选内容生成（默认开）：Architect 的 `generate_*` 近似贴图 / UI 生成任务。
  * 关闭只跳过这些生成器；物品定义迁移、CIT 与结构转换不受影响。
@@ -745,12 +678,6 @@ const loadOutputSettings = async () => {
     if (cfg?.output_format === 'zip' || cfg?.output_format === 'folder') {
       outputFormat.value = cfg.output_format;
     }
-    // 删除 shaders 以**配置**为准：它是跟着备份/迁移走的用户偏好。
-    // localStorage 只是本机缓存（可能被清、可能来自更早的版本）。
-    // 只在值不同时赋值：否则每次进页面都会触发一次无意义的 update_config 回写。
-    if (typeof cfg?.delete_shaders === 'boolean' && cfg.delete_shaders !== deleteShaders.value) {
-      deleteShaders.value = cfg.delete_shaders;
-    }
     // 物品定义 / CIT 三项同一套规则：配置是用户偏好的真源，缓存只是首帧快照。
     // 只在值不同时赋值，避免每次进页面都触发一次 `update_config` 回写。
     if (
@@ -835,19 +762,8 @@ onMounted(async () => {
   watch(fixAlphaLayers, (v) => {
     localStorage.setItem('conversion.fixAlphaLayers', String(v));
   });
-  watch(adaptShaders, (v) => {
-    localStorage.setItem('conversion.adaptShaders', String(v));
-  });
-  // 破坏性开关：本机缓存 + 配置文件双写。配置那份跟着备份/重置/迁移走，
-  // 所以重装后这个开关不会"看起来关着、实际还开着"（反之亦然）。
-  watch(deleteShaders, (v) => {
-    localStorage.setItem('conversion.deleteShaders', String(v));
-    invoke('update_config', { patch: { deleteShaders: v } }).catch((e) => {
-      console.warn('[conversion] 保存 delete_shaders 失败', e);
-    });
-  });
   // 物品定义 / CIT 三项同样双写：两个转换项不是破坏性的，但也属于"用户偏好"
-  // （重装后不该悄悄恢复默认），因此和 delete_shaders 走同一个 update_config。
+  // （重装后不该悄悄恢复默认），因此和其他转换偏好走同一个 update_config。
   watch(convertItemDefinitions, (v) => {
     localStorage.setItem('conversion.convertItemDefinitions', String(v));
     invoke('update_config', { patch: { convertItemDefinitions: v } }).catch((e) => {
@@ -1061,9 +977,6 @@ const startConversion = async () => {
       targetFormat,
       outputDirs,
       fixAlphaLayers: fixAlphaLayers.value,
-      adaptShaders: adaptShaders.value,
-      // 破坏性选项：默认 false（后端 `unwrap_or(false)`），这里显式传当前开关状态。
-      deleteShaders: deleteShaders.value,
       // 物品定义 / CIT：转换项默认 true、删除默认 false（后端同口径）。
       // 删除优先于 CIT 转换，由后端计划过滤实现（`native_run::plan_task_enabled`）。
       convertItemDefinitions: convertItemDefinitions.value,
@@ -1375,17 +1288,6 @@ const exportLogsToFile = async () => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-.exp-tag {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 2px 6px;
-  border-radius: 999px;
-  color: var(--warn);
-  background: var(--warn-tint);
-  border: 1px solid var(--warn-line);
 }
 .help-icon {
   width: 18px;
@@ -2058,7 +1960,7 @@ const exportLogsToFile = async () => {
 .option-hint { margin: 4px 0 0; font-size: 12px; color: var(--ink-3); line-height: 1.5; }
 
 /*
- * 「会删文件」标记（彻底删除 shaders 那一行）。
+ * 「会删文件」标记（彻底删除 CIT 那一行）。
  *
  * 形态刻意是**纯文字**，没有底色也没有描边——两个原因，第二个是量出来的：
  *

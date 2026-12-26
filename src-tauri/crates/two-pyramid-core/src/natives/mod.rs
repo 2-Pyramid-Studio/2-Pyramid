@@ -84,9 +84,6 @@ fn remove_if_present(tx: &mut Tx<'_>, path: &str) -> Result<Outcome, AromError> 
 #[path = "eraser/drop_horse.rs"]
 pub mod drop_horse;
 
-#[path = "eraser/drop_shaders.rs"]
-pub mod drop_shaders;
-
 #[path = "eraser/drop_glint.rs"]
 pub mod drop_glint;
 
@@ -240,8 +237,6 @@ pub mod surgeon_ui;
 #[path = "surgeon/surgeon_machinery.rs"]
 pub mod surgeon_machinery;
 
-#[path = "surgeon/shader_adapt.rs"]
-pub mod shader_adapt;
 #[path = "surgeon/surgeon_survival.rs"]
 pub mod surgeon_survival;
 #[path = "surgeon/surgeon_smithing2.rs"]
@@ -268,11 +263,6 @@ pub fn all() -> Vec<(&'static str, TaskDecl, PilotFn)> {
             drop_blockstates::run as PilotFn,
         ),
         ("drop_horse", drop_horse::decl(), drop_horse::run as PilotFn),
-        (
-            "drop_shaders",
-            drop_shaders::decl(),
-            drop_shaders::run as PilotFn,
-        ),
         ("drop_glint", drop_glint::decl(), drop_glint::run as PilotFn),
         (
             "rename_blocks",

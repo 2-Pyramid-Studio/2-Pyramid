@@ -307,8 +307,6 @@ pub struct ContentOptions {
 #[non_exhaustive]
 pub struct CompatOptions {
     pub fix_alpha_layers: bool,
-    pub adapt_shaders: bool,
-    pub delete_shaders: bool,
     pub run_gui_surgeon: bool,
 }
 
@@ -321,7 +319,7 @@ pub struct OutputOptions {
 }
 ```
 
-- 默认值必须和当前 GUI/CLI 的默认一致，尤其是 `transform` 相关的默认（例如 `convert_cit = false`、`generate_content = true`、`adapt_shaders = true`）。
+- 默认值必须和当前 GUI/CLI 的默认一致，尤其是 `transform` 相关的默认（例如 `convert_cit = false`、`generate_content = true`）。
 - 默认值改变属于**破坏性变更**，写进 semver 政策。
 - 对 `#[non_exhaustive]` 的 struct，新增字段不算破坏性变更；绑定层用 JSON 容忍未知字段。
 - 目标版本用 `Target`，不要继续让 `1000` 代表 Bedrock。
