@@ -488,7 +488,8 @@ mod tests {
         for e in &listing.entries {
             assert!(!e.path.starts_with(r"\\?\"), "entry leaked: {}", e.path);
         }
-        assert_eq!(for_display(&dir), listing.path);
+        let expected = std::fs::canonicalize(&dir).expect("canonicalize temp dir");
+        assert_eq!(for_display(&expected), listing.path);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

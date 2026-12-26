@@ -1,0 +1,11 @@
+# Default maintainer for this repository.
+# Replace with the organization team (for example @2-Pyramid-Studio/maintainers)
+# once the team exists and has repository access.
+* @realLivedInCorner
+
+# Conversion core, CLI/FFI, and release automation are high-risk paths.
+/src-tauri/crates/two-pyramid-core/ @realLivedInCorner
+/src-tauri/crates/two-pyramid-cli/ @realLivedInCorner
+/src-tauri/crates/two-pyramid-ffi/ @realLivedInCorner
+/.github/workflows/ @realLivedInCorner
+/tools/build_release.py @realLivedInCorner
