@@ -41,17 +41,22 @@ JSON_VERSION_FILES = [
 ]
 TOML_VERSION_FILES = [
     "src-tauri/Cargo.toml",
+    "src-tauri/crates/two-pyramid-cli/Cargo.toml",
+    "src-tauri/crates/two-pyramid-ffi/Cargo.toml",
+    "bindings/python/pyproject.toml",
     "installer-app/src-tauri/Cargo.toml",
 ]
 MSIX_IDENTITY = "tools/msix/package-identity.json"
 README = "README.md"
 CHANGELOG = "CHANGELOG.md"
 BUILD_FILE = "BUILD"
-# Cargo.lock 里需要跟着改的两个 crate
-LOCK_CRATES = {
-    "src-tauri/Cargo.lock": "two-pyramid",
-    "installer-app/src-tauri/Cargo.lock": "two-pyr-installer-app",
-}
+# Cargo.lock 里需要跟着改的 crate
+LOCK_CRATES = [
+    ("src-tauri/Cargo.lock", "two-pyramid"),
+    ("src-tauri/Cargo.lock", "two-pyramid-cli"),
+    ("src-tauri/Cargo.lock", "two-pyramid-ffi"),
+    ("installer-app/src-tauri/Cargo.lock", "two-pyr-installer-app"),
+]
 
 
 class Target:
@@ -158,7 +163,7 @@ def targets() -> list[Target]:
         out.append(Target(rel, rel, _toml_read, _toml_write))
     out.append(Target(MSIX_IDENTITY, "tools/msix/package-identity.json", _msix_read, _msix_write))
     out.append(Target(README, "README.md（版本徽章）", _readme_read, _readme_write))
-    for rel, crate in LOCK_CRATES.items():
+    for rel, crate in LOCK_CRATES:
         out.append(Target(rel, f"{rel}（{crate}）", _lock_read(crate), _lock_write(crate)))
     return out
 

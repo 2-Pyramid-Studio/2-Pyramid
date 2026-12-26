@@ -4761,7 +4761,7 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "two-pyramid"
-version = "2.206.0"
+version = "2.207.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -4794,7 +4794,7 @@ dependencies = [
 
 [[package]]
 name = "two-pyramid-cli"
-version = "2.206.0"
+version = "2.207.0"
 dependencies = [
  "chrono",
  "serde",
@@ -4826,7 +4826,7 @@ dependencies = [
 
 [[package]]
 name = "two-pyramid-ffi"
-version = "2.206.0"
+version = "2.207.0"
 dependencies = [
  "serde",
  "serde_json",
