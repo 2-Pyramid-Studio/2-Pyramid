@@ -36,6 +36,7 @@ npm run buildrelease      # EXE 安装器 + .sha256 + MSIX（Store 用）
 - `BUILD` 应当是**提交里那个值**（构建只读不写）。发布前确认它已按项目约定显式推进（不是固定 +1）；要推进就用 `tools/bump_build.py`，别指望编译去改它。
 - 发布版二进制冒烟：`release\staging\2-pyramid.exe --analyze <包>` 与 `--convert <小包>`。
 - 哈希一致性：本地 `*.sha256` 必须与 GitHub 计算的 digest 相同（`gh release view --json assets`）。
+- 合并门禁：发布提交应先通过 PR 合并；确认 `master` 最新提交的 CI `test` 检查为绿色，再创建 Tag/Release。CI 说明见 [ci.md](./ci.md)。
 - MSIX：`Identity Version` 正确、`NotSigned`（商店会自行签名）。
 
 ## 三、发布 GitHub Release

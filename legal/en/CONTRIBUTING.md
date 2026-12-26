@@ -35,12 +35,12 @@ Requires: Node.js, Rust stable, Python 3 (the release script `tools/build_releas
 
 - Run `cargo fmt` (or match nearby style if no rustfmt config is enforced)
 - Prefer passing `cargo clippy`; avoid new `unwrap()` on non-test paths
-- Put conversion logic under `src-tauri/src/natives/` (grouped by role: `eraser/` / `architect/` / `reverse/` /
-  `surgeon/`), split into modules by stage; the engine and scheduler live in `src-tauri/src/arom/`
+- Put conversion logic under `src-tauri/crates/two-pyramid-core/src/natives/` (grouped by role: `eraser/` / `architect/` / `reverse/` /
+  `surgeon/`), split into modules by stage; the engine and scheduler live in `src-tauri/crates/two-pyramid-core/src/arom/`
   (`engine/scheduler.rs` plans and buckets by tier)
-- Task **metadata** (name / type / tier) is registered in `src-tauri/src/task_registry.rs`; after
-  changing it run `cargo test --lib registry_shape_is_pinned --manifest-path src-tauri/Cargo.toml`
-  to verify—**do not** put business logic in `invoke_conversion.rs` (that module now does nothing;
+- Task **metadata** (name / type / tier) is registered in `src-tauri/crates/two-pyramid-core/src/task_registry.rs`; after
+  changing it run `cargo test -p two-pyramid-core --lib registry_shape_is_pinned --manifest-path src-tauri/Cargo.toml`
+  to verify—**do not** put business logic in `src-tauri/crates/two-pyramid-core/src/invoke_conversion.rs` (that module now does nothing;
   the metadata lives in `task_registry.rs`)
 - Add `#[cfg(test)]` tests when changing image or path logic
 
@@ -58,11 +58,12 @@ Requires: Node.js, Rust stable, Python 3 (the release script `tools/build_releas
 ## 4. Pull requests
 
 1. Fork and branch from `master` (e.g. `feat/xxx`)
-2. Ensure `npm test` passes; for UI, say how you verified
+2. Run the same commands as CI: `npm ci`, `npm run build`, `cargo test --workspace --lib --no-fail-fast --manifest-path src-tauri/Cargo.toml`, `cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml`; for UI, say how you verified
 3. PR description: motivation, changes, testing, related Issues
 4. Keep the diff readable; explain large or generated files
+5. The `protect-master` ruleset requires the `test` check to pass and the branch to be up to date; merge only after CI is green
 
-Maintainers may ask for renames, split commits, or extra tests.
+Maintainers may ask for renames, split commits, or extra tests. See [docs/ci.md](../docs/ci.md) for CI details.
 
 ## 5. License of contributions
 

@@ -2,6 +2,7 @@
 
 ### Changed
 
+- **开发流程：CI 与合并门禁**：新增 Windows CI workflow（`.github/workflows/ci.yml`）、PR 模板与 CODEOWNERS；`master` 的 `protect-master` ruleset 要求 GitHub Actions 的 `test` 检查通过并保持分支最新，文档见 [`docs/ci.md`](docs/ci.md)。贡献指南同步更新，并修正 core 抽取后的模块路径。
 - **转换内核抽为独立 crate**：新增 `src-tauri/crates/two-pyramid-core`（纯 Rust，不依赖 Tauri），A-ROM、原生任务、`native_run`、版本转换、结构分析与 Bedrock 转换整体迁入；桌面应用改为依赖 core，原有模块路径通过 re-export 保持兼容。应用 / CLI 行为不变。
 - **核心库门面（Phase 2）**：`Engine` 支持 `probe` / `analyze` / `plan` / `convert` / `convert_with` / `convert_batch`；新增 `ProgressEvent` / `ProgressCallback`（阶段与任务事件）、协作式 `CancelToken`、`Output::Zip(path)` 精确输出、`BatchRequest` / `BatchReport`。`ProcessOptions` / `process_zip_timed_with` 作为旧入口之上的 hooks 版本；`process_zip_timed` 位置参数签名保持不变。
 - **C ABI 与独立 CLI（Phase 3）**：新增 `src-tauri/crates/two-pyramid-ffi`（C 头文件 + JSON 协议 + 进度回调 / 取消令牌 / 批量）与 `src-tauri/crates/two-pyramid-cli`（独立 `2-pyramid-cli` 二进制）；主程序 CLI 分支委托 CLI crate。已用 Python ctypes 实际加载 DLL 验证探测、转换、进度与取消。

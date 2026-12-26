@@ -20,6 +20,7 @@
   <img alt="Tauri" src="https://img.shields.io/badge/built%20with-Tauri%202-FFC131?style=flat-square">
   <img alt="Vue" src="https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-stable-orange?style=flat-square">
+  <a href="https://github.com/2-Pyramid-Studio/2-Pyramid/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/2-Pyramid-Studio/2-Pyramid/actions/workflows/ci.yml/badge.svg?branch=master"></a>
 </p>
 
 ---
@@ -261,11 +262,13 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 
 ### 🤝 贡献
 
-欢迎 PR —— 见 [legal/CONTRIBUTING.md](./legal/CONTRIBUTING.md)。推送前请先跑：
+欢迎 PR —— 见 [legal/CONTRIBUTING.md](./legal/CONTRIBUTING.md) 与 [docs/ci.md](./docs/ci.md)。`master` 要求 `test` CI 检查通过，推送前请先跑与 CI 相同的命令：
 
 ```bash
-npm test                                                    # Rust 单测
-npm run build                                               # 前端构建
+npm ci
+npm run build
+cargo test --workspace --lib --no-fail-fast --manifest-path src-tauri/Cargo.toml
+cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml
 ```
 
 ### ⚖️ 法律
@@ -521,11 +524,13 @@ The binary has four headless modes; all are **read-only or self-contained** and 
 
 ### 🤝 Contributing
 
-PRs welcome — see [legal/CONTRIBUTING.md](./legal/CONTRIBUTING.md). Before pushing, please run:
+PRs welcome — see [legal/CONTRIBUTING.md](./legal/CONTRIBUTING.md) and [docs/ci.md](./docs/ci.md). `master` requires the `test` CI check to pass; before pushing, please run the same commands as CI:
 
 ```bash
-npm test                                                    # Rust unit tests
-npm run build                                               # frontend build
+npm ci
+npm run build
+cargo test --workspace --lib --no-fail-fast --manifest-path src-tauri/Cargo.toml
+cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml
 ```
 
 ### ⚖️ Legal

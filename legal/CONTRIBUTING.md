@@ -35,11 +35,11 @@ npm run 2pyr          # Tauri dev（Rust + Vite）
 
 - 运行 `cargo fmt`（若仓库未强制 rustfmt 配置，保持与邻近代码一致）
 - `cargo clippy` 能过则过；新代码避免新增 `unwrap()` 于非测试路径
-- 转换逻辑请放在 `src-tauri/src/natives/`（按角色分组：`eraser/` / `architect/` / `surgeon/` / `reverse/`），按阶段分模块；
-  引擎与调度在 `src-tauri/src/arom/`（`engine/scheduler.rs` 负责规划与按阶段分桶）
-- 任务**元数据**（名字 / 类型 / 阶段）登记在 `src-tauri/src/task_registry.rs`，改动后跑
-  `cargo test --lib registry_shape_is_pinned --manifest-path src-tauri/Cargo.toml` 校验；**不要**把业务写进 `invoke_conversion.rs`
-  （该模块现在不做任何事，元数据在 `task_registry.rs`）
+- 转换逻辑请放在 `src-tauri/crates/two-pyramid-core/src/natives/`（按角色分组：`eraser/` / `architect/` / `surgeon/` / `reverse/`），按阶段分模块；
+  引擎与调度在 `src-tauri/crates/two-pyramid-core/src/arom/`（`engine/scheduler.rs` 负责规划与按阶段分桶）
+- 任务**元数据**（名字 / 类型 / 阶段）登记在 `src-tauri/crates/two-pyramid-core/src/task_registry.rs`，改动后跑
+  `cargo test -p two-pyramid-core --lib registry_shape_is_pinned --manifest-path src-tauri/Cargo.toml` 校验；**不要**把业务写进
+  `src-tauri/crates/two-pyramid-core/src/invoke_conversion.rs`（该模块现在不做任何事，元数据在 `task_registry.rs`）
 - 新增或修改图像/路径逻辑时，尽量补 `#[cfg(test)]` 单测
 
 ### 前端 / Vue
@@ -56,11 +56,12 @@ npm run 2pyr          # Tauri dev（Rust + Vite）
 ## 4. Pull Request
 
 1. Fork 后从 `master` 拉出分支（如 `feat/xxx`）
-2. 确保 `npm test` 通过；涉及 UI 时说明如何验证
+2. 跑与 CI 相同的命令：`npm ci`、`npm run build`、`cargo test --workspace --lib --no-fail-fast --manifest-path src-tauri/Cargo.toml`、`cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml`；涉及 UI 时说明如何验证
 3. PR 描述写清：动机、改动点、测试情况、相关 Issue
 4. 保持 diff 可读；大文件或生成物请说明来源
+5. `master` 的 `protect-master` ruleset 要求 `test` 检查通过且分支保持最新；等 CI 绿后再合并
 
-维护者可能要求调整命名、拆分提交或补充测试，请尽量配合。
+维护者可能要求调整命名、拆分提交或补充测试，请尽量配合。CI 细节见 [docs/ci.md](../docs/ci.md)。
 
 ## 5. 贡献内容的许可
 
