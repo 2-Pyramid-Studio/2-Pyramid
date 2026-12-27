@@ -460,10 +460,11 @@ onUnmounted(() => {
   z-index: 3;
   right: 40px;
   bottom: 36px;
+  /* 标题区只剩一行模块名后，动作也收成一行，与左下标题落在同一条底线上。 */
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 16px;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
 }
 
 .switcher { display: inline-flex; align-items: center; gap: 12px; }
