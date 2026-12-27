@@ -9,8 +9,8 @@
     <StageBackdrop :revealed="bootPhase >= 1" />
 
     <!--
-      左上：品牌三行 —— 标识 + 名称 / 标语 / 版本与引擎状态。
-      原先「版本 · 引擎就绪」是独立绝对定位的，和品牌块没有关系；
+      左上：品牌三行 —— 标识 + 名称 / 标语 / 版本号。
+      原先版本信息是独立绝对定位的，和品牌块没有关系；
       并进来之后左上就是一个完整的身份块，位置也不用两处各调一次。
       hm-block：本组件自己的 bootPhase 编排入场，
       必须在 App.vue 的全局 stagger 里排除掉，否则会被那条 (0,6,0) 的规则盖掉。
@@ -25,8 +25,6 @@
       <span class="brand-tag">{{ t('oobe.asideTagline') }}</span>
       <span class="brand-meta">
         v{{ appVersion }}<template v-if="appIsBeta"> Beta</template>
-        <i aria-hidden="true"></i>
-        {{ t('home.engineReady') }}
       </span>
     </header>
 
@@ -68,7 +66,6 @@
       刻意不放按钮、不放切换器 —— 一个角落塞四五样东西，重心就又偏了。
     -->
     <div class="subject hm-block">
-      <span class="tiny">MODULE / SELECT</span>
       <div :key="selected" class="subject-body">
         <div class="counter">
           <span class="cur">{{ pad(selected + 1) }}</span>
@@ -78,7 +75,6 @@
         <h1 class="name">
           <SplitText :text="t(current.label)" :stagger="42" :delay="0" :active="bootPhase >= 2" />
         </h1>
-        <span class="name-en">{{ current.en }}</span>
       </div>
     </div>
 
@@ -150,9 +146,9 @@ const tickClock = () => {
 const pad = (n: number) => String(n).padStart(2, '0');
 
 const modules = [
-  { page: 'conversion', en: 'MATERIAL CONVERTER', label: 'home.navConvert' },
-  { page: 'overlay',    en: 'OVERLAY WORKSHOP',   label: 'home.navOverlay' },
-  { page: 'settings',   en: 'PREFERENCES',        label: 'home.navSettings' },
+  { page: 'conversion', label: 'home.navConvert' },
+  { page: 'overlay',    label: 'home.navOverlay' },
+  { page: 'settings',   label: 'home.navSettings' },
 ] as const;
 
 const selected = ref(0);
@@ -324,7 +320,6 @@ onUnmounted(() => {
  * 会让 logo 看着偏高。现在墨迹顶边落在行顶 +4.5px（与原 64px 旧素材一致），
  * 行高 44 − 1.5 − 6.5 = 36px 也与旧版相同，下面两行不会跳位。
  */
-.brand-meta i { width: 3px; height: 3px; border-radius: 50%; background: var(--ink-4); }
 
 /* ══════════ 右上角：使用者与时钟 ══════════ */
 /*
@@ -445,20 +440,18 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: flex-start;
 }
-.tiny { font-size: 10px; font-weight: 400; letter-spacing: 0.2em; color: var(--ink-3); }
 
 /*
  * 切换模块时整块重挂载。
- * 序号与英文标签只做淡入 —— 模块名交给 SplitText 逐字显性，
- * 所以这里不再做位移，否则两个动画叠在一起会互相打架。
+ * 序号只做淡入 —— 模块名交给 SplitText 逐字显性；
+ * 「MODULE / SELECT」与英文模块副标题已移除，序号保留下来压住左下角的重心。
  */
 .subject-body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
 }
-.subject-body > .counter,
-.subject-body > .name-en {
+.subject-body > .counter {
   animation: subject-fade 420ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
 }
 @keyframes subject-fade {
@@ -487,13 +480,6 @@ onUnmounted(() => {
   letter-spacing: -0.03em;
   line-height: 1.05;
   color: var(--ink);
-}
-.name-en {
-  margin-top: 8px;
-  font-size: 10.5px;
-  font-weight: 400;
-  letter-spacing: 0.16em;
-  color: var(--ink-3);
 }
 
 /* ══════════ 右下：动作 ══════════ */

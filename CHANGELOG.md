@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Changed
+
+- **精简首页装饰标签与版本行**：移除 `MODULE / SELECT` 和英文模块副标题（如 `MATERIAL CONVERTER`）；保留 `01 / 03` 计数器、模块标题、轮播、箭头、圆点、`ENTER` 与右下原来的上下两行动作布局；首页与 OOBE 顶部版本行删除「引擎就绪 / Engine ready」与分隔点，只保留版本号。
+
 ## [2.207.0] - 2026-12-26（BUILD 22070）
 
 ### Changed
