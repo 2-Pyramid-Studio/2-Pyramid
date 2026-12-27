@@ -66,17 +66,10 @@
       刻意不放按钮、不放切换器 —— 一个角落塞四五样东西，重心就又偏了。
     -->
     <div class="subject hm-block">
-      <span class="tiny">MODULE / SELECT</span>
       <div :key="selected" class="subject-body">
-        <div class="counter">
-          <span class="cur">{{ pad(selected + 1) }}</span>
-          <i>/</i>
-          <span class="total">{{ pad(modules.length) }}</span>
-        </div>
         <h1 class="name">
           <SplitText :text="t(current.label)" :stagger="42" :delay="0" :active="bootPhase >= 2" />
         </h1>
-        <span class="name-en">{{ current.en }}</span>
       </div>
     </div>
 
@@ -145,12 +138,10 @@ const tickClock = () => {
   const p = (n: number) => String(n).padStart(2, '0');
   clock.value = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 };
-const pad = (n: number) => String(n).padStart(2, '0');
-
 const modules = [
-  { page: 'conversion', en: 'MATERIAL CONVERTER', label: 'home.navConvert' },
-  { page: 'overlay',    en: 'OVERLAY WORKSHOP',   label: 'home.navOverlay' },
-  { page: 'settings',   en: 'PREFERENCES',        label: 'home.navSettings' },
+  { page: 'conversion', label: 'home.navConvert' },
+  { page: 'overlay',    label: 'home.navOverlay' },
+  { page: 'settings',   label: 'home.navSettings' },
 ] as const;
 
 const selected = ref(0);
@@ -442,55 +433,25 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: flex-start;
 }
-.tiny { font-size: 10px; font-weight: 400; letter-spacing: 0.2em; color: var(--ink-3); }
 
 /*
- * 切换模块时整块重挂载。
- * 序号与英文标签只做淡入 —— 模块名交给 SplitText 逐字显性，
- * 所以这里不再做位移，否则两个动画叠在一起会互相打架。
+ * 切换模块时整块重挂载，模块名交给 SplitText 逐字显性。
+ * 原先的序号、英文标签与「MODULE / SELECT」已移除，标题成为这一角唯一的内容。
  */
 .subject-body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
 }
-.subject-body > .counter,
-.subject-body > .name-en {
-  animation: subject-fade 420ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
-}
-@keyframes subject-fade {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
-.counter {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin-top: 6px;
-  font-weight: 300;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.counter .cur { font-size: 42px; line-height: 1; }
-.counter i { font-style: normal; font-size: 21px; color: var(--ink-4); }
-.counter .total { font-size: 21px; color: var(--ink-3); }
 
 /* 模块名默认就是普通深灰，不是「已高亮」的状态 —— 重点交给用户的选择去决定 */
 .name {
-  margin: 16px 0 0;
+  margin: 0;
   font-size: 44px;
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.05;
   color: var(--ink);
-}
-.name-en {
-  margin-top: 8px;
-  font-size: 10.5px;
-  font-weight: 400;
-  letter-spacing: 0.16em;
-  color: var(--ink-3);
 }
 
 /* ══════════ 右下：动作 ══════════ */
@@ -580,7 +541,6 @@ onUnmounted(() => {
   .who, .deco { right: 20px; }
   .actions { right: 20px; }
   .name { font-size: 32px; }
-  .counter .cur { font-size: 30px; }
   .enter { gap: 18px; padding: 10px 14px; }
 }
 </style>
