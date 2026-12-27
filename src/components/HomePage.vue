@@ -26,7 +26,7 @@
       <span class="brand-meta">
         v{{ appVersion }}<template v-if="appIsBeta"> Beta</template>
         <i aria-hidden="true"></i>
-        {{ t('home.engineReady') }}
+        {{ t('home.offlineReady') }}
       </span>
     </header>
 
@@ -65,54 +65,50 @@
     </div>
 
     <!--
-      刻意不放按钮、不放切换器 —— 一个角落塞四五样东西，重心就又偏了。
+      左下：唯一的主动作。首页只负责一件事 —— 开始转换。
+      整个窗口都是拖拽落点；拖入时由覆盖层给出明确提示，避免把留白做成
+      只有装饰意义的舞台。
     -->
     <div class="subject hm-block">
-      <span class="tiny">MODULE / SELECT</span>
-      <div :key="selected" class="subject-body">
-        <div class="counter">
-          <span class="cur">{{ pad(selected + 1) }}</span>
-          <i>/</i>
-          <span class="total">{{ pad(modules.length) }}</span>
-        </div>
-        <h1 class="name">
-          <SplitText :text="t(current.label)" :stagger="42" :delay="0" :active="bootPhase >= 2" />
-        </h1>
-        <span class="name-en">{{ current.en }}</span>
-      </div>
-    </div>
-
-    <!-- 右下：动作。切换与进入分开两块，不挤在一起 -->
-    <div class="actions hm-block">
-      <div class="switcher">
-        <button class="nav-btn" type="button" :aria-label="t('home.prevModule')" @click="step(-1)">←</button>
-        <div class="ticks" role="tablist">
-          <button
-            v-for="(m, i) in modules"
-            :key="m.page"
-            type="button"
-            role="tab"
-            class="tick"
-            :class="{ on: i === selected }"
-            :aria-selected="i === selected"
-            :aria-label="t(m.label)"
-            @click="goTo(i)"
-          ></button>
-        </div>
-        <button class="nav-btn" type="button" :aria-label="t('home.nextModule')" @click="step(1)">→</button>
-      </div>
-
-      <button class="enter" type="button" @click="enter">
-        <span>{{ t('home.enter') }}</span>
+      <h1 class="name">
+        <SplitText :text="t('home.navConvert')" :stagger="42" :delay="0" :active="bootPhase >= 2" />
+      </h1>
+      <p class="lead">{{ t('home.convertLead') }}</p>
+      <button class="start" type="button" @click="startConvert">
+        <span>{{ t('home.startConvert') }}</span>
         <i class="ri-arrow-right-line" aria-hidden="true"></i>
       </button>
     </div>
+
+    <!-- 右下：次级入口。覆盖制作和偏好设置不再是和转换并排的「模块」。 -->
+    <div class="actions hm-block">
+      <button class="secondary-link" type="button" @click="emit('switch-page', 'overlay')">
+        <span>{{ t('home.navOverlay') }}</span>
+        <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      </button>
+      <button class="secondary-link" type="button" @click="emit('switch-page', 'settings')">
+        <span>{{ t('home.navSettings') }}</span>
+        <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <!-- 拖入文件时显示。只做提示，不拦截指针事件，避免 drop 事件落空。 -->
+    <Transition name="drop">
+      <div v-if="isDragging" class="drop-overlay" aria-live="polite">
+        <div class="drop-panel">
+          <i class="ri-download-2-line" aria-hidden="true"></i>
+          <strong>{{ props.editorMode ? t('home.dropToEdit') : t('home.dropToConvert') }}</strong>
+          <span>{{ props.editorMode ? t('home.dropToEditHint') : t('home.dropToConvertHint') }}</span>
+        </div>
+      </div>
+    </Transition>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import logo from '../assets/logo-512.png';
 import { useAppInfo } from '../composables/useAppInfo';
 import { useTheme } from '../composables/useTheme';
@@ -128,7 +124,7 @@ const props = withDefaults(
     /** 0 隐藏 / 1 背景显现、标识在飞 / 2 落地并逐项入场。默认直接就是就绪态 */
     bootPhase?: number;
   }>(),
-  { bootPhase: 2 },
+  { bootPhase: 2, editorMode: false },
 );
 const bootPhase = computed(() => props.bootPhase);
 const emit = defineEmits(['switch-page']);
@@ -147,46 +143,75 @@ const tickClock = () => {
   const p = (n: number) => String(n).padStart(2, '0');
   clock.value = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 };
-const pad = (n: number) => String(n).padStart(2, '0');
+const isDragging = ref(false);
+let dragUnlisten: (() => void) | null = null;
 
-const modules = [
-  { page: 'conversion', en: 'MATERIAL CONVERTER', label: 'home.navConvert' },
-  { page: 'overlay',    en: 'OVERLAY WORKSHOP',   label: 'home.navOverlay' },
-  { page: 'settings',   en: 'PREFERENCES',        label: 'home.navSettings' },
-] as const;
+/** 开始转换：进入转换页，由用户选择文件或拖入。 */
+const startConvert = () => emit('switch-page', 'conversion');
 
-const selected = ref(0);
-const current = computed(() => modules[selected.value]);
+/**
+ * 主页拖入交接。
+ *
+ * 与转换页共用同一套 localStorage 约定：`conversion.pendingPaths` 给转换页，
+ * `foray.pendingPath` 给编辑模式。转换页已经有对应的消费逻辑，这里只负责
+ * 在首页接住 drop，然后切页；不复制文件解析或队列逻辑。
+ */
+const routeDrop = (paths: string[]) => {
+  const accepted = paths.filter((path) => {
+    const name = path.split(/[\\/]/).pop() || path;
+    const ext = name.includes('.') ? (name.toLowerCase().split('.').pop() || '') : '';
+    // 无扩展名按目录处理（与转换页现有 pendingPaths 逻辑一致）。
+    return ext === '' || ext === 'zip' || ext === 'mcpack';
+  });
+  if (accepted.length === 0) return;
 
-/** 循环切换：到末尾再按 → 回到第一列 */
-const step = (delta: number) => {
-  const n = modules.length;
-  selected.value = (selected.value + delta + n) % n;
+  if (props.editorMode) {
+    localStorage.setItem('foray.pendingPath', accepted[0]);
+    emit('switch-page', 'foray');
+    return;
+  }
+
+  localStorage.setItem('conversion.pendingPaths', JSON.stringify({ at: Date.now(), paths: accepted }));
+  emit('switch-page', 'conversion');
 };
-
-/** 直接选中某一档 */
-const goTo = (i: number) => { selected.value = i; };
-
-const enter = () => emit('switch-page', current.value.page);
 
 const onKey = (e: KeyboardEvent) => {
   const el = document.activeElement;
   const onControl = el instanceof HTMLElement
     && ['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
-  if (e.key === 'ArrowLeft') { step(-1); return; }
-  if (e.key === 'ArrowRight') { step(1); return; }
-  if (e.key === 'Enter' && !onControl) { e.preventDefault(); enter(); }
+  if (e.key === 'Enter' && !onControl) { e.preventDefault(); startConvert(); }
 };
 
-onMounted(() => {
+onMounted(async () => {
   window.addEventListener('keydown', onKey);
   tickClock();
   clockTimer = window.setInterval(tickClock, 1000);
+
+  // 整个窗口都是落点。Tauri 窗口级拖拽事件只在桌面端存在；浏览器预览时静默跳过。
+  try {
+    const win = getCurrentWindow();
+    dragUnlisten = await win.onDragDropEvent((event) => {
+      if (event.payload.type === 'over') {
+        isDragging.value = true;
+      } else if (event.payload.type === 'leave') {
+        isDragging.value = false;
+      } else if (event.payload.type === 'drop') {
+        isDragging.value = false;
+        routeDrop(event.payload.paths || []);
+      }
+    });
+  } catch (e) {
+    console.warn('Drag-drop not available on home:', e);
+  }
 });
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey);
   // 不清会留下一个每秒跑一次、却指向已卸载组件闭包的定时器
   if (clockTimer !== undefined) window.clearInterval(clockTimer);
+  if (dragUnlisten) {
+    dragUnlisten();
+    dragUnlisten = null;
+  }
 });
 </script>
 
@@ -194,11 +219,12 @@ onUnmounted(() => {
 /*
  * ══ 首页 ═══════════════════════════════════════════════════════════════
  *
- * 四条约束（都是之前踩过的）：
+ * 首页只做一件事：开始转换。
+ *
  *  ① 右上角永远留空 —— 窗口控制按钮在那儿
- *  ② 不用任何居中元素 —— 居中的潜台词就是「看这里」
- *  ③ 不制造重点 —— 默认安静，只有用户选中的那一项才亮起来
- *  ④ 信息分散在四角，不让任何一角承载过多
+ *  ② 保留四角构图，但主动作必须有明确重心：左下是唯一实心按钮
+ *  ③ 覆盖制作 / 偏好设置退到右下，不再和转换平级
+ *  ④ 中央留白有功能 —— 整个窗口都是拖拽落点
  *
  * 背景不含任何可辨认的物件：只有光、纸纹和品牌三角的形。没有实体，就没有抢焦点的东西。
  */
@@ -444,59 +470,58 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-}
-.tiny { font-size: 10px; font-weight: 400; letter-spacing: 0.2em; color: var(--ink-3); }
-
-/*
- * 切换模块时整块重挂载。
- * 序号与英文标签只做淡入 —— 模块名交给 SplitText 逐字显性，
- * 所以这里不再做位移，否则两个动画叠在一起会互相打架。
- */
-.subject-body {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-.subject-body > .counter,
-.subject-body > .name-en {
-  animation: subject-fade 420ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
-}
-@keyframes subject-fade {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+  max-width: min(540px, calc(100vw - 320px));
 }
 
-.counter {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin-top: 6px;
-  font-weight: 300;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.counter .cur { font-size: 42px; line-height: 1; }
-.counter i { font-style: normal; font-size: 21px; color: var(--ink-4); }
-.counter .total { font-size: 21px; color: var(--ink-3); }
-
-/* 模块名默认就是普通深灰，不是「已高亮」的状态 —— 重点交给用户的选择去决定 */
+/* 首页唯一的标题。没有「模块名」，也没有英文小字后缀。 */
 .name {
-  margin: 16px 0 0;
+  margin: 0;
   font-size: 44px;
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.05;
   color: var(--ink);
 }
-.name-en {
-  margin-top: 8px;
-  font-size: 10.5px;
-  font-weight: 400;
-  letter-spacing: 0.16em;
-  color: var(--ink-3);
+
+.lead {
+  margin: 12px 0 0;
+  max-width: 420px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-2);
 }
 
-/* ══════════ 右下：动作 ══════════ */
+/* 唯一实心主按钮：不靠颜色堆叠，只靠「这里有下一步」 */
+.start {
+  display: inline-flex;
+  align-items: center;
+  gap: 28px;
+  margin-top: 22px;
+  padding: 13px 20px;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--surface);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition:
+    background 0.18s ease,
+    color 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.18s ease;
+}
+.start:hover {
+  background: var(--ink-2);
+  border-color: var(--ink-2);
+  transform: translateY(-1px);
+}
+.start i { font-size: 16px; transition: transform 0.2s ease; }
+.start:hover i { transform: translateX(4px); }
+
+/* ══════════ 右下：次级入口 ══════════ */
 .actions {
   position: absolute;
   z-index: 3;
@@ -505,75 +530,68 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 16px;
+  gap: 2px;
 }
 
-.switcher { display: inline-flex; align-items: center; gap: 12px; }
-
-/* 圆角克制：4px，不是胶囊也不是大圆角 */
-.nav-btn {
-  width: 36px;
-  height: 36px;
-  border: 1px solid rgba(var(--ink-rgb), 0.18);
-  border-radius: 8px;
-  background: var(--panel-2);
-  color: var(--ink);
-  font-family: inherit;
-  font-size: 16px;
-  font-weight: 400;
-  line-height: 1;
-  cursor: pointer;
-  transition:
-    background 0.18s ease,
-    color 0.18s ease,
-    border-color 0.18s ease;
-}
-.nav-btn:hover { background: var(--ink); border-color: var(--ink); color: var(--surface); }
-
-.ticks { display: flex; align-items: center; gap: 7px; }
-.tick {
-  width: 7px;
-  height: 7px;
-  border: none;
-  padding: 0;
-  border-radius: 3px;
-  background: rgba(var(--ink-rgb), 0.18);
-  cursor: pointer;
-  transition: width 0.26s cubic-bezier(0.34, 1.4, 0.64, 1), background 0.18s ease;
-}
-.tick:hover { background: rgba(var(--ink-rgb), 0.45); }
-.tick.on { width: 22px; background: var(--ink); }
-
-/*
- * 进入按钮：单独一块，描边态起步。
- * 默认安静（透明底 + 描边），悬停才填充 —— 重点由用户的行为产生。
- */
-.enter {
+.secondary-link {
   display: inline-flex;
   align-items: center;
-  gap: 30px;
-  padding: 12px 18px;
-  border: 1px solid rgba(var(--ink-rgb), 0.28);
-  border-radius: 8px;
+  gap: 2px;
+  padding: 7px 0;
+  border: none;
   background: transparent;
-  color: var(--ink);
+  color: var(--ink-3);
   font-family: inherit;
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
+  font-weight: 400;
+  letter-spacing: 0.05em;
   cursor: pointer;
-  transition:
-    background 0.18s ease,
-    color 0.18s ease,
-    border-color 0.18s ease;
+  transition: color 0.18s ease;
 }
-.enter:hover { background: var(--ink); border-color: var(--ink); color: var(--surface); }
-.enter i { font-size: 15px; transition: transform 0.2s ease; }
-.enter:hover i { transform: translateX(4px); }
+.secondary-link:hover { color: var(--ink); }
+.secondary-link i { font-size: 15px; transition: transform 0.18s ease; }
+.secondary-link:hover i { transform: translateX(3px); }
+
+/* ══════════ 拖拽提示 ══════════ */
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(var(--warm-rgb), 0.16);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  pointer-events: none;
+}
+
+.drop-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 280px;
+  padding: 28px 36px;
+  border: 1px solid rgba(var(--warm-rgb), 0.28);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 18px 50px rgba(var(--ink-rgb), 0.14);
+  text-align: center;
+}
+.drop-panel i { font-size: 28px; line-height: 1; color: var(--ink); }
+.drop-panel strong { font-size: 18px; font-weight: 600; letter-spacing: 0.01em; color: var(--ink); }
+.drop-panel span { font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+
+.drop-enter-active,
+.drop-leave-active { transition: opacity 0.16s ease; }
+.drop-enter-from,
+.drop-leave-to { opacity: 0; }
 
 /* ── 尊重「减少动效」 ── */
 @media (prefers-reduced-motion: reduce) {
-  .nav-btn, .tick, .enter, .enter i { transition: none; }
+  .start, .start i, .secondary-link, .secondary-link i { transition: none; }
+  .drop-enter-active, .drop-leave-active { transition: none; }
 }
 
 /* ── 窄窗口 ── */
@@ -582,8 +600,9 @@ onUnmounted(() => {
   /* .who 靠右，窄窗口下改右边距 */
   .who, .deco { right: 20px; }
   .actions { right: 20px; }
+  .subject { max-width: calc(100vw - 180px); }
   .name { font-size: 32px; }
-  .counter .cur { font-size: 30px; }
-  .enter { gap: 18px; padding: 10px 14px; }
+  .start { gap: 18px; padding: 11px 15px; }
+  .secondary-link { font-size: 11px; }
 }
 </style>

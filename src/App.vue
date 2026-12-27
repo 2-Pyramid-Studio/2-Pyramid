@@ -147,7 +147,7 @@ import { resolveImageUrl } from "./utils/assetUrl";
     return { devMode: devMode.value, userName: userName.value, editorMode: editorMode.value };
    }
    if (currentPage.value === "home") {
-    return { userName: userName.value, bootPhase: bootPhase.value };
+    return { userName: userName.value, editorMode: editorMode.value, bootPhase: bootPhase.value };
    }
    // 更新页：调用方（启动检查 / 设置页 / 提示条）可能已经拿了检查结果，
    // 有就直接进结果态，省一次网络往返；没有就由页面自己查。

@@ -32,13 +32,17 @@
     "off": "关"
   },
   "home": {
-    "enter": "进入",
-    "prevModule": "上一个功能",
-    "nextModule": "下一个功能",
     "engineReady": "引擎就绪",
+    "offlineReady": "离线可用",
     "navConvert": "资源包转换",
     "navOverlay": "覆盖制作",
     "navSettings": "偏好设置",
+    "convertLead": "将资源包拖入窗口，或进入转换页选择文件。",
+    "startConvert": "开始转换",
+    "dropToConvert": "松开以开始转换",
+    "dropToConvertHint": "支持 zip / mcpack 文件，或文件夹",
+    "dropToEdit": "松开以在 Foray 中打开",
+    "dropToEditHint": "编辑模式会把 zip 交给 Foray",
     "themeToLight": "切换到浅色",
     "themeToDark": "切换到深色"
   },

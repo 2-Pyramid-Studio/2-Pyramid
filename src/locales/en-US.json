@@ -32,13 +32,17 @@
     "off": "Off"
   },
   "home": {
-    "enter": "ENTER",
-    "prevModule": "Previous module",
-    "nextModule": "Next module",
     "engineReady": "Engine ready",
-    "navConvert": "Convert",
+    "offlineReady": "Offline ready",
+    "navConvert": "Convert packs",
     "navOverlay": "Overlay",
     "navSettings": "Settings",
+    "convertLead": "Drop a resource pack into the window, or open the converter to choose files.",
+    "startConvert": "Start converting",
+    "dropToConvert": "Drop to start converting",
+    "dropToConvertHint": "Supports zip / mcpack files or folders",
+    "dropToEdit": "Drop to open in Foray",
+    "dropToEditHint": "Editor mode sends zip files to Foray",
     "themeToLight": "Switch to light",
     "themeToDark": "Switch to dark"
   },

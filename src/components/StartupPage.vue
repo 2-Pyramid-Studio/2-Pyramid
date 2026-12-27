@@ -287,9 +287,8 @@ async function finish() {
     <!-- ═══ 内容区 ═══ -->
     <main class="startup-panel">
       <!--
-        步骤计数，与首页的模块计数同构：MONITOR / SELECT + 01 / 03。
-        取代了原来的「五个圆点 + 连线」—— 那是另一套进度语言，而首页
-        用计数表达「第几件 / 共几件」，进度条式的圆点在这里是多余的。
+        步骤计数沿用 MONITOR / SELECT + 01 / 03 的编辑式写法。
+        取代了原来的「五个圆点 + 连线」—— 进度条式的圆点在这里是多余的。
       -->
       <div class="panel-content">
         <!--

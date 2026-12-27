@@ -85,7 +85,7 @@
 
 - 悬停与按下控制在 150–200ms；按钮位移不超过 1–2px。
 - 步骤轨的选中态用墨色而不是主题色；选中是「当前所在」，不是「主操作」。
-- 首页模块切换时，标题用 `SplitText` 逐字显性（默认步进 34ms，可按场景覆盖），其他信息只做淡入。
+- 首页标题用 `SplitText` 逐字显性（默认步进 34ms，可按场景覆盖）；拖入文件时由一层轻量覆盖提示接管，其他信息只做淡入。
 - 加载 spinner 保留 1s 线性旋转，减少动效时不停止。
 
 ## 四、减少动效
@@ -116,7 +116,7 @@
 | `src/App.vue` | 全局动效令牌、页面过渡、错峰入场、弹窗 / 提示过渡、减少动效 |
 | `src/composables/useTheme.ts` | 墨水揭示（`revealInk`）、主题切换、首帧缓存同步 |
 | `index.html` | 启动首帧、加载页动画 |
-| `src/components/HomePage.vue` | `bootPhase` 驱动的首页入场与模块切换 |
+| `src/components/HomePage.vue` | `bootPhase` 驱动的首页入场与拖入提示 |
 | `src/components/SplitText.vue` | 逐字显性动画 |
 | `src/components/shell/Workbench.vue` | 步骤轨滑块与舞台切换 |
 | `src/components/shell/StageBackdrop.vue` | 背景阶梯与细节层的显现 |
