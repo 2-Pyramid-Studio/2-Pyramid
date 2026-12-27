@@ -64,33 +64,39 @@
       <span class="deco-scale"><i v-for="n in 20" :key="n"></i></span>
     </div>
 
-    <!--
-      左下：唯一的主动作。首页只负责一件事 —— 开始转换。
-      整个窗口都是拖拽落点；拖入时由覆盖层给出明确提示，避免把留白做成
-      只有装饰意义的舞台。
-    -->
-    <div class="subject hm-block">
-      <h1 class="name">
-        <SplitText :text="t('home.navConvert')" :stagger="42" :delay="0" :active="bootPhase >= 2" />
-      </h1>
-      <p class="lead">{{ t('home.convertLead') }}</p>
-      <button class="start" type="button" @click="startConvert">
-        <span>{{ t('home.startConvert') }}</span>
-        <i class="ri-arrow-right-line" aria-hidden="true"></i>
+    <!-- 工作台：三个工作区同时可见、直接进入。转换是默认推荐，不是唯一入口。 -->
+    <h1 class="visually-hidden">{{ t('home.workbenchTitle') }}</h1>
+    <nav class="workbench hm-block" :aria-label="t('home.workbenchTitle')">
+      <button class="workspace primary" type="button" @click="startConvert">
+        <span class="ws-index">01</span>
+        <span class="ws-title">{{ t('home.navConvert') }}</span>
+        <span class="ws-desc">{{ t('home.convertLead') }}</span>
+        <span class="ws-action">
+          {{ t('home.startConvert') }}
+          <i class="ri-arrow-right-line" aria-hidden="true"></i>
+        </span>
       </button>
-    </div>
 
-    <!-- 右下：次级入口。覆盖制作和偏好设置不再是和转换并排的「模块」。 -->
-    <div class="actions hm-block">
-      <button class="secondary-link" type="button" @click="emit('switch-page', 'overlay')">
-        <span>{{ t('home.navOverlay') }}</span>
-        <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+      <button class="workspace" type="button" @click="emit('switch-page', 'overlay')">
+        <span class="ws-index">02</span>
+        <span class="ws-title">{{ t('home.navOverlay') }}</span>
+        <span class="ws-desc">{{ t('home.overlayLead') }}</span>
+        <span class="ws-action">
+          {{ t('home.openOverlay') }}
+          <i class="ri-arrow-right-line" aria-hidden="true"></i>
+        </span>
       </button>
-      <button class="secondary-link" type="button" @click="emit('switch-page', 'settings')">
-        <span>{{ t('home.navSettings') }}</span>
-        <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+
+      <button class="workspace" type="button" @click="emit('switch-page', 'settings')">
+        <span class="ws-index">03</span>
+        <span class="ws-title">{{ t('home.navSettings') }}</span>
+        <span class="ws-desc">{{ t('home.settingsLead') }}</span>
+        <span class="ws-action">
+          {{ t('home.openSettings') }}
+          <i class="ri-arrow-right-line" aria-hidden="true"></i>
+        </span>
       </button>
-    </div>
+    </nav>
 
     <!-- 拖入文件时显示。只做提示，不拦截指针事件，避免 drop 事件落空。 -->
     <Transition name="drop">
@@ -219,11 +225,11 @@ onUnmounted(() => {
 /*
  * ══ 首页 ═══════════════════════════════════════════════════════════════
  *
- * 首页只做一件事：开始转换。
+ * 三个工作区同时可见、同级，转换是默认推荐。
  *
  *  ① 右上角永远留空 —— 窗口控制按钮在那儿
- *  ② 保留四角构图，但主动作必须有明确重心：左下是唯一实心按钮
- *  ③ 覆盖制作 / 偏好设置退到右下，不再和转换平级
+ *  ② 底部三个工作区同宽同权，不隐藏、不缩成角落小字
+ *  ③ 转换用实心主按钮 + 全窗口拖入强调，但覆盖制作 / 偏好设置也有明确入口
  *  ④ 中央留白有功能 —— 整个窗口都是拖拽落点
  *
  * 背景不含任何可辨认的物件：只有光、纸纹和品牌三角的形。没有实体，就没有抢焦点的东西。
@@ -249,19 +255,17 @@ onUnmounted(() => {
  *   2  落地。各组件的入场延迟见下方 --rd。
  *
  * 顺序是刻意的：先背景（空间先立起来），再标识（飞行落点），
- * 然后四角依次入场，最后才是每块内部的文字逐字显性。
+ * 然后四角依次入场，最后才是底部工作台。
  */
 .home[data-boot="0"] .brand,
 .home[data-boot="0"] .who,
 .home[data-boot="0"] .deco,
-.home[data-boot="0"] .subject,
-.home[data-boot="0"] .actions { opacity: 0; }
+.home[data-boot="0"] .workbench { opacity: 0; }
 
 .home[data-boot="1"] .brand,
 .home[data-boot="1"] .who,
 .home[data-boot="1"] .deco,
-.home[data-boot="1"] .subject,
-.home[data-boot="1"] .actions { opacity: 0; }
+.home[data-boot="1"] .workbench { opacity: 0; }
 
 /* 标识在飞 —— 首页这一份先藏着，落地那一帧才亮出来 */
 .home[data-boot="0"] .brand-mark,
@@ -272,12 +276,11 @@ onUnmounted(() => {
 
 /* 背景的淡入由 StageBackdrop 的 revealed 属性接管，这里不再重复控制 */
 
-/* 四角依次入场。--rd 是各自的延迟，错开一拍 */
+/* 各块依次入场。--rd 是各自的延迟，错开一拍 */
 .home[data-boot="2"] .brand,
 .home[data-boot="2"] .who,
 .home[data-boot="2"] .deco,
-.home[data-boot="2"] .subject,
-.home[data-boot="2"] .actions {
+.home[data-boot="2"] .workbench {
   /* backwards 而不是 both：both 会永久保留 translate: 0 0，元素成为包含块，
      内部任何 position: fixed 都会相对它定位而不是视口。 */
   animation: boot-block 700ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
@@ -286,8 +289,7 @@ onUnmounted(() => {
 .home .brand { --rd: 0ms; }
 .home .who { --rd: 140ms; }
 .home .deco { --rd: 70ms; }
-.home .subject { --rd: 210ms; }
-.home .actions { --rd: 300ms; }
+.home .workbench { --rd: 210ms; }
 
 @keyframes boot-block {
   from { opacity: 0; translate: 0 12px; }
@@ -296,8 +298,8 @@ onUnmounted(() => {
 
 /* ══════════ 左上：品牌 ══════════ */
 /*
- * 首页上唯一放大的一块。其余三个角都刻意压得很小 ——
- * 品牌标识承担识别，不需要靠其他元素一起大声说话。
+ * 品牌标识承担识别；底部三个工作区用同一套字阶与分隔线，
+ * 靠结构而不是字号大小来区分主次。
  *
  * 新版品牌 mark（`brand/2-pyramid-mark.svg`，Precision Geometry）的墨迹在 512
  * （45%×50%）的留白小得多：44px 盒子就能给出约 31.5px 可见墨迹，画面占比与
@@ -462,95 +464,113 @@ onUnmounted(() => {
 .deco-scale i { width: 1px; height: 6px; background: rgba(var(--ink-rgb), 0.28); }
 .deco-scale i:nth-child(4n + 1) { height: 14px; background: rgba(var(--ink-rgb), 0.45); }
 
-.subject {
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ══════════ 底部：三个同级工作区 ══════════ */
+.workbench {
   position: absolute;
   z-index: 3;
   left: 40px;
+  right: 40px;
   bottom: 36px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid rgba(var(--ink-rgb), 0.14);
+}
+
+.workspace {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  max-width: min(540px, calc(100vw - 320px));
+  min-width: 0;
+  padding: 18px 32px 0 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+.workspace + .workspace {
+  padding-left: 32px;
+  border-left: 1px solid rgba(var(--ink-rgb), 0.1);
+}
+.workspace:last-child { padding-right: 0; }
+.workspace:hover { background: rgba(var(--warm-rgb), 0.045); }
+.workspace:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
 }
 
-/* 首页唯一的标题。没有「模块名」，也没有英文小字后缀。 */
-.name {
-  margin: 0;
-  font-size: 44px;
+.ws-index {
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-title {
+  margin-top: 10px;
+  font-size: 32px;
   font-weight: 700;
   letter-spacing: -0.03em;
-  line-height: 1.05;
-  color: var(--ink);
+  line-height: 1.1;
 }
 
-.lead {
-  margin: 12px 0 0;
-  max-width: 420px;
-  font-size: 13px;
-  line-height: 1.65;
+.ws-desc {
+  margin-top: 10px;
+  max-width: 300px;
+  min-height: 2.9em;
+  font-size: 12px;
+  line-height: 1.45;
   color: var(--ink-2);
 }
 
-/* 唯一实心主按钮：不靠颜色堆叠，只靠「这里有下一步」 */
-.start {
+.ws-action {
   display: inline-flex;
   align-items: center;
-  gap: 28px;
-  margin-top: 22px;
-  padding: 13px 20px;
-  border: 1px solid var(--ink);
+  gap: 8px;
+  margin-top: 18px;
+  padding: 10px 15px;
+  border: 1px solid rgba(var(--ink-rgb), 0.28);
   border-radius: 8px;
-  background: var(--ink);
-  color: var(--surface);
-  font-family: inherit;
-  font-size: 13px;
+  color: var(--ink);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  cursor: pointer;
+  letter-spacing: 0.05em;
   transition:
     background 0.18s ease,
     color 0.18s ease,
-    border-color 0.18s ease,
-    transform 0.18s ease;
+    border-color 0.18s ease;
 }
-.start:hover {
-  background: var(--ink-2);
-  border-color: var(--ink-2);
-  transform: translateY(-1px);
+.ws-action i { font-size: 15px; transition: transform 0.18s ease; }
+.workspace:hover .ws-action {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
 }
-.start i { font-size: 16px; transition: transform 0.2s ease; }
-.start:hover i { transform: translateX(4px); }
+.workspace:hover .ws-action i { transform: translateX(3px); }
 
-/* ══════════ 右下：次级入口 ══════════ */
-.actions {
-  position: absolute;
-  z-index: 3;
-  right: 40px;
-  bottom: 36px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
+/* 转换是默认推荐：实心主按钮，但和另两个工作区保持同一层级与同样的可见性 */
+.workspace.primary .ws-action {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
 }
-
-.secondary-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 7px 0;
-  border: none;
-  background: transparent;
-  color: var(--ink-3);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0.05em;
-  cursor: pointer;
-  transition: color 0.18s ease;
-}
-.secondary-link:hover { color: var(--ink); }
-.secondary-link i { font-size: 15px; transition: transform 0.18s ease; }
-.secondary-link:hover i { transform: translateX(3px); }
+.workspace.primary:hover .ws-action { background: var(--ink-2); border-color: var(--ink-2); }
 
 /* ══════════ 拖拽提示 ══════════ */
 .drop-overlay {
@@ -590,19 +610,20 @@ onUnmounted(() => {
 
 /* ── 尊重「减少动效」 ── */
 @media (prefers-reduced-motion: reduce) {
-  .start, .start i, .secondary-link, .secondary-link i { transition: none; }
+  .workspace, .ws-action, .ws-action i { transition: none; }
   .drop-enter-active, .drop-leave-active { transition: none; }
 }
 
 /* ── 窄窗口 ── */
 @media (max-width: 900px) {
-  .brand, .subject { left: 20px; }
+  .brand { left: 20px; }
   /* .who 靠右，窄窗口下改右边距 */
   .who, .deco { right: 20px; }
-  .actions { right: 20px; }
-  .subject { max-width: calc(100vw - 180px); }
-  .name { font-size: 32px; }
-  .start { gap: 18px; padding: 11px 15px; }
-  .secondary-link { font-size: 11px; }
+  .workbench { left: 20px; right: 20px; bottom: 28px; }
+  .workspace { padding: 14px 18px 0 0; }
+  .workspace + .workspace { padding-left: 18px; }
+  .ws-title { font-size: 26px; }
+  .ws-desc { min-height: 0; font-size: 11px; }
+  .ws-action { margin-top: 12px; padding: 8px 11px; font-size: 11px; }
 }
 </style>
