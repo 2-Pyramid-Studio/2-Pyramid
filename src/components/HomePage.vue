@@ -67,6 +67,11 @@
     -->
     <div class="subject hm-block">
       <div :key="selected" class="subject-body">
+        <div class="counter">
+          <span class="cur">{{ pad(selected + 1) }}</span>
+          <i>/</i>
+          <span class="total">{{ pad(modules.length) }}</span>
+        </div>
         <h1 class="name">
           <SplitText :text="t(current.label)" :stagger="42" :delay="0" :active="bootPhase >= 2" />
         </h1>
@@ -138,6 +143,8 @@ const tickClock = () => {
   const p = (n: number) => String(n).padStart(2, '0');
   clock.value = `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 };
+const pad = (n: number) => String(n).padStart(2, '0');
+
 const modules = [
   { page: 'conversion', label: 'home.navConvert' },
   { page: 'overlay',    label: 'home.navOverlay' },
@@ -435,18 +442,39 @@ onUnmounted(() => {
 }
 
 /*
- * 切换模块时整块重挂载，模块名交给 SplitText 逐字显性。
- * 原先的序号、英文标签与「MODULE / SELECT」已移除，标题成为这一角唯一的内容。
+ * 切换模块时整块重挂载。
+ * 序号只做淡入 —— 模块名交给 SplitText 逐字显性；
+ * 「MODULE / SELECT」与英文模块副标题已移除，序号保留下来压住左下角的重心。
  */
 .subject-body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
 }
+.subject-body > .counter {
+  animation: subject-fade 420ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+@keyframes subject-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.counter {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 6px;
+  font-weight: 300;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.counter .cur { font-size: 42px; line-height: 1; }
+.counter i { font-style: normal; font-size: 21px; color: var(--ink-4); }
+.counter .total { font-size: 21px; color: var(--ink-3); }
 
 /* 模块名默认就是普通深灰，不是「已高亮」的状态 —— 重点交给用户的选择去决定 */
 .name {
-  margin: 0;
+  margin: 16px 0 0;
   font-size: 44px;
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -460,11 +488,10 @@ onUnmounted(() => {
   z-index: 3;
   right: 40px;
   bottom: 36px;
-  /* 标题区只剩一行模块名后，动作也收成一行，与左下标题落在同一条底线上。 */
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 14px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 16px;
 }
 
 .switcher { display: inline-flex; align-items: center; gap: 12px; }
@@ -542,6 +569,7 @@ onUnmounted(() => {
   .who, .deco { right: 20px; }
   .actions { right: 20px; }
   .name { font-size: 32px; }
+  .counter .cur { font-size: 30px; }
   .enter { gap: 18px; padding: 10px 14px; }
 }
 </style>
