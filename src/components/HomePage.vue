@@ -9,8 +9,8 @@
     <StageBackdrop :revealed="bootPhase >= 1" />
 
     <!--
-      左上：品牌三行 —— 标识 + 名称 / 标语 / 版本与引擎状态。
-      原先「版本 · 引擎就绪」是独立绝对定位的，和品牌块没有关系；
+      左上：品牌三行 —— 标识 + 名称 / 标语 / 版本号。
+      原先版本信息是独立绝对定位的，和品牌块没有关系；
       并进来之后左上就是一个完整的身份块，位置也不用两处各调一次。
       hm-block：本组件自己的 bootPhase 编排入场，
       必须在 App.vue 的全局 stagger 里排除掉，否则会被那条 (0,6,0) 的规则盖掉。
@@ -25,8 +25,6 @@
       <span class="brand-tag">{{ t('oobe.asideTagline') }}</span>
       <span class="brand-meta">
         v{{ appVersion }}<template v-if="appIsBeta"> Beta</template>
-        <i aria-hidden="true"></i>
-        {{ t('home.engineReady') }}
       </span>
     </header>
 
@@ -324,7 +322,6 @@ onUnmounted(() => {
  * 会让 logo 看着偏高。现在墨迹顶边落在行顶 +4.5px（与原 64px 旧素材一致），
  * 行高 44 − 1.5 − 6.5 = 36px 也与旧版相同，下面两行不会跳位。
  */
-.brand-meta i { width: 3px; height: 3px; border-radius: 50%; background: var(--ink-4); }
 
 /* ══════════ 右上角：使用者与时钟 ══════════ */
 /*

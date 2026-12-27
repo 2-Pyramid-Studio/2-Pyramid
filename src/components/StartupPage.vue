@@ -261,11 +261,9 @@ async function finish() {
         <div class="top-brand-text">
           <span class="top-brand-name">2-Pyramid</span>
           <span class="top-brand-tagline">{{ t('oobe.asideTagline') }}</span>
-          <!-- 版本行与首页同构：logo → 名称 → 标语 → 版本 · 引擎 -->
+          <!-- 版本行与首页同构：logo → 名称 → 标语 → 版本号 -->
           <span class="top-brand-meta">
             v{{ appVersion }}<template v-if="appIsBeta"> Beta</template>
-            <i aria-hidden="true"></i>
-            {{ t('home.engineReady') }}
           </span>
         </div>
       </div>
@@ -741,7 +739,7 @@ async function finish() {
   text-overflow: ellipsis;
 }
 
-/* 版本行：与首页 .brand-meta 同构 —— v版本 · 引擎状态，中间一个分隔点 */
+/* 版本行：与首页 .brand-meta 同构，只显示版本号 */
 .top-brand-meta {
   display: flex;
   align-items: center;
@@ -750,13 +748,6 @@ async function finish() {
   letter-spacing: 0.04em;
   color: var(--ink-4);
   margin-top: 2px;
-}
-.top-brand-meta i {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--ink-4);
-  flex-shrink: 0;
 }
 
 /* ── 右上角：主题切换 ── */
