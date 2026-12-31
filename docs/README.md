@@ -33,6 +33,8 @@
 
 ## 发版说明
 
+以下为各版本发布时的历史记录，仅作归档，不代表当前功能或承诺。
+
 GitHub Release 正文（发布工作流读取）：
 
 - [news-2.208.0.md](./news-2.208.0.md)
@@ -55,5 +57,5 @@ GitHub Release 正文（发布工作流读取）：
 
 以下内容保留在工作区 `_local/`，不纳入版本控制：
 
-- `_local/vibe/`：vibe coding 过程稿、设计/审阅记录，例如 Foray、动效与 OOBE 设计记录、性能验证记录；
+- `_local/vibe/`：vibe coding 过程稿、设计/审阅记录，例如动效与 OOBE 设计记录、性能验证记录；
 - `_local/download/`：本地发布物与下载页素材（MSI、商店图等）。

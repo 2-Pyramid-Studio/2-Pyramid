@@ -177,88 +177,6 @@
     "cancelledText": "转换已取消",
     "manyFilesWarning": "文件较多，可能需要等待较长时间"
   },
-  "foray": {
-    "header": {
-      "title": "Foray 工作台",
-      "subtitle": "打开资源包开始分析",
-      "openZip": "打开 zip",
-      "opening": "解析中…",
-      "issues": "问题（{count}）"
-    },
-    "empty": {
-      "title": "Editor Mode 已启用",
-      "desc": "从主页拖入 zip，或点击「打开 zip」。普通转换在 EM 下已停用。"
-    },
-    "tree": {
-      "title": "ROM 树",
-      "filterPlaceholder": "过滤路径…"
-    },
-    "overview": {
-      "title": "概览",
-      "noDescription": "（无描述）",
-      "format": "格式 {version}",
-      "files": "{count} 个文件",
-      "viewIssues": "查看问题（{count}）"
-    },
-    "issues": {
-      "title": "探针 / 问题（{count}）",
-      "empty": "暂无问题"
-    },
-    "preview": {
-      "title": "预览",
-      "selectHint": "选择左侧文件",
-      "zoomIn": "放大预览"
-    },
-    "paint": {
-      "title": "轻量编辑",
-      "brush": "笔刷",
-      "opacity": "不透明度",
-      "color": "颜色",
-      "eyedropper": "吸管",
-      "undo": "撤销",
-      "apply": "应用",
-      "applyHsv": "应用 HSV",
-      "fullscreen": "全屏看图"
-    },
-    "ai": {
-      "title": "AI 分析（OpenAI 兼容）",
-      "model": "模型",
-      "tier": "档位",
-      "tier0": "0 · 无",
-      "tier1": "1 · 目录树",
-      "tier2": "2 · +mcmeta",
-      "tier3": "3 · +JSON（选中）",
-      "tier4": "4 · +着色器（选中）",
-      "tier5": "5 · +贴图概括",
-      "prompt": "提示词",
-      "promptPlaceholder": "留空使用内置默认",
-      "restoreDefault": "还原默认",
-      "prepare": "将发送预览",
-      "analyze": "开始分析",
-      "analyzing": "分析中…",
-      "privacyNotice": "≥3 仅发送选中文件副本；贴图只发概括。外部 API 与作者无关。",
-      "tier0Notice": "档位 0 不会调用外部 API",
-      "viewReport": "查看完整报告"
-    },
-    "ifaso": {
-      "note": "跨软件协作请遵循对方许可协议。"
-    },
-    "report": {
-      "title": "AI 报告",
-      "copied": "报告已复制"
-    },
-    "export": {
-      "title": "导出",
-      "saveAs": "另存副本",
-      "inPlace": "原地覆盖",
-      "confirmBak": "确认（写 .bak）",
-      "confirmRequired": "原地覆盖需勾选确认，并会写 .bak 备份",
-      "done": "已导出：\n{path}"
-    },
-    "lightbox": {
-      "zoomPercent": "{percent}%"
-    }
-  },
   "settings": {
     "categories": {
       "general": "常规",
@@ -589,26 +507,6 @@
       "deepLabel": "同时清理日志和覆盖包历史",
       "deepHint": "额外删除 logs/ 目录和 settings.json 里的覆盖包历史。不会删除用户已创建的覆盖包项目。",
       "successBodyDeep": "用户配置已删除（深度清理），应用将重启。"
-    },
-    "forayAi": {
-      "label": "Foray AI（OpenAI 兼容）",
-      "editorModeDesc": "开启后主页拖入 zip 进入 Foray；关闭为普通转换。",
-      "desc": "Key 仅存本机 ~/.2pyr/foray-ai.json；外部 API 与作者无关。提示词可改可还原。",
-      "defaultTier": "默认档位",
-      "tier1": "1 目录树",
-      "tier2": "2 +mcmeta",
-      "tier3": "3 +JSON",
-      "tier4": "4 +着色器",
-      "tier5": "5 +贴图概括",
-      "systemPrompt": "系统提示词",
-      "promptPlaceholder": "留空使用内置默认",
-      "save": "保存 AI 配置",
-      "restorePrompt": "还原默认提示词",
-      "testConnection": "测试连接",
-      "saved": "已保存到本机配置",
-      "promptRestored": "已还原内置默认提示词（保存后生效）",
-      "connOk": "连接 OK：{msg}",
-      "connFailed": "连接失败：{msg}"
     },
     "inAppPicker": {
       "label": "应用内文件浏览器",

@@ -718,7 +718,7 @@ onMounted(async () => {
    *
    * 主页的窗口级拖拽回调原先只 switch-page('conversion') 就把路径丢了 ——
    * 用户把包拖到主页，页面跳过去，队列却是空的。
-   * 现在主页把路径写进 localStorage（与既有的 foray.pendingPath 同一个模式），
+   * 现在主页把路径写进 localStorage，
    * 这里取出来入队后立刻清掉，避免下次进页面重复导入。
    */
   try {
@@ -817,11 +817,6 @@ onMounted(async () => {
         isDragging.value = false;
         const paths = event.payload.paths || [];
         if (paths.length === 0) return;
-        if (localStorage.getItem('editorMode') === 'true') {
-          localStorage.setItem('foray.pendingPath', paths[0]);
-          emit('switch-page', 'foray');
-          return;
-        }
         for (const p of paths) {
           const fileName = p.split(/[\\/]/).pop() || p;
           const ext = fileName.toLowerCase().split('.').pop() || '';

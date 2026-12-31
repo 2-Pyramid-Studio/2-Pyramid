@@ -50,7 +50,7 @@ The software is provided **as is**, without warranty; the authors are not liable
 
 ## 5. Privacy
 
-Fully local by default: no account, no telemetry. The network is used for update checks (**the automatic check is on by default and can be disabled in Settings**), update downloads, and the Foray AI analysis you enable yourself. Exported logs are redacted by default. Conversion output includes a small parameter record by default (`2pyr-gen.json`; no personal information, see §2; can be disabled on the conversion page). See [`PRIVACY.md`](./PRIVACY.md).
+Fully local by default: no account, no telemetry. The network is used only for update checks (**the automatic check is on by default and can be disabled in Settings**) and update downloads. Exported logs are redacted by default. Conversion output includes a small parameter record by default (`2pyr-gen.json`; no personal information, see §2; can be disabled on the conversion page). See [`PRIVACY.md`](./PRIVACY.md).
 
 ## 6. Third-party components
 

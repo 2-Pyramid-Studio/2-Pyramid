@@ -42,7 +42,7 @@
   - 贴图别名对齐 vanilla Bedrock（药水瓶、床、桶、木板/原木、盔甲层等）
   - 生成 `gui/icons.png` HUD 图集、`textures_list.json`、容器界面扁平化与 POT 适配
   - 平台独有内容按方向剥离（不互转 Java model ↔ Bedrock geometry）
-- **完全本地** — 无云端、无账号、无遥测，**转换全程不联网**（更新检查与可选的 Foray AI 分析会联网，详见「已知限制」）
+- **完全本地** — 无云端、无账号、无遥测，**转换全程不联网**（仅更新检查与下载会联网，详见「已知限制」）
 - **批量处理** — 一次拖入多个资源包；**性能档位**（设置里二选一）：**平衡**用一半核心（下限 2、上限 8）并同时转换 2 个包，机器可继续正常使用；**性能**吃满核心（上限 32）并同时最多 6 个包（可用内存低于 1500 MB 时自动降为 1 个包）。设置项下方实时显示本机解析结果（核数 · 线程预算 · 并发包数）
 - **目录规整防呆** — 自动把嵌套的 `pack.mcmeta` 提升到压缩包根目录；`pack.mcmeta.txt` 之类多扩展名文件只要内容是合法 mcmeta（能解析出 format 数值）也会统一改名为 `pack.mcmeta`
 - **动态贴图转换** — 老版 `{"animation": {}}` 的 `.png.mcmeta` 自动按贴图尺寸推导帧数，改写为高版本 `frametime` + `interpolate` 格式
@@ -77,7 +77,6 @@
 - **ZIP 压缩字节不是稳定指纹**：输出改用最高 DEFLATE 级别后，同一内容在不同版本产物里的 zip 压缩字节可能不同（条目内容逐条一致）；`--pack-diff --strict` 会按字节级报压缩差异，属预期行为。
 - **发行版默认只记录 Warn / Error 日志**：release 构建下 Info 级日志（含转换进度与 OKAY 明细）默认不写入日志文件；若需完整日志用于排查，请在**设置 → 开发者模式**中开启后再复现问题。
 - **更新检查会访问网络**：仅访问 GitHub 官方源（此前的第三方镜像已停止维护、已移除）；转换过程本身全程离线。
-- **Editor Mode / Foray 的 AI 功能会把内容发给第三方**：该功能使用**你自己填写的** OpenAI 兼容 endpoint 与密钥，你选择分析的贴图/文本会被发送到该 endpoint。默认关闭。
 
 ### 🚀 快速开始
 
@@ -229,7 +228,6 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 │   │   ├── pack/              资源包 I/O 与分析工具（io / diff / analysis / version_converter）
 │   │   ├── bedrock_convert/   基岩 ↔ Java 结构转换（j2b / b2j）
 │   │   ├── commands/          Tauri 命令（config / background / overlay / misc …）
-│   │   ├── foray/             资源包结构分析与轻量编辑（编辑可就地写回，写入前自动备份）
 │   │   ├── overlay/           Overlay 模板生成
 │   │   └── lib.rs             入口：窗口创建 / 单实例 / 退出策略
 │   ├── UImage/                内置贴图模板
@@ -299,7 +297,7 @@ cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml
   - Vanilla-aligned texture aliases (potions, beds, buckets, planks/logs, armor layers)
   - Builds `gui/icons.png` HUD atlas, `textures_list.json`; flattens container UI and pads to power-of-two
   - Platform-exclusive assets are dropped per direction (no Java model ↔ Bedrock geometry conversion)
-- **Fully local** — No cloud, no account, no telemetry; **conversion never touches the network** (update checks and the optional Foray AI analysis do — see Known Limitations)
+- **Fully local** — No cloud, no account, no telemetry; **conversion never touches the network** (only update checks and downloads do — see Known Limitations)
 - **Batch processing** — Multiple packs at once, with a **performance tier** (choose one in Settings): **Balanced** uses half the cores (min 2, max 8) and converts 2 packs at a time so the machine stays usable; **Performance** uses all cores (cap 32) and up to 6 packs at once (auto-reduced to 1 when available memory drops below 1500 MB). Settings show the resolved numbers for your machine (cores · thread budget · concurrent packs) below the option
 - **Directory normalization** — Nested `pack.mcmeta` is promoted to the zip root; `pack.mcmeta.txt`-style files are renamed to `pack.mcmeta` when they contain a valid `format` value
 - **Animated texture conversion** — Legacy `{"animation": {}}` mcmeta files are upgraded to explicit `frametime` + `interpolate` (frame count derived from texture dimensions)
@@ -334,7 +332,6 @@ cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml
 - **ZIP bytes are not a stable fingerprint**: with the highest DEFLATE level the compressed bytes may differ between versions even though every entry's content is identical; `--pack-diff --strict` will report this as a byte-level difference — expected behaviour.
 - **Release builds log Warn / Error only**: Info-level logs (conversion progress and OKAY details) are not written in release builds; enable **Settings → Developer Mode** first if you need full logs for a bug report.
 - **Update checks reach the network**: official GitHub only (the former third-party mirror is retired and has been removed). Conversion itself is fully offline.
-- **Editor Mode / Foray AI sends content to a third party**: it uses the OpenAI-compatible endpoint and key **you provide**, and the textures/text you choose to analyze are sent there. Off by default.
 
 ### 🚀 Quick Start
 
@@ -486,7 +483,6 @@ The binary has four headless modes; all are **read-only or self-contained** and 
 │   │   ├── pack/              Pack I/O and analysis tools (io / diff / analysis / version_converter)
 │   │   ├── bedrock_convert/   Bedrock <-> Java structure conversion (j2b / b2j)
 │   │   ├── commands/          Tauri commands
-│   │   ├── foray/             Pack structure analysis and light editing (in-place writes are backed up first)
 │   │   ├── overlay/           Overlay template generation
 │   │   └── lib.rs             Entry: window / single-instance / exit policy
 │   ├── UImage/                Built-in texture templates
@@ -547,15 +543,12 @@ cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml
 
 ## 其它 / Misc
 
-- **Foray（Editor Mode）**：在 **设置 → 开发者选项** 开启 Editor Mode 后，主页拖入 zip 进入资源包分析工作台（结构探针 / 轻量像素编辑 / 可选 AI 分析）。默认关闭。
 - **静默安装**：`2-Pyramid-Installer.exe --silent [--dir <路径>] [--relaunch] [--shortcuts]`。
 - **发行形式**：版本化 EXE → GitHub Releases；MSIX → Microsoft Store。**不再产出 MSI。**
 - **可复现性能验证**：测量方法与已证伪的方向保留为本地过程文档，不入库。
 
 **Misc** — the same points in English:
 
-- **Foray (Editor Mode)**: enable Editor Mode in **Settings → Developer options**, then drop a zip on the home page to open the pack-analysis workbench (structure probes / light pixel editing / optional AI). Off by default.
 - **Silent install**: `2-Pyramid-Installer.exe --silent [--dir <path>] [--relaunch] [--shortcuts]`.
 - **Distribution**: versioned EXE → GitHub Releases; MSIX → Microsoft Store. **No MSI is produced any more.**
 - **Reproducible performance verification**: the measurement method and the directions already disproved are kept as local process notes, not tracked.
-

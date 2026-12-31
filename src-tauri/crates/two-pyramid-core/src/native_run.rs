@@ -113,7 +113,7 @@ pub struct MixedRunOptions {
     ///
     /// 放在驱动里而不是让调用方自己在 `tail` 里 `tx.put`：`tail` 之后才是 Zip 序列化 / Dir 物化，
     /// 写在这里天然覆盖两条输出路径；默认 `None` 则是产物不变性质的闸门——`run_native` 还有
-    /// overlay / foray / 单测等调用方，它们一个字节都不该变。
+    /// overlay / 单测等调用方，它们一个字节都不该变。
     ///
     /// 内容构造与字段清单见 [`crate::gen_metadata`]；字段清单同时是 `legal/PRIVACY.md` /
     /// `legal/EULA.md` 披露的那一份，改任何一侧都要同步。
@@ -3112,7 +3112,7 @@ mod tests {
     /// 另外钉住"只多一个文件"：元数据是纯追加，不得改变其它任何条目。
     #[test]
     fn gen_metadata_lands_in_both_zip_and_dir_outputs() {
-        // 默认必须是"不写"：其它 run_native 调用方（overlay / foray / 单测）的产物
+        // 默认必须是"不写"：其它 run_native 调用方（overlay / 单测）的产物
         // 不能因为新增这个字段而变化。
         assert!(
             MixedRunOptions::default().gen_metadata.is_none(),

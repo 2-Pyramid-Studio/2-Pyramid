@@ -11,7 +11,6 @@ import { resolveImageUrl } from "./utils/assetUrl";
  import ConversionPage from "./components/ConversionPage.vue";
  import OverlayPage from "./components/OverlayPage.vue";
  import SettingsPage from "./components/SettingsPage.vue";
- import ForayPage from "./components/ForayPage.vue";
  import StartupPage from "./components/StartupPage.vue";
  import UpdatePage from "./components/UpdatePage.vue";
  import NotificationToast from "./components/NotificationToast.vue";
@@ -24,7 +23,6 @@ import { resolveImageUrl } from "./utils/assetUrl";
 
  const { t } = useI18n();
  const currentPage = ref<string>("home");
- const editorMode = ref(localStorage.getItem("editorMode") === "true");
  const { setCurrentPage, setNotificationEnabled, setNotificationMode, setToastDuration } = useNotification();
 
  const showConversionGuard = ref(false);
@@ -72,17 +70,9 @@ import { resolveImageUrl } from "./utils/assetUrl";
    if (currentPage.value === "conversion") return ConversionPage;
    if (currentPage.value === "settings") return SettingsPage;
    if (currentPage.value === "overlay") return OverlayPage;
-   if (currentPage.value === "foray") return ForayPage;
    if (currentPage.value === "update") return UpdatePage;
    return HomePage;
  });
-
- const forayPendingPath = ref("");
- function enterForay(path?: string) {
-   forayPendingPath.value = path ?? "";
-   currentPage.value = "foray";
-   setCurrentPage("foray");
- }
 
  // ── 加载页 → 首页的编排 ──────────────────────────────────────────────
  //
@@ -140,11 +130,10 @@ import { resolveImageUrl } from "./utils/assetUrl";
      return {
        sourceHandling: sourceHandling.value,
        openOutputAfterConvert: openOutputAfterConvert.value,
-       editorMode: editorMode.value,
      };
    }
    if (currentPage.value === "settings") {
-    return { devMode: devMode.value, userName: userName.value, editorMode: editorMode.value };
+    return { devMode: devMode.value, userName: userName.value };
    }
    if (currentPage.value === "home") {
     return { userName: userName.value, bootPhase: bootPhase.value };
@@ -194,7 +183,6 @@ const userName = ref<string>("");
    localStorage.setItem("themeColor", value); 
  }; 
   
- const onForayLeave = () => switchPage("home");
 /**
  * 导航深度。只用来说明「这一步是往里走还是往回退」，
  * 由它决定内容入场的方向（见 <style> 里 .page-shell[data-nav-dir] 的说明）。
@@ -207,16 +195,11 @@ const NAV_DEPTH: Record<string, number> = {
   // 更新页与设置页同层：它从设置、提示条、启动检查三处进入，
   // 深度写 1 意味着「从首页往前一步」，与设置页一致。
   update: 1,
-  foray: 2,
 };
 /** 本次切换的方向：forward 内容自下而上顶入，back 自上而下落回。 */
 const navDir = ref<'forward' | 'back'>('forward');
 
 const switchPage = (page: string) => {
-  if (page === "foray") {
-    enterForay();
-    return;
-  }
   const from = NAV_DEPTH[currentPage.value] ?? 0;
   const to = NAV_DEPTH[page] ?? 0;
   // 同层（如转换 ↔ 设置）算前进：横向切换没有明确前后，给一致的默认
@@ -788,7 +771,6 @@ onMounted(async () => {
                :is="pageComponent"
                v-bind="pageProps"
                @switch-page="switchPage"
-               @leave="onForayLeave"
                @update:animation-speed="updateAnimationSpeed"
                @update:animation-enabled="updateAnimationEnabled"
                @update:dev-mode="updateDevMode"

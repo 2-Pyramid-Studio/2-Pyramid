@@ -1316,7 +1316,7 @@ pub fn process_zip_timed_with(
         //
         // 时间戳语义是"这次转换何时发起"（与产物落盘最多差一条管线的时长）。
         // 只对 Java 目标构造；`None` 时驱动里那一行**一条语句都不执行**，
-        // 因此 overlay / foray / 单测等其它 `run_native` 调用方的产物完全不变。
+        // 因此 overlay / 单测等其它 `run_native` 调用方的产物完全不变。
         mopts.gen_metadata = if should_write_gen_metadata(pack_format2, write_gen_metadata) {
             // 标签用与日志/报告同一个映射；未知格式会得到 "Unknown"——那是占位符
             // 不是版本，按契约省略该字段，绝不写 "unknown" 之类的假值。

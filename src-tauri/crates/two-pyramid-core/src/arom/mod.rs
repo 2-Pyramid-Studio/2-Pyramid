@@ -1,13 +1,13 @@
 //! A-ROM —— Astray ResourcePacks Object Model 的内核，生产上唯一的转换内核。
 //!
-//! 本模块是新设计、不是 Foray `rom` 的推广：Foray 的树是为「单包 · 单线程 · 读多写少 ·
-//! UI 展示」设计的，其形态（全量字节常驻、急切 SHA-256、嵌套目录树、读完即关闭容器句柄）
-//! 与转换引擎的需求正面冲突。设计依据见 `docs/architecture.md`。
+//! 本模块围绕转换引擎重新设计：转换需要惰性读字节、延迟哈希、扁平索引与常开的容器句柄，
+//! 而面向「单包 · 单线程 · 读多写少 · UI 展示」的树（全量字节常驻、急切 SHA-256、
+//! 嵌套目录树、读完即关闭容器句柄）与这些需求正面冲突。设计依据见 `docs/architecture.md`。
 //!
 //! 分层（自下而上）：
 //!
 //! ```text
-//! L4 Facade     驱动（&PackView + Tx） · Foray 编辑投影 · CLI 只读
+//! L4 Facade     驱动（&PackView + Tx） · CLI 只读
 //! L3 Structure  多根 · overlays 分层 · 版本折叠目录 · pack_format(min/max) · 目标版本维度
 //! L2 Views      按需类型化视图：mcmeta() · image(path) · model() · lang() · manifest()
 

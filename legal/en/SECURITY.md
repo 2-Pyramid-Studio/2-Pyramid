@@ -27,7 +27,7 @@ We aim to respond within **7 business days**. Valid issues get coordinated fix a
 
 ## 3. Security design notes (for your risk review)
 
-- **Local-first:** conversions do not upload files by default; see `PRIVACY.md`
+- **Local-first:** conversions do not upload files; see `PRIVACY.md`
 - **Update integrity:** releases **must** ship `.sha256`; the updater verifies the hash after download and **refuses and deletes on mismatch**. If the checksum is missing or cannot be fetched, the update is refused by default as well; the user may **explicitly opt** to continue without verification for that single download. The choice is **not remembered** and is logged, and skipping is **not permitted** when the installer filename does not match the release version (otherwise both the naming check and the integrity check would fail at once)
 - **Download allowlist:** installers and hashes only from `github.com` and its subdomains, plus hosts **exactly equal to** `objects.githubusercontent.com` (subdomains of that host are not allowlisted). See `is_allowed_download_url` in `src-tauri/src/updater.rs`. The third-party mirror `cdn.5eggpack.top` is no longer maintained and has been removed from the update path.
 - **Loopback only:** the app binds loopback addresses only — the single-instance lock on `127.0.0.1:24157` (same-port delivery), plus an action-stream port `127.0.0.1:24159` in debug builds. **It never listens on an external interface**
@@ -37,7 +37,7 @@ We aim to respond within **7 business days**. Valid issues get coordinated fix a
 ## 4. Known boundaries (not vulnerabilities, but know them)
 
 - Converting **arbitrary** user zip/packs parses many PNG / JSON / text files; bad input may be slow or fail; pack code is generally not executed
-- Shader files in overlay projects and Foray analysis are handled as text only; **no** untrusted binaries are compiled on your GPU
+- Shader files in overlay projects are handled as text only; **no** untrusted binaries are compiled on your GPU
 - Installers from unofficial channels may bypass the SHA chain; trust only this repository's GitHub Releases
 
 ## 5. Credit

@@ -15,7 +15,7 @@ When converting resource packs, your files **never leave your device**. We do no
 
 ## 1. What we do not collect
 
-- We do not upload your imported packs, textures, shaders, or overlay configs (**except Foray AI analysis**, see §4)
+- We do not upload your imported packs, textures, shaders, or overlay configs
 - No automatic crash reporting, no analytics, no DAU / feature metrics
 - No account registration; we do not store passwords, emails, or phone numbers
 - We do not read browser history, contacts, or unrelated app data
@@ -26,7 +26,7 @@ The optional **display name** you enter is stored only in local config for the h
 
 | Content | Actual location | Notes |
 |---------|-----------------|-------|
-| Settings, history, background, backups, Foray AI config | `.2pyr` under your user home (e.g. `~/.2pyr` / `%USERPROFILE%\.2pyr`) | `configs/settings.json`, `history.json`, `background/`, `backups/`, `foray-ai.json` |
+| Settings, history, background, backups | `.2pyr` under your user home (e.g. `~/.2pyr` / `%USERPROFILE%\.2pyr`) | `configs/settings.json`, `history.json`, `background/`, `backups/` |
 | Overlay projects | `2-Pyramid` under system Documents | Project metadata and overlay workspaces |
 | Logs | `2-Pyramid\logs` under Local AppData | Rolling daily logs; export via Settings → Developer mode |
 | Update marker | `2-Pyramid` under system config dir | In-app update state |
@@ -55,19 +55,16 @@ If you do not want these conversion parameters attached when sharing output, tur
 |----------|-------------|------|
 | Update check | GitHub Releases API (`api.github.com`) | Release list only; your files and device fingerprint are never uploaded |
 | Update download | `github.com` / `objects.githubusercontent.com` | Official installer and its `.sha256` checksum |
-| **Foray AI analysis (optional, off by default)** | **Your configured OpenAI-compatible `baseURL`** | **Depends on data tier; see §4** |
 
 > The update source is fixed to official GitHub: Settings no longer offers an update-source option, speed test or switch. The third-party mirror `cdn.5eggpack.top` used to be an optional update source and was **fully removed in 2026-10** (its maintainer stopped maintaining it). No request is sent to that domain any more.
 
-**The automatic update check is on by default**: the app fetches the release list once at startup (first row above). If you turn off “Automatically check for updates” in Settings → Version & Updates, the app only goes online when you explicitly check or download. Beyond that, and with Foray AI disabled, the app makes no network requests.
+**The automatic update check is on by default**: the app fetches the release list once at startup (first row above). If you turn off “Automatically check for updates” in Settings → Version & Updates, the app only goes online when you explicitly check or download. Beyond that, the app makes no network requests.
 
 **Loopback traffic (never leaves the machine):** at startup the app binds a **single-instance lock** on `127.0.0.1:24157` (a second launch uses it to hand its arguments to the running instance), and debug builds additionally open an action-stream port on `127.0.0.1:24159`. Both listen on the **loopback address only** — no external interface, no LAN connections — and neither carries any resource-pack content.
 
 ## 4. Third parties
 
-Beyond update check/download (GitHub only), the software **does not send data to third parties by default**.
-
-**Sole exception: Foray AI analysis** (only if you enable it and configure a service): requests go to your **OpenAI-compatible** `baseURL`. They may include: **directory tree and extension stats (included from tier 1; the default tier is 1)**, `pack.mcmeta`, **copies** of the JSON (**up to 20**, ≤64 KB) / shaders (**up to 10**, ≤128 KB) you select, and texture **summaries** (size / average color / histogram, **not pixels**), depending on the data tier you choose; **tier 0 sends nothing and calls no external service**. The API key is stored only in the local config file (`~/.2pyr/foray-ai.json`) to authenticate to that service; **on Windows that file is stored as plain text readable by the current user, so do not keep a key there on a shared account**. That service’s privacy policy is set by its provider and is unrelated to the 2-Pyramid authors.
+Beyond update checks and downloads (GitHub only), the software **does not send data to third parties**, and it does not upload your resource pack contents to any server.
 
 ## 5. Share codes
 
@@ -92,7 +89,7 @@ Policy updates change the date at the top and are noted in the repository. Signi
 This section covers the **GitHub repository**, not the installed application:
 
 - **Issue / PR / commit metadata → Feishu (Lark)**: a GitHub Actions workflow in this repository (`.github/workflows/feishu-notify.yml`) sends **issue and pull-request titles, author logins, URLs and commit metadata** to a third-party Feishu (Lark) webhook maintained by the project, so maintainers get notified. This metadata is **public on GitHub** and contains nothing from your local machine or resource packs; if you would rather not have it forwarded, do not open issues/PRs, or ask the maintainers to remove the webhook.
-- The application itself never talks to Feishu and never sends your pack contents anywhere except the optional Foray AI endpoint you configure.
+- The application itself never talks to Feishu and never sends your pack contents anywhere.
 
 ## 9. Install / uninstall (EXE / MSIX / silent)
 
