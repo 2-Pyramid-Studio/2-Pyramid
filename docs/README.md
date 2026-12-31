@@ -4,6 +4,7 @@
 
 ## 项目与设计
 
+- [features.md](./features.md) — 完整功能矩阵：转换范围、Java / Bedrock 能力、选项、Overlay、桌面体验、自动化与边界
 - [architecture.md](./architecture.md) — 转换核心 A-ROM 的对象模型、调度与任务派发
 - [fastpack-benchmark.md](./fastpack-benchmark.md) — 2-Pyramid CLI vs Fast-Pack CLI 的黑盒基准方法与记录要求
 - [design-style.md](./design-style.md) — 界面与视觉风格：品牌、颜色、排版、外壳与组件语言

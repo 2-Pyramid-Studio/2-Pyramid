@@ -35,6 +35,8 @@
 
 ### ✨ 特性
 
+> 完整能力清单（含实验性能力、默认值、已移除功能与边界）见 [`docs/features.md`](./docs/features.md) 或官网 <https://2pyr.win/features>。下面只列核心亮点。
+
 - **广覆盖** — 27 个 Java 目标版本区间，六个时代（Classic / Modern / Caves & Cliffs / Trails & Tales / Tricky Trials / Bundles of Bravery）
 - **Java ↔ Bedrock（实验性）**
   - **j2b**：任意 Java 包 → 先转到最新 **Java 26.4-26.4.1（pack_format 104）** → 结构重组 → `.mcpack`
@@ -289,6 +291,8 @@ cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml
 > Separately, 1.21.4+ item-definition generation and OptiFine CIT migration have no reverse task: downgrading neither deletes the generated `assets/<ns>/items/*.json`, `models/cit/` and `textures/cit/` (older clients ignore those directories) nor generates reverse `overrides` under `models/item`.
 
 ### ✨ Features
+
+> For the complete capability list (including experimental features, defaults, removed features and boundaries), see [`docs/features.md`](./docs/features.md) or <https://2pyr.win/features>. The list below covers only the highlights.
 
 - **Wide coverage** — 27 Java target ranges across six eras
 - **Java ↔ Bedrock (experimental)**
