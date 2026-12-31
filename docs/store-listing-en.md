@@ -11,7 +11,7 @@
 
 Whether you are upgrading an old pack to a newer game version or rolling a new pack back to an older one, drop in the zip and convert in one step. It covers a wide range of Java target versions from 1.6 through 26.4-26.4.1, and supports experimental Java ↔ Bedrock structure conversion.
 
-Everything runs on your PC. Conversion is fully local and offline: no account, no cloud upload, no telemetry. Unless you enable the optional AI analysis, your resource pack files never leave your machine.
+Everything runs on your PC. Conversion is fully local and offline: no account, no cloud upload, no telemetry, and your resource pack files never leave your machine.
 
 What you can do:
 • Convert between Java version ranges (upgrade or downgrade)
@@ -52,7 +52,6 @@ Customizable output file name templates
 Overlay pack preview without touching the original
 Chinese and English user interface
 Customizable background and UI motion
-Built-in resource pack probes and light editing (Foray)
 ```
 
 ---
@@ -66,7 +65,7 @@ Additional notes (they do not reduce or limit the MIT rights above; if anything 
 1. When using, converting, or distributing Minecraft resource packs, you are responsible for complying with the Mojang Studios / Microsoft EULA and terms of use, and with the original pack authors' licenses.
 2. This software is not affiliated with, sponsored by, or endorsed by Mojang Studios or Microsoft. Do not use their trademarks to imply official partnership.
 3. The Software is provided "AS IS", without warranty of any kind; the authors are not liable for outcomes of use.
-4. By default, processing is fully local: no account, no telemetry. The app contacts the network only for update checks (official GitHub; can be disabled) and, if you turn on the optional AI analysis with your own endpoint and key, it sends the pack's folder structure and up to 500 file paths — you can set the data tier to 0 to send nothing. Full texts are in-app under Settings → Legal (EULA / Privacy / Disclaimer / Third-party notices), including the bundled third-party license texts.
+4. By default, processing is fully local: no account, no telemetry. The app contacts the network only for update checks and downloads (official GitHub; automatic update checks are on by default and can be disabled in Settings). Full texts are in-app under Settings → Legal (EULA / Privacy / Disclaimer / Third-party notices), including the bundled third-party license texts.
 ```
 
 ---
@@ -89,7 +88,7 @@ Additional notes (they do not reduce or limit the MIT rights above; if anything 
 | Features | add one by one |
 | Additional license terms | paste above |
 | Developer | 2-Pyramid Studio |
-| Screenshots | **at least 1** (1366×768 or larger); suggest 3–5: Home, Conversion, Foray, Settings |
+| Screenshots | **at least 1** (1366×768 or larger); suggest 2–3: Home, Conversion, Settings |
 | Package | `2-Pyramid-2.203.0.0.msix` (Version 2.203.0.0) |
 | Restricted capability | request approval for `runFullTrust` |
 
@@ -97,5 +96,4 @@ Additional notes (they do not reduce or limit the MIT rights above; if anything 
 
 1. **Home** — drop packs and start converting  
 2. **Conversion** — pick versions and watch progress  
-3. **Foray** — inspect resource pack structure  
-4. **Settings** — language, theme, update channel  
+3. **Settings** — language, theme, update channel

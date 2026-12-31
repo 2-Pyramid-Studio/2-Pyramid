@@ -146,64 +146,6 @@
       <!-- 转换设置 -->
       <section class="settings-group" v-if="shouldShowGroup('convert') && inCategory('convert')">
         <h3 class="group-title">{{ t('settings.groups.convert') }}</h3>
-          <div class="setting-item">
-            <div class="item-icon">
-              <i class="ri-code-box-line" aria-hidden="true"></i>
-            </div>
-            <div class="item-info">
-              <div class="label">Editor Mode / Foray</div>
-              <div class="desc">{{ t('settings.forayAi.editorModeDesc') }}</div>
-            </div>
-            <div class="item-action">
-              <label class="switch-wrap">
-                <span class="switch">
-                  <input type="checkbox" :checked="editorMode" @change="onEditorModeChange" />
-                  <span class="slider"></span>
-                </span>
-              </label>
-            </div>
-          </div>
-
-          <div class="setting-item" v-if="editorMode">
-            <div class="item-icon">
-              <i class="ri-brain-line" aria-hidden="true"></i>
-            </div>
-            <div class="item-info">
-              <div class="label">{{ t('settings.forayAi.label') }}</div>
-              <div class="desc">{{ t('settings.forayAi.desc') }}</div>
-            </div>
-          </div>
-          <div v-if="editorMode" class="foray-ai-form">
-            <div class="foray-ai-grid">
-              <label>Base URL
-                <input v-model="aiBaseUrl" type="text" placeholder="https://api.openai.com/v1" />
-              </label>
-              <label>API Key
-                <input v-model="aiApiKey" type="password" autocomplete="off" />
-              </label>
-              <label>Model
-                <input v-model="aiModel" type="text" placeholder="gpt-4o-mini" />
-              </label>
-              <label>{{ t('settings.forayAi.defaultTier') }}
-                <select v-model.number="aiTier">
-                  <option :value="1">{{ t('settings.forayAi.tier1') }}</option>
-                  <option :value="2">{{ t('settings.forayAi.tier2') }}</option>
-                  <option :value="3">{{ t('settings.forayAi.tier3') }}</option>
-                  <option :value="4">{{ t('settings.forayAi.tier4') }}</option>
-                  <option :value="5">{{ t('settings.forayAi.tier5') }}</option>
-                </select>
-              </label>
-            </div>
-            <label class="wide">{{ t('settings.forayAi.systemPrompt') }}
-              <textarea v-model="aiPrompt" rows="3" :placeholder="t('settings.forayAi.promptPlaceholder')"></textarea>
-            </label>
-            <div class="foray-ai-actions">
-              <button class="ghost-btn" type="button" @click="saveAiToBackend">{{ t('settings.forayAi.save') }}</button>
-              <button class="ghost-btn" type="button" @click="restoreAiPrompt">{{ t('settings.forayAi.restorePrompt') }}</button>
-              <button class="btn-text" type="button" @click="testAiConnection">{{ t('settings.forayAi.testConnection') }}</button>
-            </div>
-            <p v-if="aiMsg" class="foray-ai-msg">{{ aiMsg }}</p>
-          </div>
           <div class="setting-item" v-if="shouldShowItem('outputMode')">
             <div class="item-icon">
               <i class="ri-route-line" aria-hidden="true"></i>
@@ -812,7 +754,6 @@ const props = defineProps<{
   openOutputAfterConvert?: boolean;
 }>();
 const emit = defineEmits([
-    'update:editorMode',
   'switch-page',
   'update:dev-mode',
   'update:user-name',
@@ -995,64 +936,6 @@ function openLegalSidebar() {
 }
 
 const devModeEnabled = ref(!!props.devMode);
-const editorMode = ref(localStorage.getItem('editorMode') === 'true');
-const aiBaseUrl = ref('https://api.openai.com/v1');
-const aiApiKey = ref('');
-const aiModel = ref('gpt-4o-mini');
-const aiTier = ref(1);
-const aiPrompt = ref('');
-const aiMsg = ref('');
-
-async function loadAiFromBackend() {
-  try {
-    const c = await invoke<any>('foray_ai_config_get');
-    if (c?.base_url) aiBaseUrl.value = c.base_url;
-    if (c?.api_key) aiApiKey.value = c.api_key;
-    if (c?.model) aiModel.value = c.model;
-    if (typeof c?.default_tier === 'number') aiTier.value = c.default_tier;
-    if (typeof c?.system_prompt === 'string') aiPrompt.value = c.system_prompt;
-  } catch { /* ignore */ }
-}
-
-async function saveAiToBackend() {
-  try {
-    await invoke('foray_ai_config_set', {
-      config: {
-        base_url: aiBaseUrl.value,
-        api_key: aiApiKey.value,
-        model: aiModel.value,
-        default_tier: aiTier.value,
-        system_prompt: aiPrompt.value,
-      },
-    });
-    aiMsg.value = t('settings.forayAi.saved');
-  } catch (e: any) {
-    aiMsg.value = String(e);
-  }
-}
-
-function restoreAiPrompt() {
-  aiPrompt.value = '';
-  aiMsg.value = t('settings.forayAi.promptRestored');
-}
-
-async function testAiConnection() {
-  await saveAiToBackend();
-  try {
-    const r = await invoke<string>('foray_ai_test');
-    aiMsg.value = t('settings.forayAi.connOk', { msg: String(r).slice(0, 80) });
-  } catch (e: any) {
-    aiMsg.value = t('settings.forayAi.connFailed', { msg: String(e).slice(0, 160) });
-  }
-}
-
-function onEditorModeChange(e: Event) {
-  const on = (e.target as HTMLInputElement).checked;
-  editorMode.value = on;
-  localStorage.setItem('editorMode', String(on));
-  emit('update:editorMode', on);
-  if (on) void loadAiFromBackend();
-}
 const versionTapCount = ref(0);
 const devHint = ref('');
 const showDevUnlockDialog = ref(false);
@@ -1290,7 +1173,6 @@ const exportActionRecords = async () => {
 };
 
 onMounted(() => {
-  if (editorMode.value) void loadAiFromBackend();
   const savedMode = localStorage.getItem('outputMode');
   const savedPath = localStorage.getItem('outputPath');
   const savedFormat = localStorage.getItem('outputFormat');
@@ -2124,51 +2006,6 @@ const onThemeReset = async () => {
 
 .item-action { display: flex; align-items: center; justify-content: flex-end; flex-shrink: 0; }
 .switch-wrap { cursor: pointer; }
-.foray-ai-form {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 4px 20px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.foray-ai-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px 16px;
-}
-.foray-ai-grid label,
-.foray-ai-form > label.wide {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--ink-3);
-  font-weight: 600;
-}
-.foray-ai-grid input,
-.foray-ai-grid select,
-.foray-ai-form textarea {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  border-radius: var(--ui-radius-btn, 10px);
-  border: 1px solid rgba(var(--ink-rgb), 0.08);
-  background: var(--panel-3);
-  color: var(--ink);
-  font-size: 13px;
-  font-family: inherit;
-}
-.foray-ai-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
-.foray-ai-form { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px; width: 100%; }
-.foray-ai-form label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--ink-3); font-weight: 600; }
-.foray-ai-form input, .foray-ai-form select, .foray-ai-form textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: var(--ui-radius-btn, 10px); border: 1px solid rgba(var(--ink-rgb), 0.08); background: var(--panel-3); color: var(--ink); font: inherit; font-weight: 500; }
-.foray-ai-msg { margin: 8px 0 0; font-size: 12px; color: var(--accent, var(--ink)); font-weight: 600; }
 .switch { position: relative; display: inline-block; width: 42px; height: 24px; }
 .switch input { opacity: 0; width: 0; height: 0; }
 .slider {

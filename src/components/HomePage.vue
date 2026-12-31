@@ -120,7 +120,6 @@ const { isDark, toggleTheme } = useTheme();
 const props = withDefaults(
   defineProps<{
     userName?: string;
-    editorMode?: boolean;
     /** 0 隐藏 / 1 背景显现、标识在飞 / 2 落地并逐项入场。默认直接就是就绪态 */
     bootPhase?: number;
   }>(),

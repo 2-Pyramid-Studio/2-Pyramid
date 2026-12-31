@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Removed
+
+- **移除 Foray 未完成工作台**：删除 Foray 页面与路由、Editor Mode 开关、AI 分析设置（Base URL / API Key / 模型 / 档位 / 提示词 / 连接测试）以及后端 `src-tauri/src/foray/` 与 `commands/foray.rs`；相关命令、状态与文档/法律/官网说明同步清理。覆盖制作（Overlay）、转换、OOBE 与其余设置不受影响。
+
 ## [2.208.0] - 2026-12-27（BUILD 22080）
 
 ### Changed

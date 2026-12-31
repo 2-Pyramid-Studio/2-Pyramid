@@ -1,13 +1,15 @@
 //! A-ROM 的唯一限额来源。
 //!
-//! 现状有**两套**互不一致的限额：
+//! 这里提供两个预设，取值来自历史上互不一致的两套限额口径：
 //!
-//! * `foray/zip_safe.rs:12–31` —— 总解压 1 GiB / 条目 50 000 / 深度 32 / 单文件 64 MiB / 压缩比 200。
+//! * [`SafeLimits::preserving_current`]（默认）—— 取两者中的**宽松者**：总解压 1 GiB /
+//!   条目 100 000 / 深度 64；单文件大小与压缩比不设限。用于保持既有转换流程
+//!   「被接受的输入集合」不变。
+//! * [`SafeLimits::hardened`] —— 收紧档：总解压 1 GiB / 条目 50 000 / 深度 32 /
+//!   单文件 64 MiB / 压缩比 200。
 //!
-//! 本模块是它们的**单一来源**。Step 1 只建立结构与判定逻辑，**尚未替换任何调用点**——
-//! 合并取值会改变「被接受的输入集合」，属对外行为变更，需显式裁决（总纲 D24）。
-//! 因此这里提供两个预设：默认的 [`SafeLimits::preserving_current`]（保持现状行为）
-//! 与显式的 [`SafeLimits::hardened`]（foray 已在用的收紧取值）。
+//! 收紧档会改变「被接受的输入集合」，属对外行为变更，因此仅在显式选择时生效
+//! （总纲 D24）。
 
 use super::error::AromError;
 
@@ -41,7 +43,8 @@ impl SafeLimits {
         }
     }
 
-    /// 收紧档：foray 已在使用的取值，仅在显式选择时生效。
+    /// 收紧档：总解压 1 GiB / 条目 50 000 / 深度 32 / 单文件 64 MiB / 压缩比 200，
+    /// 仅在显式选择时生效。
     pub fn hardened() -> Self {
         Self {
             max_file_bytes: Some(64 * MIB),
@@ -138,7 +141,7 @@ mod tests {
     #[test]
     fn presets_are_the_looser_of_the_two_existing_sets() {
         let p = SafeLimits::preserving_current();
-        // zip.rs:9–11 与 zip_safe.rs:12–31 的宽松者
+        // 历史两套限额取宽松者
         assert_eq!(p.max_total_bytes, GIB, "500 MB 与 1 GiB 取 1 GiB");
         assert_eq!(p.max_entries, 100_000, "50 000 与 100 000 取 100 000");
         assert_eq!(p.max_depth, 64, "32 与 64 取 64");

@@ -13,7 +13,7 @@
 Phase 1 已完成：
 
 - 抽出 `src-tauri/crates/two-pyramid-core`：A-ROM、原生任务、`native_run`、`pack`、Bedrock、`perf`、日志与资源解析都在纯 Rust 侧；`cargo tree -p two-pyramid-core` 不再包含 Tauri。
-- 桌面应用改为依赖 core；`src-tauri/src` 只保留 Tauri 命令、Foray、覆盖包工作台、更新器、资源解析桥接等应用代码。
+- 桌面应用改为依赖 core；`src-tauri/src` 只保留 Tauri 命令、覆盖包工作台、更新器、资源解析桥接等应用代码。
 - Tauri 应用启动时把解析到的 `UImage` 目录注册进 core；core 的 `resource_resolver` 不再需要 `AppHandle`。
 - `2pyr-gen.json` 的 `generator_version` / `generator_build` 改为宿主注入（桌面/CLI 保持当前版本 / BUILD 值），核心库默认回落自身版本。
 - 新增 `Engine` 门面：`probe` / `analyze` / `plan` / `convert` / `convert_with` / `convert_batch` + `ConvertRequest` / 分组 `ConvertOptions` / `PackInfo` / `ConvertReport`；底层模块仍可继续使用，但不作为稳定契约。
@@ -124,7 +124,7 @@ Tauri 应用库  ──抽核心──▶  two-pyramid-core  ──包装──�
 
 ### 非目标（至少 v1 不做）
 
-- 不把桌面 UI、Foray 工作台、画布、AI、安装器、更新器、商店逻辑塞进核心库。
+- 不把桌面 UI、覆盖包工作台、安装器、更新器、商店逻辑塞进核心库。
 - 不把 Android 的 OOBE / 法律阅读器 / 设置页搬进通用核心。
 - 不承诺 A-ROM 内部任务、`Layer`/`Tx`/`BlobStore` 的稳定性。
 - 不复制 Fast-Pack 的 GPL 代码、数据表、资源、文案或界面。
@@ -143,7 +143,7 @@ code/src-tauri/
 │  │  └─ ...
 │  ├─ two-pyramid-cli/         # 独立 CLI（lib + 2-pyramid-cli）
 │  └─ two-pyramid-ffi/         # C ABI（cdylib + staticlib + header）
-├─ src/                        # Tauri 应用；命令适配、Foray、覆盖包、更新器
+├─ src/                        # Tauri 应用；命令适配、覆盖包、更新器
 └─ Cargo.toml                  # 仍为 Cargo workspace 根（保持 Cargo.lock 与 target 路径不变）
 ```
 
@@ -541,7 +541,7 @@ void tp_string_free(char *value);
 ### Phase 1：抽核心（最大工作量）
 
 - 把 A-ROM、原生任务、`native_run`、`pack`、`bedrock_convert`、`perf` 等纯逻辑迁到 core。
-- 把 Tauri 专属部分留在 app：`commands`、`updater`、`overlay` 编辑器、`foray`、窗口/日志初始化。
+- 把 Tauri 专属部分留在 app：`commands`、`updater`、`overlay` 编辑器、窗口/日志初始化。
 - 资源解析改为 `EngineConfig` 注入；日志从核心移除/改为可选；全局取消改 per-job。
 - app 与 CLI 都改依赖 core；保持现有 `cargo test` 与 CLI 行为。
 - 验收：
