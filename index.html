@@ -11,7 +11,7 @@
   <body>
     <!--
       ══ 加载页 ══
-      背景色与首页完全相同（#f4f2ee），过渡时不需要换色，两屏读起来是同一个空间。
+      背景色与当前界面风格的首页完全相同（--boot-bg），过渡时不需要换色，两屏读起来是同一个空间。
       标识必须和名字、标语一起出现：单放图形，这个斜的形没有文字锚定，会被读成「一个歪掉的东西」。
       .boot-mark 同时是飞行动画的载体：App.vue 量出首页 .brand-mark 的位置后给它加 transform 飞过去，
       所以两边的 logo 必须是同一份资源（public/logo-mark.png，与 src/assets/logo-512.png 同图）。
@@ -61,6 +61,25 @@
         } catch (e) {
           /* 隐私模式下 localStorage 会抛异常 —— 用默认浅色即可 */
         }
+      })();
+    </script>
+    <script>
+      /*
+       * 首帧之前定界面风格（classic 经典纸墨 / glass 雾面玻璃）。
+       *
+       * 真源是配置里的 ui_design；读配置要等 IPC，所以这里同步读一份
+       * localStorage 缓存（App 的 syncDesignFromConfig 会以配置为准并回写），
+       * 在样式生效前把 data-ui-design 挂到 <html>，两套视觉不会互相闪。
+       * 没有缓存或值不认识时一律 classic —— 保持经典纸墨为默认。
+       */
+      (function () {
+        var design = 'classic';
+        try {
+          if (localStorage.getItem('uiDesign') === 'glass') design = 'glass';
+        } catch (e) {
+          /* 隐私模式下 localStorage 会抛异常 —— 用默认 classic 即可 */
+        }
+        document.documentElement.setAttribute('data-ui-design', design);
       })();
     </script>
     <style>
@@ -161,6 +180,47 @@
         .boot-bar i { animation: none; transform: translateX(60px); }
         .boot-mark { transition: opacity 200ms ease; }
         .boot-leaving .boot-mark { opacity: 0; }
+      }
+
+      /*
+       * ══ 雾面玻璃启动页 ══
+       *
+       * 上面是经典纸墨的启动页基线；html[data-ui-design='glass'] 时用这组
+       * 变量与字体覆盖，首帧就按选中的那套视觉画，不会先闪一下另一套。
+       * 取值与 src/styles/shared.glass.css 的 --bg / --ink / --ink-3 及
+       * App.vue 的玻璃外壳保持一致。
+       */
+      html[data-ui-design='glass'] {
+        --theme-color: #007aff;
+        --boot-bg: #f5f5f7;
+        --boot-ink: #1d1d1f;
+        --boot-dim: #6e6e73;
+        --boot-track: rgba(29, 29, 31, 0.14);
+        --boot-beta: #ff3b30;
+      }
+      html[data-ui-design='glass'][data-theme='dark'] {
+        --boot-bg: #0c0c0e;
+        --boot-ink: #f5f5f7;
+        --boot-dim: #a1a1a6;
+        --boot-track: rgba(245, 245, 247, 0.16);
+        --boot-beta: #ff453a;
+      }
+      html[data-ui-design='glass'] .boot {
+        font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      }
+      html[data-ui-design='glass'] .boot-name {
+        font-size: 28px; font-weight: 600; letter-spacing: -0.02em;
+      }
+      html[data-ui-design='glass'] .boot-beta {
+        font-family: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+        font-size: 13px; font-weight: 600; letter-spacing: 0.08em;
+      }
+      html[data-ui-design='glass'] .boot-bar {
+        height: 2px;
+        border-radius: 999px;
+      }
+      html[data-ui-design='glass'] .boot-bar i {
+        background: var(--theme-color);
       }
     </style>
     <script type="module" src="/src/main.ts"></script>

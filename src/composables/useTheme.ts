@@ -5,6 +5,10 @@
  */
 import { computed, readonly, ref } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
+import { getUiDesign } from './useDesign';
+import { revealSoft } from './useReveal';
+
+export { revealSoft };
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -103,19 +107,18 @@ function rollInk() {
 }
 
 /**
- * 切换主题，带「墨水泼洒」的揭示动画。
+ * 切换主题，按当前界面风格选转场：
+ *   · 经典纸墨 —— 「墨水泼洒」的揭示动画（revealInk）
+ *   · 雾面玻璃 —— 交叉淡化（revealSoft）
  *
- * 用 View Transitions：浏览器给旧画面拍一张快照，新主题渲染在下层，
+ * 两者都用 View Transitions：浏览器给旧画面拍一张快照，新主题渲染在下层，
  * 那种做法要遍历整棵树，这里只有一次合成。
  *
  * 不支持时（老 WebView）回落到原来的颜色过渡，不会变成硬切。
- *
- * 文本刷新已移除。它做不到和墨水同步：View Transition 期间
- * `::view-transition-new(root)` 显示的是一张**冻结的新内容快照**，
- * 之后再做，那就成了两个分开的节拍 —— 与其硬凑，不如不做。
  */
 function revealTheme(applyNext: () => void) {
-  revealInk(applyNext, transitionThenSettle);
+  if (getUiDesign() === 'glass') revealSoft(applyNext, transitionThenSettle);
+  else revealInk(applyNext, transitionThenSettle);
 }
 
 /**

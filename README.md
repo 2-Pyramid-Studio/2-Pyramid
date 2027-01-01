@@ -170,7 +170,7 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 - **Architect** — 在“目标版本图”上 BFS 规划最短转换路径
 - **Surgeon** — 按序执行每个 converter（各含 reverse 配对），输出目标资源包
 
-对象模型、调度与任务派发的细节见 [`docs/architecture.md`](./docs/architecture.md)。界面视觉与动效规则见 [`docs/design-style.md`](./docs/design-style.md) 与 [`docs/motion-design.md`](./docs/motion-design.md)。
+对象模型、调度与任务派发的细节见 [`docs/architecture.md`](./docs/architecture.md)。界面视觉与动效规则见 [`docs/design-style.md`](./docs/design-style.md)（经典纸墨，默认）、[`docs/design-style-glass.md`](./docs/design-style-glass.md)（雾面玻璃，可在设置中切换）与 [`docs/motion-design.md`](./docs/motion-design.md)。
 
 **Bedrock 路径（实验性）** 在同一 Scheduler 上以版本边挂载：
 
@@ -425,7 +425,7 @@ The core is a hand-rolled **DTD Pipeline** driven by a **BFS Scheduler**, built 
 - **Architect** — BFS the shortest conversion path over the target-version graph
 - **Surgeon** — run each converter in order (each with its reverse pair) and emit the target pack
 
-Object model, scheduling and task dispatch are described in [`docs/architecture.md`](./docs/architecture.md). Visual style and motion rules are in [`docs/design-style.md`](./docs/design-style.md) and [`docs/motion-design.md`](./docs/motion-design.md).
+Object model, scheduling and task dispatch are described in [`docs/architecture.md`](./docs/architecture.md). Visual style and motion rules are in [`docs/design-style.md`](./docs/design-style.md) (Paper & Ink, default), [`docs/design-style-glass.md`](./docs/design-style-glass.md) (optional Frosted Glass, switchable in Settings) and [`docs/motion-design.md`](./docs/motion-design.md).
 
 **Bedrock path (experimental)** mounts on the same scheduler as version edges:
 

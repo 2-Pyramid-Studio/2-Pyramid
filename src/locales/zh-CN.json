@@ -33,6 +33,12 @@
   },
   "home": {
     "enter": "进入",
+    "indexLabel": "功能目录",
+    "pickTitle": "选择一个功能",
+    "pickHint": "点任意一张卡片进入",
+    "intro1": "多版本互转，从经典时代到最新版本",
+    "intro2": "一次可以导入多个资源包",
+    "intro3": "按需开启图层修复与内容生成",
     "prevModule": "上一个功能",
     "nextModule": "下一个功能",
     "navConvert": "资源包转换",
@@ -251,6 +257,13 @@
       "searchDesc": "卡片与控件的透光质感",
       "glass": "玻璃",
       "frosted": "磨砂"
+    },
+    "uiDesign": {
+      "label": "界面风格",
+      "desc": "选择整套界面的视觉语言，立即生效",
+      "searchDesc": "经典纸墨 / 雾面玻璃",
+      "classic": "经典纸墨",
+      "glass": "雾面玻璃"
     },
     "outputMode": {
       "label": "输出目录策略",
@@ -904,6 +917,20 @@
     "getStarted": "开始使用",
     "quit": "退出应用",
     "asideTagline": "现代化通用多版本资源包转换器",
+    "designGate": {
+      "groupLabel": "选择界面风格",
+      "kicker": "ONBOARDING / STEP",
+      "title": "先选一套喜欢的界面",
+      "hint": "点击左或右，直接选择 · 之后可随时在设置中更换",
+      "classicDesc": "暖白纸面，墨色层次，朱砂一点。安静、克制，像一本刚摊开的书。",
+      "glassDesc": "透光玻璃、柔光与流动色彩。轻盈、通透，让每次切换都有光的层次。",
+      "classicCta": "点击左侧 · 经典纸墨",
+      "glassCta": "点击右侧 · 雾面玻璃",
+      "selectClassic": "选择左侧的经典纸墨",
+      "selectGlass": "选择右侧的雾面玻璃",
+      "selected": "已选择",
+      "selectedAnnounce": "已选择 {name}，正在进入设置向导"
+    },
     "step1": {
       "title": "选择语言",
       "desc": "请选择界面语言",

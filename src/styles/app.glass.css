@@ -1,0 +1,1165 @@
+/**
+ * App.vue 全局外壳样式 · 雾面玻璃
+ *
+ * 由 ui-lab 的 src/App.vue 抽出并按界面风格作用域化。
+ * classic = 经典纸墨（默认），glass = 雾面玻璃；两套全局样式互不泄漏。
+ * 只作用于 html[data-ui-design] 匹配的那一套；另一套设计下这些规则不命中。
+ */
+
+
+ html[data-ui-design="glass"], html[data-ui-design="glass"] * {
+   margin: 0;
+   padding: 0;
+   box-sizing: border-box;
+ }
+
+ html[data-ui-design="glass"],
+html[data-ui-design="glass"] body {
+   height: 100%;
+   min-height: 100%;
+   font-family: var(--font-ui);
+   /* 底是一块平色：玻璃的「透」只在浮起来的面里，背景不铺渐变 ——
+      渐变会把灰阶弄脏，强调色也不该出现在背景上。 */
+   background: var(--bg);
+   color: var(--text-color);
+   line-height: 1.6;
+   transition: background-color 0.3s, color 0.3s;
+ }
+
+ html[data-ui-design="glass"] #app {
+   height: 100%;
+   min-height: 100%;
+   background: var(--bg);
+ }
+
+ html[data-ui-design="glass"] {
+   --theme-color: #007aff;
+   --bg-color: var(--bg);
+   --sidebar-bg: var(--surface-2);
+   --text-color: var(--ink);
+   --text-secondary: var(--ink-3);
+   /* 发丝线：玻璃时代不需要「结构线」，只需要边界刚好看得见 */
+   --border-color: var(--line-2);
+   --hover-color: rgba(var(--line-rgb), 0.06);
+   --primary-color: var(--accent);
+   --accent-color: var(--accent);
+   --success-color: var(--ok);
+   --warning-color: var(--warn);
+   --danger-color: var(--danger);
+   /* 三档柔光投影回来了：影只表示层级 */
+   --shadow-light: var(--shadow-1);
+   --shadow-medium: var(--shadow-2);
+   --shadow-heavy: var(--shadow-3);
+   --radius-small: var(--r-2);
+   --radius-medium: var(--r-3);
+   --radius-large: var(--r-4);
+   --radius-full: 50%;
+
+   /* ── Motion tokens ─────────────────────────────────────────
+      统一节奏：短、软、不对称（进略长、退略短）。
+      峰值延迟 + 时长控制在 ~0.6s 内，避免“舞台式”依次入场。 */
+   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+   --ease-in: cubic-bezier(0.4, 0, 1, 1);
+   /*
+    * 弹簧曲线（带过冲）。这套语言里**不再用**：位移一律走 --ease-out ——
+    * 玻璃片滑到位就停，回弹是弹簧的读法。留着令牌只是为了不破坏旧引用。
+    */
+   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+   --ease-spring-soft: cubic-bezier(0.22, 1.28, 0.4, 1);
+   --motion-micro: 150ms;
+   --motion-page-leave: 260ms;
+   --motion-page-enter: 240ms;
+   --motion-page-blur: 10px;
+   --motion-page-blur-ms: 160ms;
+   /* 单项位移 460ms：慢到位，才看得出「一块一块落下来」 */
+   --motion-stagger-dur: 460ms;
+   --motion-stagger-step: 42ms;
+   --motion-stagger-base: 40ms;
+   --motion-page-rise: 22px;
+   --motion-dialog-enter: 340ms;
+   --motion-dialog-leave: 160ms;
+   --motion-dialog-quick-enter: 260ms;
+   --motion-dialog-quick-leave: 120ms;
+   --motion-toast-enter: 280ms;
+   --motion-toast-leave: 180ms;
+ }
+
+ /* 设置「关闭动画」或系统 prefers-reduced-motion 时，整体压到近零。 */
+ html[data-ui-design="glass"] body.motion-reduced *,
+html[data-ui-design="glass"] body.motion-reduced *::before,
+html[data-ui-design="glass"] body.motion-reduced *::after {
+   animation-duration: 0.01ms !important;
+   animation-delay: 0ms !important;
+   animation-iteration-count: 1 !important;
+   transition-duration: 0.01ms !important;
+   transition-delay: 0ms !important;
+   scroll-behavior: auto !important;
+ }
+
+ /* 加载态例外：转圈是状态反馈，不是装饰，reduced 下保留。 */
+ html[data-ui-design="glass"] body.motion-reduced .spin,
+html[data-ui-design="glass"] body.motion-reduced .ri-spin,
+html[data-ui-design="glass"] body.motion-reduced .loading,
+html[data-ui-design="glass"] body.motion-reduced [class*="spin"] {
+   animation-duration: 1s !important;
+   animation-iteration-count: infinite !important;
+   animation-timing-function: linear !important;
+ }
+
+
+ html[data-ui-design="glass"] .app-container {
+   display: flex;
+   flex-direction: column;
+  height: 100dvh;
+  width: 100%;
+   overflow: hidden;
+   /* 与主页同底色：页面切换/布局空隙时不露刺眼白边 */
+   background: var(--bg-color);
+   position: relative;
+   z-index: 2;
+ }
+
+ /* 自定义背景层：窗口白底（body）之上、控件（app-container）之下。
+    图片 opacity < 1 时透出的是白底 —— 层叠顺序：白底 → 图片 → 控件 */
+ html[data-ui-design="glass"] .app-background {
+   position: fixed;
+   inset: 0;
+   z-index: 1;
+   pointer-events: none;
+ }
+
+ /* ── 统一控件系统（雾面玻璃版）────────────────────────────────
+    控件只分两类：
+      1. 卡片（面板容器）：半透磨砂玻璃 + 发丝边 + L1 柔光
+      2. 中性按钮：一层灰底（无描边），悬停加深，按下轻微缩放
+    「玻璃 / 磨砂」开关保留：磨砂模式下卡片换成不透明实底、模糊关掉 ——
+    给不喜欢透光的用户一个选择，两种模式的骨架完全一样。
+    尺寸策略不变：宽高随内容自适应（padding 控制），不写死。 */
+
+ html[data-ui-design="glass"] {
+   --glare-x: 50vw;
+   --glare-y: 50vh;
+   --ui-card-surface: var(--glass);
+   --ui-btn-surface: rgba(var(--ink-rgb), 0.06);
+   --ui-blur: 26px;
+   --ui-saturate: 1.8;
+   --ui-radius-card: var(--r-3);
+   --ui-radius-btn: var(--r-2);
+   --ui-shadow: var(--shadow-1);
+   --ui-shadow-hover: var(--shadow-2);
+   --ui-border: 1px solid var(--line);
+   --ui-btn-shadow: none;
+ }
+
+ html[data-ui-design="glass"] body.ui-frosted {
+   /* 磨砂：面更实、不模糊 */
+   --ui-card-surface: var(--panel-1);
+   --ui-btn-surface: rgba(var(--ink-rgb), 0.08);
+   --ui-blur: 0px;
+   --ui-saturate: 1;
+   --ui-border: 1px solid var(--line);
+ }
+
+ /* ── 卡片类（统一玻璃表面 + 统一圆角） ── */
+ /*
+  * .group-card 故意不在名单里。
+  * 设置页与覆盖页自己定义它们的面；放进这里会以同特异度、靠加载顺序压过去，
+  */
+ html[data-ui-design="glass"] .app-container .home-greeting,
+html[data-ui-design="glass"] .app-container .engine-indicator,
+html[data-ui-design="glass"] .app-container .home-header,
+html[data-ui-design="glass"] .app-container .lang-card,
+html[data-ui-design="glass"] .app-container .welcome-card,
+html[data-ui-design="glass"] .startup-root .startup-group-card,
+html[data-ui-design="glass"] .startup-root .lang-card,
+html[data-ui-design="glass"] .startup-root .welcome-card {
+   background: var(--ui-card-surface);
+   -webkit-backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-saturate));
+   backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-saturate));
+   border: var(--ui-border);
+   border-radius: var(--ui-radius-card);
+   box-shadow: var(--ui-shadow);
+   transition: box-shadow 0.25s ease, background 0.25s ease, transform 0.25s ease;
+ }
+
+ html[data-ui-design="glass"] .app-container .lang-card:hover,
+html[data-ui-design="glass"] .app-container .welcome-card:hover {
+   box-shadow: var(--ui-shadow-hover);
+ }
+
+ /* 对话框不再在这里覆盖 —— shared.css 的 .dialog-content 是唯一来源
+    （厚玻璃 + L3 柔光）。这里原来的 0,2,0 特异度会把那套骨架压掉。 */
+
+ /* 分段控件底板交给 shared.css（灰底轨道 + 白色滑块）。这里原来的
+    「浅色底板 + 内边距 + 圆角」会盖掉那套骨架。 */
+
+ /* ── 按钮类（中性按钮：灰底、无描边）── */
+ html[data-ui-design="glass"] .app-container .back-btn,
+html[data-ui-design="glass"] .app-container .btn-text.secondary,
+html[data-ui-design="glass"] .app-container .dialog-button.secondary,
+html[data-ui-design="glass"] .app-container .danger-btn,
+html[data-ui-design="glass"] .app-container .naming-tag-btn,
+html[data-ui-design="glass"] .app-container .naming-preset-btn,
+html[data-ui-design="glass"] .app-container .close-btn,
+html[data-ui-design="glass"] .startup-root .ghost-btn,
+html[data-ui-design="glass"] .startup-root .danger-btn {
+   border-radius: var(--ui-radius-btn);
+   background: var(--ui-btn-surface);
+   border: 1px solid transparent;
+   box-shadow: var(--ui-btn-shadow);
+   transition: background 0.2s ease, transform 0.2s ease, color 0.2s ease;
+ }
+
+ /* ── 返回按钮：全局统一（Conversion / Overlay / Settings） ── */
+ html[data-ui-design="glass"] .app-container .back-btn {
+   display: inline-flex;
+   align-items: center;
+   justify-content: center;
+   gap: 6px;
+   height: 34px;
+   padding: 0 14px 0 10px;
+   font-size: 13px;
+   font-weight: 500;
+   font-family: inherit;
+   color: var(--ink);
+   cursor: pointer;
+   flex-shrink: 0;
+   user-select: none;
+ }
+ html[data-ui-design="glass"] .app-container .back-btn .back-icon {
+   font-size: 15px;
+   line-height: 1;
+   color: inherit;
+ }
+ html[data-ui-design="glass"] .app-container .back-btn:hover {
+   background: rgba(var(--ink-rgb), 0.1);
+ }
+ html[data-ui-design="glass"] .app-container .back-btn:active {
+   transform: scale(0.97);
+ }
+
+ /* 对话框关闭按钮（×）同样交给 shared.css：圆形灰底，悬停加深。 */
+
+ html[data-ui-design="glass"] .app-container .back-btn:hover,
+html[data-ui-design="glass"] .app-container .btn-text.secondary:hover,
+html[data-ui-design="glass"] .app-container .dialog-button.secondary:hover,
+html[data-ui-design="glass"] .app-container .naming-tag-btn:hover,
+html[data-ui-design="glass"] .app-container .naming-preset-btn:hover {
+   background: rgba(var(--ink-rgb), 0.1);
+ }
+
+ html[data-ui-design="glass"] .app-container .back-btn:active,
+html[data-ui-design="glass"] .app-container .btn-text:active,
+html[data-ui-design="glass"] .app-container .ghost-btn:active {
+   transform: scale(0.97);
+ }
+
+ /* 主题色主按钮只统一圆角（保持实色）—— .primary-btn 交给 shared.css，
+    它和次级按钮同档（控件 8px）。 */
+ html[data-ui-design="glass"] .app-container .btn-text,
+html[data-ui-design="glass"] .app-container .dialog-button {
+   border-radius: var(--ui-radius-btn);
+ }
+
+ /* 窗口控制按钮：圆角 */
+ html[data-ui-design="glass"] .window-button {
+   border-radius: var(--r-2);
+ }
+
+ /* ── 文本自适应：按钮文字不撑破布局，超长省略 ── */
+ html[data-ui-design="glass"] .app-container button,
+html[data-ui-design="glass"] .startup-root button {
+   white-space: nowrap;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   max-width: 100%;
+ }
+
+ html[data-ui-design="glass"] .app-container .item-info,
+html[data-ui-design="glass"] .app-container .startup-setting-info,
+html[data-ui-design="glass"] .app-container .history-info {
+   min-width: 0;
+ }
+
+ /* 有背景时：应用容器全透明，背景图清晰透出；玻璃模糊只加在
+    卡片/控件附近，像一块块玻璃盖在背景上，而不是糊掉整张图。 */
+ html[data-ui-design="glass"] .app-container.has-background {
+   background: transparent;
+ }
+
+ html[data-ui-design="glass"] .app-container.has-background .fanhua-home {
+   background: transparent;
+   animation: none;
+ }
+
+ /* 主页的涡旋装饰在自定义背景下隐藏，背景图是主角 */
+ html[data-ui-design="glass"] .app-container.has-background .vortex-background {
+   display: none;
+ }
+
+ html[data-ui-design="glass"] .drag-region {
+   position: fixed;
+   top: 0;
+   left: 0;
+   right: 0;
+   /* Slim drag strip. A taller region swallowed clicks on anything
+      that scrolled into the top of the window (Windows drag regions
+      consume pointer events) — settings rows like “Delete user
+      profile” became unclickable when they landed in the top 50px.
+      28px keeps window dragging easy while sparing the content. */
+   height: 28px;
+   z-index: 1001;
+   cursor: move;
+   -webkit-app-region: drag;
+   background: transparent;
+ }
+
+ html[data-ui-design="glass"] .floating-window-controls {
+   position: fixed;
+   top: 10px;
+   right: 10px;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   gap: 2px;
+   z-index: 1002;
+   -webkit-app-region: no-drag;
+   /* 窗口控制是一枚浮在台面上的玻璃胶囊 */
+   background-color: var(--glass);
+   -webkit-backdrop-filter: var(--blur-thin);
+   backdrop-filter: var(--blur-thin);
+   border: 1px solid var(--line);
+   border-radius: 999px;
+   padding: 3px;
+   box-shadow: var(--shadow-1);
+ }
+
+ html[data-ui-design="glass"] .window-button {
+   width: 30px;
+   height: 26px;
+   border: none;
+   background: transparent;
+   color: var(--text-color);
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   cursor: pointer;
+   border-radius: 999px;
+   transition: background-color var(--motion-micro) var(--ease-in-out),
+     color var(--motion-micro) var(--ease-in-out);
+   font-size: 14px;
+   -webkit-app-region: no-drag;
+   vertical-align: middle;
+   line-height: 26px;
+ }
+
+ html[data-ui-design="glass"] .window-button:hover {
+   background-color: rgba(var(--ink-rgb), 0.1);
+ }
+
+ html[data-ui-design="glass"] .close-button:hover {
+   background-color: var(--danger) !important;
+   color: #fff !important;
+ }
+
+ html[data-ui-design="glass"] .main-content {
+   flex: 1;
+   display: flex;
+   overflow: hidden;
+   padding: 0;
+   margin-top: 0;
+   box-sizing: border-box;
+  min-height: 0;
+  background: transparent;
+ }
+
+ html[data-ui-design="glass"] .page-content {
+   width: 100%;
+   height: 100%;
+   display: flex;
+   flex-direction: column;
+   overflow: hidden;
+   position: relative;
+   /* 切页期间旧页 absolute 离场时，底色不能是白 */
+   background: transparent;
+ }
+
+ html[data-ui-design="glass"] .page-shell {
+   width: 100%;
+   height: 100%;
+   position: relative;
+   background: transparent;
+ }
+
+
+ @media (max-width: 992px) {
+   html[data-ui-design="glass"] .logo-text {
+     display: none;
+   }
+
+   html[data-ui-design="glass"] .nav-text {
+     font-size: 13px;
+   }
+
+   html[data-ui-design="glass"] .nav-item {
+     padding: 12px 16px;
+   }
+ }
+
+ @media (max-width: 768px) {
+   html[data-ui-design="glass"] .nav-text {
+     display: none;
+   }
+
+   html[data-ui-design="glass"] .nav-item {
+     padding: 12px;
+   }
+
+  /*
+   * 这里原来还给 .main-content / .page-content 各加 16px 内边距。
+   * 「页面卡片离窗边 32px」是旧版式的东西：新版式里页边距只由 --gutter 管
+   * （≤900px 时 20px）。再叠一层内边距会让窄窗下的内容比宽窗更靠里，
+   * 更要命的是把 StageBackdrop 裁在画框里 —— 背景光在框边露出一条硬边。
+   */
+ }
+
+ @media (max-width: 480px) {
+   html[data-ui-design="glass"] .nav-menu {
+     gap: 1px;
+   }
+
+   html[data-ui-design="glass"] .nav-icon {
+     font-size: 16px;
+   }
+
+   html[data-ui-design="glass"] .theme-toggle {
+     padding: 8px;
+   }
+
+   html[data-ui-design="glass"] .toggle-text {
+     display: none;
+   }
+ }
+
+/*
+ * 全局滚动条：细、圆、半透 —— 它是内容的一部分，不是压在玻璃上的一块灰。
+ * 上一版这里引的是 --bg-color / --border-color / --text-secondary / --radius-small，
+ * 这四个令牌在玻璃语言里已经不存在，整条声明被丢掉，于是退回 Chromium 默认滚动条。
+ * 拇指两侧留 3px 透明边（background-clip: content-box），视觉上只有 4px 宽。
+ */
+html[data-ui-design="glass"]::-webkit-scrollbar, html[data-ui-design="glass"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html[data-ui-design="glass"]::-webkit-scrollbar-track, html[data-ui-design="glass"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html[data-ui-design="glass"]::-webkit-scrollbar-thumb, html[data-ui-design="glass"] ::-webkit-scrollbar-thumb {
+  background: rgba(var(--ink-rgb), 0.16);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+  transition: background 0.2s ease;
+}
+
+html[data-ui-design="glass"]::-webkit-scrollbar-thumb:hover, html[data-ui-design="glass"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(var(--ink-rgb), 0.3);
+  background-clip: content-box;
+}
+
+ html[data-ui-design="glass"] button {
+   font-family: inherit;
+   font-size: inherit;
+   color: inherit;
+   background: none;
+   border: none;
+   cursor: pointer;
+   transition: all 0.3s ease;
+ }
+
+ html[data-ui-design="glass"] input,
+html[data-ui-design="glass"] select,
+html[data-ui-design="glass"] textarea {
+   font-family: inherit;
+   font-size: inherit;
+   color: inherit;
+   border: 1px solid var(--border-color);
+   border-radius: var(--radius-small);
+   padding: 10px 14px;
+   background-color: var(--bg-color);
+   transition: all 0.3s ease;
+ }
+
+ html[data-ui-design="glass"] input:focus,
+html[data-ui-design="glass"] select:focus,
+html[data-ui-design="glass"] textarea:focus {
+   outline: none;
+   border-color: var(--primary-color);
+   box-shadow: none;
+ }
+
+
+ html[data-ui-design="glass"] .card {
+   background-color: var(--bg-color);
+   border-radius: var(--radius-medium);
+   border: 1px solid var(--border-color);
+   box-shadow: var(--shadow-light);
+   padding: 24px;
+   margin-bottom: 20px;
+   transition: all 0.3s ease;
+ }
+
+ html[data-ui-design="glass"] .card:hover {
+   box-shadow: var(--shadow-medium);
+   transform: translateY(-2px);
+ }
+
+ @keyframes ui-glass-fadeIn {
+   from {
+     opacity: 0;
+     transform: translateY(10px);
+   }
+   to {
+     opacity: 1;
+     transform: translateY(0);
+   }
+ }
+
+ @keyframes ui-glass-slideIn {
+   from {
+     transform: translateX(-100%);
+   }
+   to {
+     transform: translateX(0);
+   }
+ }
+
+ @keyframes ui-glass-pulse {
+   0% {
+     transform: scale(1);
+   }
+   50% {
+     transform: scale(1.05);
+   }
+   100% {
+     transform: scale(1);
+   }
+ }
+
+ @keyframes ui-glass-floatUp {
+   0% {
+     opacity: 0;
+     transform: translateY(20px) scale(0.95);
+   }
+   50% {
+     transform: translateY(-5px) scale(1.02);
+   }
+   100% {
+     opacity: 1;
+     transform: translateY(0) scale(1);
+   }
+ }
+
+ @keyframes ui-glass-ripple {
+   0% {
+     transform: scale(0);
+     opacity: 1;
+   }
+   100% {
+     transform: scale(4);
+     opacity: 0;
+   }
+ }
+
+ html[data-ui-design="glass"] .fadeIn {
+   animation: ui-glass-fadeIn 0.5s ease-out;
+ }
+
+ html[data-ui-design="glass"] .slideIn {
+   animation: ui-glass-slideIn 0.3s ease-out;
+ }
+
+ html[data-ui-design="glass"] .pulse {
+   animation: ui-glass-pulse 1.5s infinite;
+ }
+
+ html[data-ui-design="glass"] .fade-enter-active,
+html[data-ui-design="glass"] .fade-leave-active {
+   transition: opacity 0.5s ease-in-out;
+   position: relative;
+   top: 0;
+   left: 0;
+   width: 100%;
+   height: 100%;
+ }
+
+ html[data-ui-design="glass"] .fade-enter-from {
+   opacity: 0;
+ }
+
+ html[data-ui-design="glass"] .fade-leave-to {
+   opacity: 0;
+ }
+
+ /* 页面切换：交叉淡入淡出（非 out-in），避免中间空窗。
+   退场加 blur + 轻微缩小，快速连点时旧页不会「还清晰地叠在下面」。
+   进场也从轻微模糊收束到清晰，两页交叠时读感更像景深过渡。 */
+ html[data-ui-design="glass"] .fade-scale-enter-active {
+   transition:
+     opacity var(--motion-page-enter) var(--ease-out),
+     filter var(--motion-page-enter) var(--ease-out);
+   position: absolute;
+   top: 0;
+   left: 0;
+   width: 100%;
+   height: 100%;
+   z-index: 2;
+   will-change: opacity, filter;
+ }
+
+ html[data-ui-design="glass"] .fade-scale-leave-active {
+   transition:
+     opacity var(--motion-page-leave) var(--ease-in),
+     filter var(--motion-page-blur-ms, 160ms) var(--ease-in);
+   position: absolute;
+   top: 0;
+   left: 0;
+   width: 100%;
+   height: 100%;
+   z-index: 1;
+   pointer-events: none;
+   will-change: opacity, filter;
+   isolation: isolate;
+ }
+
+ html[data-ui-design="glass"] .fade-scale-enter-from {
+   opacity: 0;
+   filter: blur(4px);
+ }
+
+ html[data-ui-design="glass"] .fade-scale-enter-to {
+   opacity: 1;
+   filter: blur(0);
+ }
+
+ html[data-ui-design="glass"] .fade-scale-leave-from {
+   opacity: 1;
+   filter: blur(0);
+ }
+
+ /* 不做 scale：离场缩小会露出 body 底色，形成「收缩白边」 */
+ html[data-ui-design="glass"] .fade-scale-leave-to {
+   opacity: 0;
+   filter: blur(var(--motion-page-blur));
+ }
+
+  /*
+  * Page-entry stagger —— 页面内容的「落位」动画。
+  *
+  * 这里动的是页面根的直接子元素，不是页面根自己。
+  * 原因：给 .page-shell 加 transform / translate 会让它成为包含块，
+  * 内部 position:fixed 的极光、光斑就不再相对视口定位，窗口左侧会露出白边。
+  * 动子元素没有这个问题 —— fixed 元素自身被 translate 时仍相对视口定位。
+  *
+  * 首页的块（.hm-block）也排除：首页有自己的入场编排（见 HomePage 的 bootPhase），
+ * 那条规则特异度只有 (0,3,0)，会被这里 (0,6,0) 的 animation 直接盖掉 ——
+ * 表现为「四角没有先后、一起冒出来」。用统一类名排除是最省事也最不容易漏的做法。
+  */
+ html[data-ui-design="glass"] .page-shell { --nav-dir: 1; }
+ html[data-ui-design="glass"] .page-shell[data-nav-dir="back"] { --nav-dir: -1; }
+
+ html[data-ui-design="glass"] .page-shell > * > *:not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block):not(.stage-bg) {
+   animation: ui-glass-stagger-rise var(--motion-stagger-dur) var(--ease-out) backwards;
+   animation-delay: calc(
+     var(--motion-stagger-base) + var(--stagger-i, 0) * var(--motion-stagger-step)
+   );
+ }
+
+ html[data-ui-design="glass"] .page-shell > * > *:nth-child(1):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block):not(.stage-bg) { --stagger-i: 0; }
+ html[data-ui-design="glass"] .page-shell > * > *:nth-child(2):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block):not(.stage-bg) { --stagger-i: 1; }
+ html[data-ui-design="glass"] .page-shell > * > *:nth-child(3):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block):not(.stage-bg) { --stagger-i: 2; }
+ html[data-ui-design="glass"] .page-shell > * > *:nth-child(4):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block):not(.stage-bg) { --stagger-i: 3; }
+ html[data-ui-design="glass"] .page-shell > * > *:nth-child(5):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block):not(.stage-bg) { --stagger-i: 4; }
+ html[data-ui-design="glass"] .page-shell > * > *:nth-child(6):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block):not(.stage-bg) { --stagger-i: 5; }
+ html[data-ui-design="glass"] .page-shell > * > *:nth-child(7):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block):not(.stage-bg) { --stagger-i: 6; }
+ html[data-ui-design="glass"] .page-shell > * > *:nth-child(8):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block):not(.stage-bg) { --stagger-i: 7; }
+ html[data-ui-design="glass"] .page-shell > * > *:nth-child(9):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block):not(.stage-bg) { --stagger-i: 8; }
+ html[data-ui-design="glass"] .page-shell > * > *:nth-child(10):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block):not(.stage-bg) { --stagger-i: 9; }
+
+ html[data-ui-design="glass"] .page-shell[data-anim-speed="slow"] {
+   --motion-stagger-dur: 620ms;
+   --motion-stagger-step: 62ms;
+   --motion-stagger-base: 30ms;
+   --motion-page-rise: 30px;
+   --motion-page-leave: 360ms;
+   --motion-page-enter: 340ms;
+   --motion-page-blur-ms: 200ms;
+ }
+
+ html[data-ui-design="glass"] .page-shell[data-anim-speed="fast"] {
+   --motion-stagger-dur: 320ms;
+   --motion-stagger-step: 26ms;
+   --motion-stagger-base: 0ms;
+   --motion-page-rise: 14px;
+   --motion-page-leave: 200ms;
+   --motion-page-enter: 180ms;
+   --motion-page-blur-ms: 100ms;
+ }
+
+ @keyframes ui-glass-stagger-rise {
+   /* 用 translate 独立属性而不是 transform：
+      它与 transform 组合而不是覆盖，将来若有元素自带 transform 也不会打架。 */
+   from {
+     opacity: 0;
+     translate: 0 calc(var(--nav-dir, 1) * var(--motion-page-rise, 22px));
+   }
+   to {
+     opacity: 1;
+     translate: 0 0;
+   }
+ }
+
+ html[data-ui-design="glass"] .slide-enter-active,
+html[data-ui-design="glass"] .slide-leave-active {
+   transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+   position: absolute;
+   top: 0;
+   left: 0;
+   width: 100%;
+   height: 100%;
+ }
+
+ html[data-ui-design="glass"] .slide-enter-active {
+   z-index: 2;
+ }
+
+ html[data-ui-design="glass"] .slide-leave-active {
+   z-index: 1;
+ }
+
+ html[data-ui-design="glass"] .slide-enter-from {
+   opacity: 0;
+   transform: translateX(100px);
+ }
+
+ html[data-ui-design="glass"] .slide-leave-to {
+   opacity: 0;
+   transform: translateX(-100px);
+ }
+
+ html[data-ui-design="glass"] .slide-enter-to {
+   opacity: 1;
+   transform: translateX(0);
+ }
+
+ html[data-ui-design="glass"] .slide-leave-from {
+   opacity: 1;
+   transform: translateX(0);
+ }
+
+ html[data-ui-design="glass"] .page-turn-enter-active,
+html[data-ui-design="glass"] .page-turn-leave-active {
+   transition: all 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+   position: absolute;
+   top: 0;
+   left: 0;
+   width: 100%;
+   height: 100%;
+   backface-visibility: hidden;
+ }
+
+ html[data-ui-design="glass"] .page-turn-enter-active {
+   z-index: 2;
+ }
+
+ html[data-ui-design="glass"] .page-turn-leave-active {
+   z-index: 1;
+ }
+
+ html[data-ui-design="glass"] .page-turn-enter-from {
+   opacity: 0;
+   transform: rotateY(-90deg) translateZ(100px);
+ }
+
+ html[data-ui-design="glass"] .page-turn-leave-to {
+   opacity: 0;
+   transform: rotateY(90deg) translateZ(-100px);
+ }
+
+ html[data-ui-design="glass"] .page-turn-enter-to {
+   opacity: 1;
+   transform: rotateY(0deg) translateZ(0);
+ }
+
+ html[data-ui-design="glass"] .page-turn-leave-from {
+   opacity: 1;
+   transform: rotateY(0deg) translateZ(0);
+ }
+
+ html[data-ui-design="glass"] .float-ripple-btn {
+   position: relative;
+   overflow: hidden;
+   transition: transform var(--motion-micro) var(--ease-in-out),
+     box-shadow var(--motion-micro) var(--ease-in-out);
+ }
+
+ html[data-ui-design="glass"] .float-ripple-btn:hover {
+   transform: translateY(-1px);
+   box-shadow: none;
+ }
+
+ html[data-ui-design="glass"] .float-ripple-btn:active {
+   transform: translateY(0);
+ }
+
+ html[data-ui-design="glass"] .float-ripple-btn::after {
+   content: '';
+   position: absolute;
+   top: 50%;
+   left: 50%;
+   width: 5px;
+   height: 5px;
+   background: var(--panel-2);
+   opacity: 0;
+   border-radius: 100%;
+   transform: scale(1, 1) translate(-50%, -50%);
+   transform-origin: 50% 50%;
+ }
+
+ html[data-ui-design="glass"] .float-ripple-btn:focus:not(:active)::after {
+   animation: ui-glass-ripple 1s ease-out;
+ }
+
+ html[data-ui-design="glass"] .float-ripple-btn:focus {
+   outline: none;
+ }
+
+ html[data-ui-design="glass"] .loading {
+   display: inline-block;
+   width: 20px;
+   height: 20px;
+   border: 2px solid var(--border-color);
+   border-top: 2px solid var(--primary-color);
+   border-radius: var(--radius-full);
+   animation: ui-glass-spin 1s linear infinite;
+ }
+
+ @keyframes ui-glass-spin {
+   0% { transform: rotate(0deg); }
+   100% { transform: rotate(360deg); }
+ }
+
+ html[data-ui-design="glass"] .tooltip {
+   position: relative;
+   cursor: help;
+ }
+
+ html[data-ui-design="glass"] .tooltip::after {
+   content: attr(data-tooltip);
+   position: absolute;
+   bottom: 125%;
+   left: 50%;
+   transform: translateX(-50%);
+   background-color: rgba(var(--ink-rgb), 0.8);
+   color: white;
+   padding: 6px 10px;
+   border-radius: var(--radius-small);
+   font-size: 12px;
+   white-space: nowrap;
+   opacity: 0;
+   visibility: hidden;
+   transition: all 0.3s ease;
+   z-index: 1000;
+ }
+
+ html[data-ui-design="glass"] .tooltip:hover::after {
+   opacity: 1;
+   visibility: visible;
+ }
+
+ @media (max-width: 768px) {
+   html[data-ui-design="glass"] {
+     font-size: 14px;
+   }
+ }
+
+ @media (max-width: 480px) {
+   html[data-ui-design="glass"] {
+     font-size: 13px;
+   }
+ }
+ /* ── Update toast ────────────────────────────── */
+html[data-ui-design="glass"] .toast-container {
+  position: fixed; bottom: 24px; right: 24px; z-index: 3000;
+}
+html[data-ui-design="glass"] .toast-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; border-radius: var(--r-3);
+  background: var(--glass-thick);
+  -webkit-backdrop-filter: var(--blur-thick);
+  backdrop-filter: var(--blur-thick);
+  box-shadow: var(--shadow-3), inset 0 1px 0 var(--glass-edge);
+  border: 1px solid var(--line);
+  cursor: pointer; max-width: 380px;
+  transition: translate 0.16s ease;
+}
+html[data-ui-design="glass"] .toast-card:hover {
+  translate: 0 -2px;
+}
+html[data-ui-design="glass"] .toast-icon {
+  width: 30px; height: 30px; border-radius: 999px;
+  background: rgba(var(--ink-rgb), 0.06);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px; flex-shrink: 0;
+}
+html[data-ui-design="glass"] .toast-safe .toast-icon { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+html[data-ui-design="glass"] .toast-optional .toast-icon { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+html[data-ui-design="glass"] .toast-success .toast-icon { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+html[data-ui-design="glass"] .toast-success { cursor: default; }
+html[data-ui-design="glass"] .toast-success:hover { translate: none; }
+html[data-ui-design="glass"] .toast-text { flex: 1; min-width: 0; }
+html[data-ui-design="glass"] .toast-title { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+html[data-ui-design="glass"] .toast-desc { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+html[data-ui-design="glass"] .toast-close {
+  width: 24px; height: 24px; border-radius: 999px;
+  border: none; background: rgba(var(--ink-rgb), 0.06); color: var(--ink-3); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; flex-shrink: 0; transition: background 0.14s ease, color 0.14s ease;
+}
+html[data-ui-design="glass"] .toast-close:hover { background: rgba(var(--ink-rgb), 0.12); color: var(--ink); }
+
+html[data-ui-design="glass"] .toast-slide-enter-active {
+  transition:
+    opacity var(--motion-toast-enter) var(--ease-out),
+    transform var(--motion-toast-enter) var(--ease-out);
+}
+html[data-ui-design="glass"] .toast-slide-leave-active {
+  transition:
+    opacity var(--motion-toast-leave) var(--ease-in),
+    transform var(--motion-toast-leave) var(--ease-in);
+}
+html[data-ui-design="glass"] .toast-slide-enter-from {
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+}
+html[data-ui-design="glass"] .toast-slide-leave-to {
+  opacity: 0;
+  transform: translateY(4px) scale(0.98);
+}
+
+/* ── Conversion-in-progress guard dialog ────────────── */
+/* OOBE 覆盖层的淡入淡出（工厂重置 → 首次启动引导的过渡） */
+html[data-ui-design="glass"] .oobe-fade-enter-active {
+  transition: opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-ui-design="glass"] .oobe-fade-leave-active {
+  transition: opacity 0.35s ease;
+}
+html[data-ui-design="glass"] .oobe-fade-enter-from,
+html[data-ui-design="glass"] .oobe-fade-leave-to {
+  opacity: 0;
+}
+
+html[data-ui-design="glass"] .conv-guard-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(var(--scrim-rgb), 0.28);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+
+html[data-ui-design="glass"] .conv-guard {
+  background: var(--glass-thick);
+  -webkit-backdrop-filter: var(--blur-thick);
+  backdrop-filter: var(--blur-thick);
+  border: 1px solid var(--line);
+  border-radius: var(--r-4);
+  padding: 22px;
+  width: 400px;
+  box-shadow: var(--shadow-3), inset 0 1px 0 var(--glass-edge);
+}
+
+html[data-ui-design="glass"] .conv-guard-header h3 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0;
+}
+
+html[data-ui-design="glass"] .conv-guard-body {
+  margin: 14px 0 18px;
+}
+
+html[data-ui-design="glass"] .conv-guard-body p {
+  font-size: 13px;
+  color: var(--ink-3);
+  margin: 0;
+  line-height: 1.65;
+}
+
+html[data-ui-design="glass"] .conv-guard-footer {
+  display: flex;
+  gap: 10px;
+}
+
+html[data-ui-design="glass"] .conv-guard-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--r-2);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, scale 0.12s ease;
+}
+
+html[data-ui-design="glass"] .conv-guard-btn.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.1),
+    0 4px 14px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+html[data-ui-design="glass"] .conv-guard-btn.primary:hover {
+  filter: brightness(1.06);
+}
+
+html[data-ui-design="glass"] .conv-guard-btn.primary:active {
+  scale: 0.97;
+}
+
+html[data-ui-design="glass"] .conv-guard-btn.secondary {
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--ink);
+}
+
+html[data-ui-design="glass"] .conv-guard-btn.secondary:hover {
+  background: rgba(var(--ink-rgb), 0.1);
+}
+
+/* 弹层：遮罩只做透明度，面板单独软缩放。
+   整层 scale 会把半透明遮罩一起“呼吸”，衔接发飘。 */
+html[data-ui-design="glass"] .dialog-pop-enter-active {
+  transition: opacity var(--motion-dialog-enter) var(--ease-out);
+}
+html[data-ui-design="glass"] .dialog-pop-leave-active {
+  transition: opacity var(--motion-dialog-leave) var(--ease-in);
+  pointer-events: none;
+}
+html[data-ui-design="glass"] .dialog-pop-enter-from,
+html[data-ui-design="glass"] .dialog-pop-leave-to {
+  opacity: 0;
+}
+html[data-ui-design="glass"] .dialog-pop-enter-active .dialog-content,
+html[data-ui-design="glass"] .dialog-pop-enter-active .conv-guard {
+  transition: transform var(--motion-dialog-enter) var(--ease-out);
+}
+html[data-ui-design="glass"] .dialog-pop-enter-from .dialog-content,
+html[data-ui-design="glass"] .dialog-pop-enter-from .conv-guard {
+  transform: scale(0.92) translateY(14px);
+}
+html[data-ui-design="glass"] .dialog-pop-enter-to .dialog-content,
+html[data-ui-design="glass"] .dialog-pop-enter-to .conv-guard {
+  transform: none;
+}
+html[data-ui-design="glass"] .dialog-pop-leave-active .dialog-content,
+html[data-ui-design="glass"] .dialog-pop-leave-active .conv-guard {
+  transition: transform var(--motion-dialog-leave) var(--ease-in);
+}
+html[data-ui-design="glass"] .dialog-pop-leave-to .dialog-content,
+html[data-ui-design="glass"] .dialog-pop-leave-to .conv-guard {
+  transform: scale(0.98);
+}
+
+/* 小快捷弹窗 */
+html[data-ui-design="glass"] .dialog-pop-quick-enter-active {
+  transition: opacity var(--motion-dialog-quick-enter) var(--ease-out);
+}
+html[data-ui-design="glass"] .dialog-pop-quick-leave-active {
+  transition: opacity var(--motion-dialog-quick-leave) var(--ease-in);
+  pointer-events: none;
+}
+html[data-ui-design="glass"] .dialog-pop-quick-enter-from,
+html[data-ui-design="glass"] .dialog-pop-quick-leave-to {
+  opacity: 0;
+}
+html[data-ui-design="glass"] .dialog-pop-quick-enter-active .dialog-content,
+html[data-ui-design="glass"] .dialog-pop-quick-enter-active .conv-guard {
+  transition: transform var(--motion-dialog-quick-enter) var(--ease-out);
+}
+html[data-ui-design="glass"] .dialog-pop-quick-enter-from .dialog-content,
+html[data-ui-design="glass"] .dialog-pop-quick-enter-from .conv-guard {
+  transform: scale(0.97) translateY(4px);
+}
+html[data-ui-design="glass"] .dialog-pop-quick-enter-to .dialog-content,
+html[data-ui-design="glass"] .dialog-pop-quick-enter-to .conv-guard {
+  transform: none;
+}
+html[data-ui-design="glass"] .dialog-pop-quick-leave-active .dialog-content,
+html[data-ui-design="glass"] .dialog-pop-quick-leave-active .conv-guard {
+  transition: transform var(--motion-dialog-quick-leave) var(--ease-in);
+}
+html[data-ui-design="glass"] .dialog-pop-quick-leave-to .dialog-content,
+html[data-ui-design="glass"] .dialog-pop-quick-leave-to .conv-guard {
+  transform: scale(0.99);
+}
+
+/* 版本选择器等：遮罩淡入淡出，面板由侧栏钩子单独驱动。 */
+html[data-ui-design="glass"] .dialog-pop-fast-enter-active {
+  transition: opacity 200ms var(--ease-out);
+}
+html[data-ui-design="glass"] .dialog-pop-fast-leave-active {
+  transition: opacity 240ms var(--ease-in);
+  pointer-events: none;
+}
+html[data-ui-design="glass"] .dialog-pop-fast-enter-from,
+html[data-ui-design="glass"] .dialog-pop-fast-leave-to {
+  opacity: 0;
+}
+
+/* OverlayPage header status toast: soft drop from the top. */
+html[data-ui-design="glass"] .header-status-toast-enter-active {
+  transition:
+    opacity var(--motion-toast-enter) var(--ease-out),
+    transform var(--motion-toast-enter) var(--ease-out);
+}
+html[data-ui-design="glass"] .header-status-toast-leave-active {
+  transition:
+    opacity var(--motion-toast-leave) var(--ease-in),
+    transform var(--motion-toast-leave) var(--ease-in);
+}
+html[data-ui-design="glass"] .header-status-toast-enter-from {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+html[data-ui-design="glass"] .header-status-toast-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+/* ConversionPage version-picker sidebar overlay:
+   进出场与侧栏面板时长对齐，避免遮罩先走/后走造成的断层。 */
+html[data-ui-design="glass"] .sidebar-overlay-fade-enter-active {
+  transition: opacity 200ms var(--ease-out);
+}
+html[data-ui-design="glass"] .sidebar-overlay-fade-leave-active {
+  transition: opacity 240ms var(--ease-in);
+  pointer-events: none;
+}
+html[data-ui-design="glass"] .sidebar-overlay-fade-enter-from,
+html[data-ui-design="glass"] .sidebar-overlay-fade-leave-to {
+  opacity: 0;
+}

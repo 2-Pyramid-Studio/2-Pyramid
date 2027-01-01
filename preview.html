@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+  <!--
+    ══ 界面风格预览页（仅 dev，勿随应用发布）══
+
+    index.html 依赖 Tauri IPC：拿不到配置就会掉进首次引导（OOBE），页面也拿不到
+    任何数据。这里在 main.ts 之前伪造一层 `window.__TAURI_INTERNALS__`，让整套界面
+    能在普通浏览器里渲染出来，方便对照经典纸墨与雾面玻璃两套设计。
+
+    用法：npm run dev 后打开 /preview.html
+      · ?design=glass   以雾面玻璃打开（?design=classic 强制经典纸墨）
+      · ?theme=dark     强制深色（等价于 index.html 里那份首帧缓存脚本）
+      · ?oobe=1         从头看首次引导：先在第 00 步斜切选择经典纸墨 / 雾面玻璃，点击左或右进入 01–05
+      · 其余页面从首页目录或设置 → 外观里切换 —— src 不读任何 ?page= 参数
+
+    切到「设置 → 外观 → 界面风格」可现场切换两套设计；刷新页面后参数仍会生效。
+  -->
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>2-Pyramid · 界面风格预览</title>
+  </head>
+
+  <body>
+    <div id="app"></div>
+    <!--
+      空壳加载页：App 靠 #boot-screen 的存在来推进 bootPhase（没有它首页会一直停在
+      隐藏态）。真正的加载屏在 index.html 里看，这里只要它存在、随即被移除。
+    -->
+    <div id="boot-screen" hidden></div>
+
+    <script>
+      (function () {
+        /* ── 首帧定界面风格：?design= 优先，其次缓存，缺省 classic ── */
+        var q = new URLSearchParams(location.search);
+        var requestedDesign = q.get('design');
+        if (requestedDesign !== 'glass' && requestedDesign !== 'classic') requestedDesign = null;
+        var design = requestedDesign || 'classic';
+        try {
+          if (requestedDesign) localStorage.setItem('uiDesign', requestedDesign);
+          else if (localStorage.getItem('uiDesign') === 'glass') design = 'glass';
+        } catch (e) {}
+        document.documentElement.setAttribute('data-ui-design', design);
+
+        /* ── 首帧定主题（与 index.html 同一份逻辑）── */
+        try {
+          var saved = q.get('theme') || localStorage.getItem('themeMode');
+          var dark =
+            saved === 'dark' ||
+            (saved !== 'light' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+          if (q.get('theme')) localStorage.setItem('themeMode', q.get('theme'));
+        } catch (e) {}
+
+        /* ── IPC 桩 ────────────────────────────────────────────── */
+        var seq = 1;
+        var config = {
+          initialized: true,
+          user_name: 'Admin',
+          theme_mode: localStorage.getItem('themeMode') || 'light',
+          palette: { theme_color: '' },
+          ui_style: 'glass',
+          ui_design: design,
+          notification_enabled: true,
+          notification_mode: 'app',
+          toast_duration_ms: 4000,
+          source_handling: 'ask',
+          open_output_after_convert: true,
+          auto_check_update: false,
+          performanceMode: 'balanced',
+          logRedaction: true,
+          outputFormat: 'zip',
+        };
+
+        function merge(target, patch) {
+          Object.keys(patch || {}).forEach(function (k) {
+            var v = patch[k];
+            if (v && typeof v === 'object' && !Array.isArray(v)) {
+              target[k] = Object.assign({}, target[k], v);
+            } else {
+              target[k] = v;
+            }
+          });
+        }
+
+        var table = {
+          get_config: function () {
+            /* 预览用：?oobe=1 走首次引导（App 只看 initialized 这一个字段） */
+            if (new URLSearchParams(location.search).get('oobe') === '1') {
+              return Object.assign({}, config, { initialized: false });
+            }
+            return config;
+          },
+          update_config: function (args) {
+            merge(config, args && args.patch);
+            /* 前端写的是 camelCase（uiDesign），预览配置用 snake_case 存 */
+            if (args && args.patch && args.patch.uiDesign) config.ui_design = args.patch.uiDesign;
+            return null;
+          },
+          get_app_info: function () {
+            return {
+              version: '2.208.0',
+              build: '22080',
+              full: '2.208.0+22080',
+              isDev: true,
+              channel: 'stable',
+            };
+          },
+          get_dev_mode: function () {
+            return false;
+          },
+          is_action_monitor: function () {
+            return false;
+          },
+          is_conversion_running: function () {
+            return false;
+          },
+          action_monitor_status: function () {
+            return { enabled: false, frames: 0 };
+          },
+          get_overlay_projects: function () {
+            /* 预览用：两条假项目，好看到列表与编辑器 */
+            return [
+              {
+                id: 'p1',
+                name: 'Faithful 覆盖包',
+                parentPackPath: 'D:\\Packs\\Faithful-1.21',
+                updatedAt: Date.now() - 3600 * 1000,
+              },
+              {
+                id: 'p2',
+                name: 'Dokucraft 视觉增强',
+                parentPackPath: '',
+                updatedAt: Date.now() - 26 * 3600 * 1000,
+              },
+            ];
+          },
+          get_overlay_json: function () {
+            /* 预览用：三个自定义对话框都读这份 overlay.json */
+            return {
+              big_item: {
+                elytra: { type: 'zoom_in', handheld_scale: '2x', dropped_scale: '1x' },
+                trident: { type: 'zoom_in', handheld_scale: '3x', dropped_scale: '2x' },
+              },
+              small_item: {
+                shield: { type: 'zoom_out', should_shrink: true },
+              },
+              no_shadow: false,
+              custom_glint: true,
+              outline_type: 'default',
+              core_outline: { color: { r: 1, g: 1, b: 1, a: 1 }, thickness: 2 },
+              custom_names: {
+                'item.minecraft.diamond_sword': '钻石长剑',
+              },
+            };
+          },
+          get_overlay_lang: function () {
+            return 'zh_cn';
+          },
+          read_lang_file: function () {
+            return {
+              'item.minecraft.diamond_sword': '钻石剑',
+              'item.minecraft.diamond': '钻石',
+              'item.minecraft.netherite_ingot': '下界合金锭',
+              'block.minecraft.stone': '石头',
+              'block.minecraft.deepslate': '深板岩',
+              'entity.minecraft.creeper': '苦力怕',
+              'entity.minecraft.ender_dragon': '末影龙',
+            };
+          },
+          fs_locations: function () {
+            return [];
+          },
+          get_update_channel: function () {
+            return 'stable';
+          },
+        };
+
+        /* Tauri v2 的 event API 卸载监听时读这个全局；不伪造会在切页时抛错 */
+        window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+          unregisterListener: function () {},
+        };
+
+        window.__TAURI_INTERNALS__ = {
+          metadata: {
+            currentWindow: { label: 'main' },
+            currentWebview: { label: 'main', windowLabel: 'main' },
+          },
+          transformCallback: function (cb) {
+            var id = seq++;
+            window['_' + id] = cb;
+            return id;
+          },
+          convertFileSrc: function (p) {
+            return p;
+          },
+          invoke: function (cmd, args) {
+            if (table[cmd]) return Promise.resolve(table[cmd](args));
+            /* 预览用：假装用户在系统对话框里挑了东西，好看到「已导入」之后的几步 */
+            if (cmd === 'plugin:dialog|open') {
+              var opts = (args && args.options) || {};
+              var list = opts.directory
+                ? ['D:\\Packs\\MyResourcePack']
+                : ['D:\\Packs\\Faithful-1.21.zip', 'D:\\Packs\\Dokucraft-1.20.mcpack'];
+              return Promise.resolve(opts.multiple ? list : list[0]);
+            }
+            if (cmd === 'plugin:dialog|save') return Promise.resolve('D:\\Packs\\output.zip');
+            if (cmd.indexOf('plugin:') === 0) return Promise.resolve(null);
+            console.warn('[ipc-stub] 未伪造的命令：', cmd, args);
+            return Promise.resolve(null);
+          },
+        };
+
+        /* 预览参数：?design= / ?theme= / ?oobe=，都直接读 location.search */
+      })();
+    </script>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

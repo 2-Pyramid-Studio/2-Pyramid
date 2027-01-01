@@ -6,7 +6,8 @@
 
 - [architecture.md](./architecture.md) — 转换核心 A-ROM 的对象模型、调度与任务派发
 - [fastpack-benchmark.md](./fastpack-benchmark.md) — 2-Pyramid CLI vs Fast-Pack CLI 的黑盒基准方法与记录要求
-- [design-style.md](./design-style.md) — 界面与视觉风格：品牌、颜色、排版、外壳与组件语言
+- [design-style.md](./design-style.md) — 界面与视觉风格 · 经典纸墨（默认）：品牌、颜色、排版、外壳与组件语言
+- [design-style-glass.md](./design-style-glass.md) — 界面与视觉风格 · 雾面玻璃（可选）：玻璃材质、Apple 式圆角与灰阶、交叉淡化转场与组件变体
 - [motion-design.md](./motion-design.md) — 动效设计：令牌、启动 / 页面 / 主题 / 弹层时序与减少动效
 - [dialog-spec.md](./dialog-spec.md) — 内嵌对话框与侧栏的组件级规格（旧版快照）
 - [item-model-definitions-1.21.4.md](./item-model-definitions-1.21.4.md) — 1.21.4+ 物品模型定义的格式参考

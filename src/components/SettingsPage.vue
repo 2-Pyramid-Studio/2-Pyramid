@@ -72,6 +72,22 @@
       <section class="settings-group" v-if="shouldShowGroup('global') && inCategory('global')">
         <h3 class="group-title">{{ t('settings.groups.global') }}</h3>
 
+          <!-- 界面风格（整套视觉语言）：经典纸墨 / 雾面玻璃，与下面的控件样式（材质）正交 -->
+          <div class="setting-item" v-if="shouldShowItem('uiDesign')">
+            <div class="item-icon">
+              <i class="ri-layout-4-line" aria-hidden="true"></i>
+            </div>
+            <div class="item-info">
+              <div class="label">{{ t('settings.uiDesign.label') }}</div>
+              <div class="desc">{{ t('settings.uiDesign.desc') }}</div>
+            </div>
+            <div class="item-action">
+              <div class="segmented">
+                <button class="seg-btn" :class="{ active: design === 'classic' }" @click="setUiDesign('classic')">{{ t('settings.uiDesign.classic') }}</button>
+                <button class="seg-btn" :class="{ active: design === 'glass' }" @click="setUiDesign('glass')">{{ t('settings.uiDesign.glass') }}</button>
+              </div>
+            </div>
+          </div>
           <!--
             实验功能：应用内文件浏览器。
             默认关闭 —— 它没有安全性与可用性保证（能指向网络驱动器、超长路径，
@@ -729,6 +745,7 @@ import { useUpdater } from '../composables/useUpdater';
 import { useNotification, type NotificationMode } from '../composables/useNotification';
 import { useLanguage } from '../composables/useLanguage';
 import { useAppInfo } from '../composables/useAppInfo';
+import { useDesign } from '../composables/useDesign';
 import AuthorsDialog from './AuthorsDialog.vue';
 import LegalSidebar from './LegalSidebar.vue';
 import VersionInfoDialog from './VersionInfoDialog.vue';
@@ -746,6 +763,7 @@ import Workbench, { type WorkbenchStep } from './shell/Workbench.vue';
 import StageBackdrop from './shell/StageBackdrop.vue';
 const { t } = useI18n()
 const { locale, setLanguage } = useLanguage()
+const { design, setUiDesign } = useDesign()
 
 const props = defineProps<{
   devMode?: boolean;
@@ -1024,6 +1042,7 @@ const settingItems = [
   { id: 'userName', group: 'personal', label: t('settings.userName.label'), desc: t('settings.userName.desc', { name: localUserName.value || '—' }) },
   { id: 'theme', group: 'global', label: t('settings.theme.label'), desc: t('settings.theme.searchDesc') },
   { id: 'background', group: 'global', label: t('settings.background.label'), desc: t('settings.background.desc') },
+  { id: 'uiDesign', group: 'global', label: t('settings.uiDesign.label'), desc: t('settings.uiDesign.searchDesc') },
   { id: 'uiStyle', group: 'global', label: t('settings.uiStyle.label'), desc: t('settings.uiStyle.desc') },
   { id: 'inAppPicker', group: 'global', label: t('settings.inAppPicker.label'), desc: t('settings.inAppPicker.desc') },
   { id: 'outputMode', group: 'convert', label: t('settings.outputMode.label'), desc: t('settings.outputMode.desc') },
