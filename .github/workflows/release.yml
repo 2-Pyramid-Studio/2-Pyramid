@@ -131,7 +131,14 @@ jobs:
           # --skip-msix：MSIX 需要 Windows SDK 的 makeappx，且由商店侧签名，签名材料不该上运行器；
           # 远程只出 EXE，MSIX 在本地用同一条流水线打（不加 --skip-msix）。
           # 不加 --bump：BUILD 取自仓库里提交的值（构建只读不写），CI 的 EXE 与本地 MSIX 编号才一致。
-          python tools/build_release.py --skip-msix
+          # 渠道前缀决定构建参数：Beta-* 必须走 --beta，产出
+          # 2-Pyramid-Installer-{version}-beta.{BUILD}.exe（独立注册表与标识，可与正式版并存）；
+          # Stable-* / Safe-* 继续构建正式通道安装包。
+          if ('${{ steps.meta.outputs.is_beta }}' -eq 'true') {
+            python tools/build_release.py --skip-msix --beta
+          } else {
+            python tools/build_release.py --skip-msix
+          }
           if ($LASTEXITCODE -ne 0) { throw "构建失败（exit $LASTEXITCODE）" }
         env:
           CI: true
