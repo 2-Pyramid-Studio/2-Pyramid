@@ -33,6 +33,12 @@
   },
   "home": {
     "enter": "ENTER",
+    "indexLabel": "Modules",
+    "pickTitle": "Choose a tool",
+    "pickHint": "Click any card to enter",
+    "intro1": "Convert between versions, from the classic era to the latest",
+    "intro2": "Import several packs at once",
+    "intro3": "Optional alpha fix and content generation",
     "prevModule": "Previous module",
     "nextModule": "Next module",
     "navConvert": "Convert",
@@ -251,6 +257,13 @@
       "searchDesc": "Translucency of cards and controls",
       "glass": "Glass",
       "frosted": "Frosted"
+    },
+    "uiDesign": {
+      "label": "Interface Style",
+      "desc": "Choose the visual language for the whole interface. Applies immediately.",
+      "searchDesc": "Paper & Ink / Frosted Glass",
+      "classic": "Paper & Ink",
+      "glass": "Frosted Glass"
     },
     "outputMode": {
       "label": "Output Directory Strategy",

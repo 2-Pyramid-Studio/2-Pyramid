@@ -33,6 +33,12 @@
   },
   "home": {
     "enter": "进入",
+    "indexLabel": "功能目录",
+    "pickTitle": "选择一个功能",
+    "pickHint": "点任意一张卡片进入",
+    "intro1": "多版本互转，从经典时代到最新版本",
+    "intro2": "一次可以导入多个资源包",
+    "intro3": "按需开启图层修复与内容生成",
     "prevModule": "上一个功能",
     "nextModule": "下一个功能",
     "navConvert": "资源包转换",
@@ -251,6 +257,13 @@
       "searchDesc": "卡片与控件的透光质感",
       "glass": "玻璃",
       "frosted": "磨砂"
+    },
+    "uiDesign": {
+      "label": "界面风格",
+      "desc": "选择整套界面的视觉语言，立即生效",
+      "searchDesc": "经典纸墨 / 雾面玻璃",
+      "classic": "经典纸墨",
+      "glass": "雾面玻璃"
     },
     "outputMode": {
       "label": "输出目录策略",

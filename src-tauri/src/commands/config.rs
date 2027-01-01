@@ -45,6 +45,11 @@ pub struct AppConfig {
     /// UI surface style: "glass" (translucent + blur) or "frosted"
     /// (opaque matte).
     pub ui_style: Option<String>,
+    /// 界面视觉风格："classic"（经典纸墨，默认）或 "glass"（雾面玻璃）。
+    ///
+    /// 与 `ui_style`（控件表面的玻璃 / 磨砂）正交：这个字段决定整套界面的
+    /// 布局、字体、圆角、投影与控件骨架。缺失时按 classic 处理，旧配置不受影响。
+    pub ui_design: Option<String>,
     /// 主题："light" / "dark" / "system"（默认 system，跟随操作系统）。
     ///
     /// 存在配置文件里而不只是 localStorage，是因为它是用户偏好 ——
@@ -148,6 +153,8 @@ pub struct ConfigPatch {
     pub output_format: Option<String>,
     #[serde(alias = "uiStyle")]
     pub ui_style: Option<String>,
+    #[serde(alias = "uiDesign")]
+    pub ui_design: Option<String>,
     #[serde(alias = "themeMode")]
     pub theme_mode: Option<String>,
     #[serde(alias = "autoCheckUpdate")]
@@ -524,6 +531,7 @@ pub fn update_config(patch: ConfigPatch) -> Result<serde_json::Value, String> {
         patch.output_naming.as_ref().map(|_| "output_naming"),
         patch.output_format.as_ref().map(|_| "output_format"),
         patch.ui_style.as_ref().map(|_| "ui_style"),
+        patch.ui_design.as_ref().map(|_| "ui_design"),
         patch.theme_mode.as_ref().map(|_| "theme_mode"),
     ]
     .into_iter()
@@ -592,6 +600,14 @@ pub fn update_config(patch: ConfigPatch) -> Result<serde_json::Value, String> {
             _ => "glass".to_string(),
         };
         cfg.ui_style = Some(normalized);
+    }
+    if let Some(v) = patch.ui_design {
+        // 白名单归一化：只认 "glass"，其余（含旧配置缺省）一律落回经典纸墨。
+        let normalized = match v.as_str() {
+            "glass" => "glass",
+            _ => "classic",
+        };
+        cfg.ui_design = Some(normalized.to_string());
     }
     if let Some(v) = patch.theme_mode {
         // 白名单式归一化：非法值一律落回 "system"，而不是存进去等着前端
@@ -742,6 +758,35 @@ mod tests {
         let raw = serde_json::to_string(&cfg).expect("serialize");
         let back: AppConfig = serde_json::from_str(&raw).expect("deserialize");
         assert_eq!(back.write_gen_metadata, Some(false));
+    }
+
+    /// **`ui_design`：缺省 None（运行时按 classic）、camel/snake 都收、能往返。**
+    ///
+    /// 它与 `ui_style`（控件材质）正交，旧配置缺少此字段时不影响控件材质设置。
+    #[test]
+    fn ui_design_patch_and_round_trip() {
+        let camel: ConfigPatch =
+            serde_json::from_str(r#"{"uiDesign":"glass"}"#).expect("camelCase patch");
+        assert_eq!(camel.ui_design.as_deref(), Some("glass"));
+
+        let snake: ConfigPatch =
+            serde_json::from_str(r#"{"ui_design":"classic"}"#).expect("snake_case patch");
+        assert_eq!(snake.ui_design.as_deref(), Some("classic"));
+
+        let old: AppConfig = serde_json::from_str(r#"{"ui_style":"glass"}"#)
+            .expect("旧配置必须能解析");
+        assert_eq!(old.ui_design, None, "缺省必须是 None（运行时按 classic 处理）");
+        assert_eq!(old.ui_style.as_deref(), Some("glass"), "ui_style 不应被影响");
+
+        let cfg = AppConfig {
+            ui_design: Some("glass".to_string()),
+            ui_style: Some("frosted".to_string()),
+            ..AppConfig::default()
+        };
+        let raw = serde_json::to_string(&cfg).expect("serialize");
+        let back: AppConfig = serde_json::from_str(&raw).expect("deserialize");
+        assert_eq!(back.ui_design.as_deref(), Some("glass"));
+        assert_eq!(back.ui_style.as_deref(), Some("frosted"));
     }
 
     /// **`output_format`：缺省 None、camelCase/snake_case 都收、能往返。**

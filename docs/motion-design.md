@@ -2,6 +2,8 @@
 
 2-Pyramid 的动效是**界面结构的一部分**：页面、外壳与背景各自负责不同层级的变化，动效只解释「发生了什么变化」，不制造额外的舞台表演。全局令牌在 `src/App.vue` 的 `:root`，减少动效与动画速率也在同一处统一处理。
 
+> 本文以默认的 **经典纸墨** 为基线。雾面玻璃（`ui_design = "glass"`）的整套动效与视觉规范见 [design-style-glass.md](./design-style-glass.md)：其主题切换与 OOBE 复用 `revealSoft()` 交叉淡化（460ms），其余减少动效与状态反馈规则相同。
+
 ## 一、原则
 
 1. **进略长、退略短**：进场 240–460ms，退场 160–260ms；关闭与取消永远比打开更快。
@@ -79,7 +81,7 @@
 - 主弹窗进场：`scale(0.92) translateY(14px)` → 原尺寸，340ms spring；退场：160ms ease-in，缩到 0.98。
 - 快捷弹窗使用更短的 260/120ms，位移更小。
 - 顶部状态提示：280ms 进场、180ms 退场，位移 4–10px。
-- 共享弹窗外壳在 `shared.css` 中还有 200ms 遮罩 / 240ms 面板的基础版本，作为不使用 Vue 过渡的组件的兜底。
+- 共享弹窗外壳在 `shared.classic.css` / `shared.glass.css` 中还有 200ms 遮罩 / 240ms 面板的基础版本，作为不使用 Vue 过渡的组件的兜底。
 
 ### 6. 微交互
 
@@ -113,11 +115,12 @@
 
 | 文件 | 负责 |
 |---|---|
-| `src/App.vue` | 全局动效令牌、页面过渡、错峰入场、弹窗 / 提示过渡、减少动效 |
-| `src/composables/useTheme.ts` | 墨水揭示（`revealInk`）、主题切换、首帧缓存同步 |
-| `index.html` | 启动首帧、加载页动画 |
+| `src/styles/app.classic.css` / `app.glass.css` | 两套设计的全局动效令牌、页面过渡、错峰入场、弹窗 / 提示过渡、减少动效 |
+| `src/composables/useTheme.ts` | 主题切换入口（经典纸墨用墨水揭示 `revealInk`，雾面玻璃用 `revealSoft` 交叉淡化）、首帧缓存同步 |
+| `src/composables/useReveal.ts` | `revealSoft()`：雾面玻璃主题切换与 OOBE 共用交叉淡化 |
+| `index.html` | 启动首帧主题与界面风格、两套加载页动画 |
 | `src/components/HomePage.vue` | `bootPhase` 驱动的首页入场与模块切换 |
 | `src/components/SplitText.vue` | 逐字显性动画 |
 | `src/components/shell/Workbench.vue` | 步骤轨滑块与舞台切换 |
 | `src/components/shell/StageBackdrop.vue` | 背景阶梯与细节层的显现 |
-| `src/styles/shared.css` | 主题过渡类、墨水揭示遮罩、共享弹窗基础动画 |
+| `src/styles/shared.classic.css` / `shared.glass.css` | 主题过渡类、墨水揭示遮罩（仅 classic）/ 交叉淡化（仅 glass）、共享弹窗基础动画 |

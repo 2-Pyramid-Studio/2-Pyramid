@@ -8,24 +8,45 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { resolveImageUrl } from "./utils/assetUrl";
  import { useI18n } from "vue-i18n";
  import HomePage from "./components/HomePage.vue";
+ import HomePageGlass from "./components/HomePage.glass.vue";
  import ConversionPage from "./components/ConversionPage.vue";
+ import ConversionPageGlass from "./components/ConversionPage.glass.vue";
  import OverlayPage from "./components/OverlayPage.vue";
+ import OverlayPageGlass from "./components/OverlayPage.glass.vue";
  import SettingsPage from "./components/SettingsPage.vue";
+ import SettingsPageGlass from "./components/SettingsPage.glass.vue";
  import StartupPage from "./components/StartupPage.vue";
+ import StartupPageGlass from "./components/StartupPage.glass.vue";
  import UpdatePage from "./components/UpdatePage.vue";
+ import UpdatePageGlass from "./components/UpdatePage.glass.vue";
  import NotificationToast from "./components/NotificationToast.vue";
+ import NotificationToastGlass from "./components/NotificationToast.glass.vue";
  // 应用内文件浏览器：单例挂载在这里，十个调用点通过 useFilePicker() 触发，
  // 各自不必再引一份组件。
  import FileBrowser from "./components/fs/FileBrowser.vue";
+ import FileBrowserGlass from "./components/fs/FileBrowser.glass.vue";
  import { useUpdater, type UpdateCheckResult } from "./composables/useUpdater";
  import { useNotification } from "./composables/useNotification";
  import { apply as applyTheme, syncThemeFromConfig } from "./composables/useTheme";
+ import { getUiDesign, syncDesignFromConfig, useDesign } from "./composables/useDesign";
 
  const { t } = useI18n();
+ const { design } = useDesign();
  const currentPage = ref<string>("home");
  const { setCurrentPage, setNotificationEnabled, setNotificationMode, setToastDuration } = useNotification();
 
- const showConversionGuard = ref(false);
+ // 运行中切到雾面玻璃时，同样把旧默认橙视为「未自定义」，让 Apple 蓝生效。
+ watch(design, (next) => {
+   if (next !== 'glass') return;
+   const saved = localStorage.getItem('themeColor');
+   if (saved && saved.toLowerCase() === '#ff5a1f') {
+     localStorage.removeItem('themeColor');
+     document.documentElement.style.removeProperty('--theme-color');
+     document.documentElement.style.removeProperty('--accent-ink');
+   }
+ });
+
+const showConversionGuard = ref(false);
  const sourceHandling = ref<'ask' | 'delete' | 'keep'>('ask');
  const openOutputAfterConvert = ref<boolean>(true);
  const showOOBE = ref(false);
@@ -66,13 +87,20 @@ import { resolveImageUrl } from "./utils/assetUrl";
    document.body.classList.toggle('ui-frosted', s === 'frosted');
  }
   
+ // 两套视觉是两份完整实现：classic（纸墨）与 *.glass.vue（雾面玻璃）。
+ // 切换界面风格时只换这里的组件引用，不在一份模板里掺条件样式。
  const pageComponent = computed(() => {
-   if (currentPage.value === "conversion") return ConversionPage;
-   if (currentPage.value === "settings") return SettingsPage;
-   if (currentPage.value === "overlay") return OverlayPage;
-   if (currentPage.value === "update") return UpdatePage;
-   return HomePage;
+   const glass = design.value === "glass";
+   if (currentPage.value === "conversion") return glass ? ConversionPageGlass : ConversionPage;
+   if (currentPage.value === "settings") return glass ? SettingsPageGlass : SettingsPage;
+   if (currentPage.value === "overlay") return glass ? OverlayPageGlass : OverlayPage;
+   if (currentPage.value === "update") return glass ? UpdatePageGlass : UpdatePage;
+   return glass ? HomePageGlass : HomePage;
  });
+
+ const startupPageComponent = computed(() => design.value === "glass" ? StartupPageGlass : StartupPage);
+ const notificationToastComponent = computed(() => design.value === "glass" ? NotificationToastGlass : NotificationToast);
+ const fileBrowserComponent = computed(() => design.value === "glass" ? FileBrowserGlass : FileBrowser);
 
  // ── 加载页 → 首页的编排 ──────────────────────────────────────────────
  //
@@ -173,13 +201,35 @@ const userName = ref<string>("");
      animationEnabled.value === "off" ||
      (animationEnabled.value === "system" && systemReducedMotion.value);
    document.body.classList.toggle("motion-reduced", reduced);
+   // 过渡伪元素挂在根元素上，只在 body 上挂类时根级选择器匹配不到。
+   document.documentElement.classList.toggle("motion-reduced", reduced);
  };
   
+ /** sRGB 相对亮度（WCAG 定义）。用来决定压在 --accent 色块上用什么颜色的字。 */
+ const relLuminance = (hex: string) => {
+   const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+   // 认不出的写法（rgba / 颜色关键字）：按亮色处理，用墨字
+   if (!m) return 1;
+   let h = m[1];
+   if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+   const [r, g, b] = [0, 2, 4]
+     .map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+     .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+ };
+ /**
+  * 压在强调色上的文字：默认白字。只有用户挑了很亮的颜色（黄、薄荷、浅粉）
+  * 才翻成墨字，阈值 0.4 —— 「能读」和「读得舒服」不是一回事。
+  */
+ const inkOn = (color: string) => (relLuminance(color) > 0.4 ? '#0b0e13' : '#ffffff');
+
  const applyThemeColor = (value: string) => { 
    if (!value) return; 
    // 只写原始值。当前主题下可用的版本由 --accent 派生（见 shared.css）——
    // 这里不再计算 RGB 三元组：那个值没法跟着主题走，留着就是第二个坑。
    document.documentElement.style.setProperty("--theme-color", value); 
+   // 压在强调色块上的文字色跟着走（雾面玻璃的主按钮读法）。
+   document.documentElement.style.setProperty("--accent-ink", inkOn(value));
    localStorage.setItem("themeColor", value); 
  }; 
   
@@ -528,8 +578,16 @@ onMounted(async () => {
       console.warn('[window] failed to subscribe to onFocusChanged:', e);
     }
   }
+     /**
+      * 旧版本的默认强调色（橙）。雾面玻璃把默认换成 Apple 蓝：存着这个值的
+      * 用户等于「从没改过」，在玻璃风格下丢掉它，让新默认生效；用户自己挑过
+      * 的颜色、以及经典纸墨下的选择一律不动。
+      */
+     const LEGACY_DEFAULT_THEME_COLOR = '#ff5a1f';
      const savedThemeColor = localStorage.getItem("themeColor"); 
-     if (savedThemeColor) { 
+     if (getUiDesign() === 'glass' && savedThemeColor && savedThemeColor.toLowerCase() === LEGACY_DEFAULT_THEME_COLOR) {
+       localStorage.removeItem("themeColor");
+     } else if (savedThemeColor) {
        applyThemeColor(savedThemeColor); 
      }
 
@@ -557,6 +615,8 @@ onMounted(async () => {
      // 一次，这里是兜底），再从配置文件拉真源。配置赢。
      applyTheme();
      void syncThemeFromConfig();
+     // 界面风格（classic / glass）：以配置为准，缺省 classic。缓存只在首帧先用。
+     void syncDesignFromConfig();
      
      // One-time cleanup: the close-action setting (ask / close /
      // minimize-to-tray) was removed from the app — purge any stale
@@ -732,7 +792,7 @@ onMounted(async () => {
 
  <template>
    <Transition name="oobe-fade">
-     <StartupPage v-if="showOOBE" @complete="onOOBEComplete" />
+     <component :is="startupPageComponent" v-if="showOOBE" @complete="onOOBEComplete" />
    </Transition>
    <div v-if="backgroundImage" class="app-background" :style="{
      backgroundImage: `url(${backgroundImage})`,
@@ -816,10 +876,10 @@ onMounted(async () => {
     </Transition>
 
      <!-- Notification toast -->
-     <NotificationToast />
+     <component :is="notificationToastComponent" />
 
      <!-- 应用内文件浏览器。挂在页面容器之外：它是模态的，和当前在哪一页无关。 -->
-     <FileBrowser />
+     <component :is="fileBrowserComponent" />
 
      <!-- Conversion-in-progress guard -->
      <Transition name="dialog-pop">
@@ -846,1246 +906,3 @@ onMounted(async () => {
      </Transition>
    </div>
  </template>
- 
- <style> 
- 
- * { 
-   margin: 0; 
-   padding: 0; 
-   box-sizing: border-box; 
- } 
- 
- html, body { 
-   height: 100%; 
-   min-height: 100%;
-   font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-   /* 与主页底色一致；不要 background-attachment:fixed，部分 WebView 左缘会露缝 */
-   background-color: var(--bg-color);
-   background-image: linear-gradient(180deg, var(--surface) 0%, color-mix(in srgb, var(--accent) 8%, var(--surface)) 100%);
-   background-repeat: no-repeat;
-   background-size: 100% 100%;
-   color: var(--text-color); 
-   line-height: 1.6; 
-   transition: background-color 0.3s, color 0.3s; 
- } 
- 
- #app { 
-   height: 100%; 
-   min-height: 100%;
-   background-color: var(--bg-color);
-   background-image: linear-gradient(180deg, var(--surface) 0%, color-mix(in srgb, var(--accent) 8%, var(--surface)) 100%);
-   background-repeat: no-repeat;
-   background-size: 100% 100%;
- } 
- 
- :root { 
-   --theme-color: var(--ink); 
-   --bg-color: var(--surface); 
-   --sidebar-bg: var(--surface-2); 
-   --text-color: var(--ink); 
-   --text-secondary: var(--ink-3); 
-   --border-color: var(--surface-5); 
-   --hover-color: rgba(var(--ink-rgb), 0.05); 
-   --primary-color: var(--accent); 
-   --accent-color: var(--accent); 
-   --success-color: var(--accent); 
-   --warning-color: var(--accent); 
-   --danger-color: var(--accent); 
-   --shadow-light: 0 2px 4px rgba(var(--ink-rgb), 0.05); 
-   --shadow-medium: 0 4px 8px rgba(var(--ink-rgb), 0.12); 
-   --shadow-heavy: 0 8px 16px rgba(var(--ink-rgb), 0.18); 
-   --radius-small: 6px;
-   --radius-medium: 12px;
-   --radius-large: 20px;
-   --radius-full: 50%;
-
-   /* ── Motion tokens ─────────────────────────────────────────
-      统一节奏：短、软、不对称（进略长、退略短）。
-      峰值延迟 + 时长控制在 ~0.6s 内，避免“舞台式”依次入场。 */
-   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-   --ease-in: cubic-bezier(0.4, 0, 1, 1);
-   /*
-    * 弹簧曲线：y 分量超过 1，所以会「冲过头再回落」。
-    * 这是位移有落位实感的关键 —— 纯 ease-out 只是「滑过去停下」，读起来是浮的。
-    * 幅度 1.56 是克制值：再大在小位移上会抖。
-    */
-   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-   --ease-spring-soft: cubic-bezier(0.22, 1.28, 0.4, 1);
-   --motion-micro: 150ms;
-   --motion-page-leave: 260ms;
-   --motion-page-enter: 240ms;
-   --motion-page-blur: 10px;
-   --motion-page-blur-ms: 160ms;
-   /* 单项位移拉长到 460ms：弹簧要有时间回落，太快看不出「弹」 */
-   --motion-stagger-dur: 460ms;
-   --motion-stagger-step: 42ms;
-   --motion-stagger-base: 40ms;
-   --motion-page-rise: 22px;
-   --motion-dialog-enter: 340ms;
-   --motion-dialog-leave: 160ms;
-   --motion-dialog-quick-enter: 260ms;
-   --motion-dialog-quick-leave: 120ms;
-   --motion-toast-enter: 280ms;
-   --motion-toast-leave: 180ms;
- }
-
- /* 设置「关闭动画」或系统 prefers-reduced-motion 时，整体压到近零。 */
- body.motion-reduced *,
- body.motion-reduced *::before,
- body.motion-reduced *::after {
-   animation-duration: 0.01ms !important;
-   animation-delay: 0ms !important;
-   animation-iteration-count: 1 !important;
-   transition-duration: 0.01ms !important;
-   transition-delay: 0ms !important;
-   scroll-behavior: auto !important;
- }
-
- /* 加载态例外：转圈是状态反馈，不是装饰，reduced 下保留。 */
- body.motion-reduced .spin,
- body.motion-reduced .ri-spin,
- body.motion-reduced .loading,
- body.motion-reduced [class*="spin"] {
-   animation-duration: 1s !important;
-   animation-iteration-count: infinite !important;
-   animation-timing-function: linear !important;
- }
- 
- 
- .app-container { 
-   display: flex; 
-   flex-direction: column; 
-  height: 100dvh; 
-  width: 100%; 
-   overflow: hidden; 
-   /* 与主页同底色：页面切换/布局空隙时不露刺眼白边 */
-   background-color: var(--bg-color);
-   background-image: linear-gradient(180deg, var(--surface) 0%, color-mix(in srgb, var(--accent) 8%, var(--surface)) 100%);
-   position: relative;
-   z-index: 2;
- } 
-
- /* 自定义背景层：窗口白底（body）之上、控件（app-container）之下。
-    图片 opacity < 1 时透出的是白底 —— 层叠顺序：白底 → 图片 → 控件 */
- .app-background {
-   position: fixed;
-   inset: 0;
-   z-index: 1;
-   pointer-events: none;
- }
-
- /* ── 统一控件系统（柔光玻璃版）────────────────────────────────
-    控件只分两类：
-      1. 卡片（面板容器）：中心实、越往外越透明的渐变玻璃 + 顶部
-         高光内阴影 + 玻璃边缘光 + 跟随鼠标的流动光斑（--glare-*）
-      2. 按钮（中性按钮）：统一圆角矩形玻璃/磨砂表面；主题色主按
-         钮保持实色，仅统一圆角
-    药丸（底部导航 pill）不属于按钮，保持 999px 药丸圆角。
-    磨砂模式：全不透明实底，无光斑无模糊，平面阴影。
-    尺寸策略：宽高均随内容自适应（padding 控制），不写死。 */
-
- :root {
-   --glare-x: 50vw;
-   --glare-y: 50vh;
-   /* 玻璃卡片：光斑层 + 中心实边缘透的径向渐变 */
-   --ui-card-surface:
-     radial-gradient(520px circle at var(--glare-x) var(--glare-y),
-       var(--panel-1), transparent 46%),
-     radial-gradient(125% 160% at 50% 32%,
-       var(--panel-4) 52%,
-       var(--panel-1) 100%),
-   /*
-    * 兜底实色。**这一层是必需的。**
-    *
-    * 上面两层都是半透明（--panel-1 是 35% 白），第一层还是跟随鼠标的光斑，
-    * 于是卡片没有自己的底色 —— 显示的是「背后那块东西模糊后的结果」。
-    * 最大亮度差达 66/255：右列压在亮台阶上就是白的，左列压在暗处就发灰。
-    *
-    * 补一层近乎不透明的暖白后，每张卡片的底色由自己决定；
-    * 仍留约 12% 透光，玻璃感不丢，但不再随位置漂移。
-    */
-   color-mix(in srgb, var(--surface) 88%, var(--bg));
-   /* 玻璃按钮：光斑层 + 半透明白 */
-   --ui-btn-surface:
-     radial-gradient(260px circle at var(--glare-x) var(--glare-y),
-       var(--panel-2), transparent 55%),
-     var(--panel-3);
-   --ui-blur: 20px;
-   --ui-saturate: 1.5;
-   --ui-radius-card: 14px;
-   --ui-radius-btn: 8px;
-   /* 玻璃层次：顶部高光 + 边缘光 + 悬浮投影 */
-   --ui-shadow:
-     inset 0 1px 1px var(--panel-3),
-     inset 0 -1px 1px var(--panel-1),
-     inset 1px 0 1px var(--panel-1),
-     0 10px 30px rgba(var(--ink-rgb), 0.12),
-     0 2px 6px rgba(var(--ink-rgb), 0.05);
-   --ui-shadow-hover:
-     inset 0 1px 1px var(--panel-4),
-     inset 0 -1px 1px var(--panel-1),
-     inset 1px 0 1px var(--panel-1),
-     0 16px 40px rgba(var(--ink-rgb), 0.12),
-     0 4px 10px rgba(var(--ink-rgb), 0.08);
-   --ui-border: 1px solid var(--panel-2);
-   --ui-btn-shadow:
-     inset 0 1px 1px var(--panel-3),
-     0 3px 10px rgba(var(--ink-rgb), 0.08);
- }
-
- body.ui-frosted {
-   /* 磨砂：全不透明实底，无光斑无模糊，平面阴影 */
-   --ui-card-surface: var(--surface-2);
-   --ui-btn-surface: var(--surface-5);
-   --ui-blur: 0px;
-   --ui-saturate: 1;
-   --ui-shadow: 0 1px 3px rgba(var(--ink-rgb), 0.05);
-   --ui-shadow-hover: 0 3px 10px rgba(var(--ink-rgb), 0.08);
-   --ui-border: 1px solid rgba(var(--ink-rgb), 0.05);
-   --ui-btn-shadow: 0 1px 2px rgba(var(--ink-rgb), 0.05);
- }
-
- /* ── 卡片类（统一柔光玻璃表面 + 统一圆角） ── */
- /*
-  * .group-card 故意不在名单里。
-  * 设置页与覆盖页自己定义它们的面；放进这里会以同特异度、靠加载顺序压过去，
-  */
- .app-container .home-greeting,
- .app-container .engine-indicator,
- .app-container .home-header,
- .app-container .lang-card,
- .app-container .welcome-card,
- .startup-root .startup-group-card,
- .startup-root .lang-card,
- .startup-root .welcome-card {
-   background: var(--ui-card-surface);
-   backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-saturate));
-   -webkit-backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-saturate));
-   border: var(--ui-border);
-   border-radius: var(--ui-radius-card);
-   box-shadow: var(--ui-shadow);
-   transition: box-shadow 0.25s ease, background 0.25s ease, transform 0.25s ease;
- }
-
- /* 药丸（主页 dock / OOBE 底部导航）同样走玻璃表面，但保持全圆
-    药丸形 —— 药丸不属于卡片/按钮的统一圆角体系 */
- .app-container .action-dock,
- .startup-root .nav-pill {
-   background: var(--ui-card-surface);
-   backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-saturate));
-   -webkit-backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-saturate));
-   border: var(--ui-border);
-   border-radius: 999px;
-   box-shadow: var(--ui-shadow);
-   transition: box-shadow 0.25s ease, background 0.25s ease, transform 0.25s ease;
- }
-
- .app-container .lang-card:hover,
- .app-container .welcome-card:hover {
-   box-shadow: var(--ui-shadow-hover);
- }
-
- /* 对话框用更实的表面保证可读性（玻璃边缘不透到底） */
- .app-container .dialog-content,
- .startup-root .startup-backup-card {
-   background: var(--ui-card-surface);
-   backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-saturate));
-   -webkit-backdrop-filter: blur(var(--ui-blur)) saturate(var(--ui-saturate));
-   border: var(--ui-border);
-   border-radius: var(--ui-radius-card);
-   box-shadow: var(--ui-shadow-hover);
- }
-
- /* 分段按钮底板：只做浅色底板，不套玻璃皮肤（避免与 seg-btn
-    玻璃叠成"嵌套两层按钮"的观感） */
- .app-container .segmented,
- .startup-root .segmented {
-   background: rgba(var(--ink-rgb), 0.05);
-   border-radius: calc(var(--ui-radius-btn) + 2px);
-   padding: 3px;
- }
-
- /* ── 按钮类（中性按钮统一玻璃/磨砂表面 + 统一圆角矩形）── */
- .app-container .seg-btn,
- .app-container .back-btn,
- .app-container .btn-text.secondary,
- .app-container .dialog-button.secondary,
- /*
-  * .ghost-btn 不在这里 —— 它由 shared.css 定义成「透明底 + 发丝描边」。
-  * 放进这份名单会被套上玻璃表面（背景 + blur + 内高光），
-  * 和同页面的 primary-btn（墨底白字）不是一套语言。
-  */
- .app-container .danger-btn,
- .app-container .naming-tag-btn,
- .app-container .naming-preset-btn,
- .app-container .close-btn,
- .startup-root .seg-btn,
- .startup-root .ghost-btn,
- .startup-root .danger-btn {
-   border-radius: var(--ui-radius-btn);
-   background: var(--ui-btn-surface);
-   backdrop-filter: blur(calc(var(--ui-blur) * 0.5)) saturate(var(--ui-saturate));
-   -webkit-backdrop-filter: blur(calc(var(--ui-blur) * 0.5)) saturate(var(--ui-saturate));
-   border: var(--ui-border);
-   box-shadow: var(--ui-btn-shadow);
-   transition: box-shadow 0.2s ease, background 0.2s ease, transform 0.2s ease, color 0.2s ease;
- }
-
- /* ── 返回按钮：全局统一（Conversion / Overlay / Settings） ── */
- .app-container .back-btn {
-   display: inline-flex;
-   align-items: center;
-   justify-content: center;
-   gap: 6px;
-   height: 36px;
-   padding: 0 14px 0 10px;
-   font-size: 13px;
-   font-weight: 600;
-   font-family: inherit;
-   color: var(--ink-2);
-   cursor: pointer;
-   flex-shrink: 0;
-   user-select: none;
- }
- .app-container .back-btn .back-icon {
-   font-size: 15px;
-   line-height: 1;
-   color: inherit;
- }
- .app-container .back-btn:hover {
-   color: var(--ink);
-   transform: translateY(-1px);
- }
- .app-container .back-btn:active {
-   transform: translateY(0);
- }
-
- /* 对话框关闭按钮（×）单独处理：保持透明无背景，hover 才有淡淡的底
-    （此前被并入统一按钮皮肤，出现一块奇怪的玻璃色背景） */
- .app-container .dialog-close {
-   border-radius: var(--ui-radius-btn);
-   background: transparent;
-   border: none;
-   box-shadow: none;
-   backdrop-filter: none;
-   -webkit-backdrop-filter: none;
- }
- .app-container .dialog-close:hover {
-   background: rgba(var(--ink-rgb), 0.05);
-   box-shadow: none;
-   transform: none;
- }
-
- .app-container .seg-btn:hover:not(.active),
- .app-container .back-btn:hover,
- .app-container .btn-text.secondary:hover,
- .app-container .dialog-button.secondary:hover,
- .app-container .naming-tag-btn:hover,
- .app-container .naming-preset-btn:hover {
-   box-shadow: var(--ui-shadow-hover);
-   transform: translateY(-1px);
- }
-
- .app-container .seg-btn:active,
- .app-container .back-btn:active,
- .app-container .btn-text:active,
- .app-container .ghost-btn:active {
-   transform: scale(0.96);
- }
-
- /* 分段按钮选中态。
-    .app-container 的不在这里定义 —— 交给 shared.css 的白面 + 发丝内描边，
-    免得主题色淡玻璃把页面统一好的配色又染回蓝。
-    OOBE（.startup-root）保留原来的主题色淡玻璃。 */
- .startup-root .seg-btn.active {
-   background:
-     radial-gradient(240px circle at var(--glare-x) var(--glare-y),
-       var(--panel-2), transparent 55%),
-     color-mix(in srgb, var(--accent) 16%, var(--surface));
-   box-shadow: var(--ui-btn-shadow);
- }
- body.ui-frosted .seg-btn.active {
-   background: var(--surface);
- }
-
- /* 主题色主按钮只统一圆角（保持实色） */
- .app-container .btn-text,
- .app-container .dialog-button,
- .app-container .primary-btn,
- .startup-root .primary-btn {
-   border-radius: var(--ui-radius-btn);
- }
-
- /* 窗口控制按钮：统一圆角矩形（小图标按钮） */
- .window-button {
-   border-radius: var(--ui-radius-btn);
- }
-
- /* ── 文本自适应：按钮文字不撑破布局，超长省略 ── */
- .app-container button,
- .startup-root button {
-   white-space: nowrap;
-   overflow: hidden;
-   text-overflow: ellipsis;
-   max-width: 100%;
- }
-
- .app-container .item-info,
- .app-container .startup-setting-info,
- .app-container .history-info {
-   min-width: 0;
- }
-
- /* 有背景时：应用容器全透明，背景图清晰透出；玻璃模糊只加在
-    卡片/控件附近，像一块块玻璃盖在背景上，而不是糊掉整张图。 */
- .app-container.has-background {
-   background: transparent;
- }
-
- .app-container.has-background .fanhua-home {
-   background: transparent;
-   animation: none;
- }
-
- /* 主页的涡旋装饰在自定义背景下隐藏，背景图是主角 */
- .app-container.has-background .vortex-background {
-   display: none;
- }
- 
- .drag-region { 
-   position: fixed; 
-   top: 0; 
-   left: 0; 
-   right: 0; 
-   /* Slim drag strip. A taller region swallowed clicks on anything
-      that scrolled into the top of the window (Windows drag regions
-      consume pointer events) — settings rows like “Delete user
-      profile” became unclickable when they landed in the top 50px.
-      28px keeps window dragging easy while sparing the content. */
-   height: 28px; 
-   z-index: 1001; 
-   cursor: move; 
-   -webkit-app-region: drag; 
-   background: transparent; 
- } 
- 
- .floating-window-controls { 
-   position: fixed; 
-   top: 10px; 
-   right: 10px; 
-   display: flex; 
-   align-items: center; 
-   justify-content: center; 
-   gap: 8px; 
-   z-index: 1002; 
-   -webkit-app-region: no-drag; 
-   backdrop-filter: blur(10px); 
-   background-color: var(--panel-1); 
-   border-radius: var(--radius-medium); 
-   padding: 4px; 
- } 
- 
- 
- .window-button {
-   width: 36px;
-   height: 36px;
-   border: none;
-   background: transparent;
-   color: var(--text-color);
-   display: flex;
-   align-items: center;
-   justify-content: center;
-   cursor: pointer;
-   border-radius: 6px;
-   transition: background-color var(--motion-micro) var(--ease-in-out);
-   font-size: 14px; 
-   -webkit-app-region: no-drag; 
-   vertical-align: middle; 
-   line-height: 36px; 
- } 
- 
- .window-button:hover { 
-   background-color: rgba(var(--ink-rgb), 0.12); 
-   color: var(--primary-color); 
- } 
- 
- .close-button:hover { 
-   background-color: var(--danger) !important; 
-   color: white !important; 
- } 
- 
- .main-content { 
-   flex: 1; 
-   display: flex; 
-   overflow: hidden; 
-   padding: 0; 
-   margin-top: 0; 
-   box-sizing: border-box; 
-  min-height: 0;
-  background: transparent;
- } 
- 
- .page-content {
-   width: 100%;
-   height: 100%;
-   display: flex;
-   flex-direction: column;
-   overflow: hidden;
-   position: relative;
-   /* 切页期间旧页 absolute 离场时，底色不能是白 */
-   background: transparent;
- }
-
- .page-shell { 
-   width: 100%; 
-   height: 100%; 
-   position: relative; 
-   background: transparent;
- } 
- 
-
- @media (max-width: 992px) { 
-   .logo-text { 
-     display: none; 
-   } 
- 
-   .nav-text { 
-     font-size: 13px; 
-   } 
- 
-   .nav-item { 
-     padding: 12px 16px; 
-   } 
- } 
- 
- @media (max-width: 768px) { 
-   .nav-text { 
-     display: none; 
-   } 
- 
-   .nav-item { 
-     padding: 12px; 
-   } 
- 
-   .main-content { 
-     padding: 16px; 
-   } 
- 
-   .page-content { 
-     padding: 16px; 
-   } 
- } 
- 
- @media (max-width: 480px) { 
-   .nav-menu { 
-     gap: 1px; 
-   } 
- 
-   .nav-icon { 
-     font-size: 16px; 
-   } 
- 
-   .theme-toggle { 
-     padding: 8px; 
-   } 
- 
-   .toggle-text { 
-     display: none; 
-   } 
- } 
- 
- ::-webkit-scrollbar { 
-   width: 8px; 
-   height: 8px; 
- } 
- 
- ::-webkit-scrollbar-track { 
-   background: var(--bg-color); 
- } 
- 
- ::-webkit-scrollbar-thumb { 
-   background: var(--border-color); 
-   border-radius: var(--radius-small); 
-   transition: background 0.3s; 
- } 
- 
- ::-webkit-scrollbar-thumb:hover { 
-   background: var(--text-secondary); 
- } 
- 
- button { 
-   font-family: inherit; 
-   font-size: inherit; 
-   color: inherit; 
-   background: none; 
-   border: none; 
-   cursor: pointer; 
-   transition: all 0.3s ease; 
- } 
- 
- input, select, textarea { 
-   font-family: inherit; 
-   font-size: inherit; 
-   color: inherit; 
-   border: 1px solid var(--border-color); 
-   border-radius: var(--radius-small); 
-   padding: 10px 14px; 
-   background-color: var(--bg-color); 
-   transition: all 0.3s ease; 
- } 
- 
- input:focus, select:focus, textarea:focus { 
-   outline: none; 
-   border-color: var(--primary-color); 
-   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); 
- } 
- 
-
- .card { 
-   background-color: var(--bg-color); 
-   border-radius: var(--radius-medium); 
-   border: 1px solid var(--border-color); 
-   box-shadow: var(--shadow-light); 
-   padding: 24px; 
-   margin-bottom: 20px; 
-   transition: all 0.3s ease; 
- } 
- 
- .card:hover { 
-   box-shadow: var(--shadow-medium); 
-   transform: translateY(-2px); 
- } 
- 
- @keyframes fadeIn { 
-   from { 
-     opacity: 0; 
-     transform: translateY(10px); 
-   } 
-   to { 
-     opacity: 1; 
-     transform: translateY(0); 
-   } 
- } 
- 
- @keyframes slideIn { 
-   from { 
-     transform: translateX(-100%); 
-   } 
-   to { 
-     transform: translateX(0); 
-   } 
- } 
- 
- @keyframes pulse { 
-   0% { 
-     transform: scale(1); 
-   } 
-   50% { 
-     transform: scale(1.05); 
-   } 
-   100% { 
-     transform: scale(1); 
-   } 
- } 
- 
- @keyframes floatUp { 
-   0% { 
-     opacity: 0; 
-     transform: translateY(20px) scale(0.95); 
-   } 
-   50% { 
-     transform: translateY(-5px) scale(1.02); 
-   } 
-   100% { 
-     opacity: 1; 
-     transform: translateY(0) scale(1); 
-   } 
- } 
- 
- @keyframes ripple { 
-   0% { 
-     transform: scale(0); 
-     opacity: 1; 
-   } 
-   100% { 
-     transform: scale(4); 
-     opacity: 0; 
-   } 
- } 
- 
- .fadeIn { 
-   animation: fadeIn 0.5s ease-out; 
- } 
- 
- .slideIn { 
-   animation: slideIn 0.3s ease-out; 
- } 
- 
- .pulse { 
-   animation: pulse 1.5s infinite; 
- } 
- 
- .fade-enter-active, 
- .fade-leave-active { 
-   transition: opacity 0.5s ease-in-out; 
-   position: relative; 
-   top: 0; 
-   left: 0; 
-   width: 100%; 
-   height: 100%; 
- } 
- 
- .fade-enter-from { 
-   opacity: 0; 
- } 
- 
- .fade-leave-to { 
-   opacity: 0; 
- } 
- 
- /* 页面切换：交叉淡入淡出（非 out-in），避免中间空窗。
-   退场加 blur + 轻微缩小，快速连点时旧页不会「还清晰地叠在下面」。
-   进场也从轻微模糊收束到清晰，两页交叠时读感更像景深过渡。 */
- .fade-scale-enter-active {
-   transition:
-     opacity var(--motion-page-enter) var(--ease-out),
-     filter var(--motion-page-enter) var(--ease-out);
-   position: absolute;
-   top: 0;
-   left: 0;
-   width: 100%;
-   height: 100%;
-   z-index: 2;
-   will-change: opacity, filter;
- }
-
- .fade-scale-leave-active {
-   transition:
-     opacity var(--motion-page-leave) var(--ease-in),
-     filter var(--motion-page-blur-ms, 160ms) var(--ease-in);
-   position: absolute;
-   top: 0;
-   left: 0;
-   width: 100%;
-   height: 100%;
-   z-index: 1;
-   pointer-events: none;
-   will-change: opacity, filter;
-   isolation: isolate;
- }
-
- .fade-scale-enter-from {
-   opacity: 0;
-   filter: blur(4px);
- }
-
- .fade-scale-enter-to {
-   opacity: 1;
-   filter: blur(0);
- }
-
- .fade-scale-leave-from {
-   opacity: 1;
-   filter: blur(0);
- }
-
- /* 不做 scale：离场缩小会露出 body 底色，形成「收缩白边」 */
- .fade-scale-leave-to {
-   opacity: 0;
-   filter: blur(var(--motion-page-blur));
- }
-
-  /*
-  * Page-entry stagger —— 页面内容的「落位」动画。
-  *
-  * 这里动的是页面根的直接子元素，不是页面根自己。
-  * 原因：给 .page-shell 加 transform / translate 会让它成为包含块，
-  * 内部 position:fixed 的极光、光斑就不再相对视口定位，窗口左侧会露出白边。
-  * 动子元素没有这个问题 —— fixed 元素自身被 translate 时仍相对视口定位。
-  *
-  * 首页的块（.hm-block）也排除：首页有自己的入场编排（见 HomePage 的 bootPhase），
- * 那条规则特异度只有 (0,3,0)，会被这里 (0,6,0) 的 animation 直接盖掉 ——
- * 表现为「四角没有先后、一起冒出来」。用统一类名排除是最省事也最不容易漏的做法。
-  */
- .page-shell { --nav-dir: 1; }
- .page-shell[data-nav-dir="back"] { --nav-dir: -1; }
-
- .page-shell > * > *:not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block) {
-   animation: stagger-rise var(--motion-stagger-dur) var(--ease-spring) backwards;
-   animation-delay: calc(
-     var(--motion-stagger-base) + var(--stagger-i, 0) * var(--motion-stagger-step)
-   );
- }
-
- .page-shell > * > *:nth-child(1):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block) { --stagger-i: 0; }
- .page-shell > * > *:nth-child(2):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block) { --stagger-i: 1; }
- .page-shell > * > *:nth-child(3):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block) { --stagger-i: 2; }
- .page-shell > * > *:nth-child(4):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block) { --stagger-i: 3; }
- .page-shell > * > *:nth-child(5):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block) { --stagger-i: 4; }
- .page-shell > * > *:nth-child(6):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block) { --stagger-i: 5; }
- .page-shell > * > *:nth-child(7):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block) { --stagger-i: 6; }
- .page-shell > * > *:nth-child(8):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block) { --stagger-i: 7; }
- .page-shell > * > *:nth-child(9):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block) { --stagger-i: 8; }
- .page-shell > * > *:nth-child(10):not(.dialog-overlay):not(.sidebar-overlay):not(.sidebar-content):not(.conv-guard-overlay):not(.vortex-background):not(.bg):not(.home-panel):not(.home-head):not(.home-stage):not(.home-foot):not(.hm-block) { --stagger-i: 9; }
-
- .page-shell[data-anim-speed="slow"] {
-   --motion-stagger-dur: 620ms;
-   --motion-stagger-step: 62ms;
-   --motion-stagger-base: 30ms;
-   --motion-page-rise: 30px;
-   --motion-page-leave: 360ms;
-   --motion-page-enter: 340ms;
-   --motion-page-blur-ms: 200ms;
- }
-
- .page-shell[data-anim-speed="fast"] {
-   --motion-stagger-dur: 320ms;
-   --motion-stagger-step: 26ms;
-   --motion-stagger-base: 0ms;
-   --motion-page-rise: 14px;
-   --motion-page-leave: 200ms;
-   --motion-page-enter: 180ms;
-   --motion-page-blur-ms: 100ms;
- }
-
- @keyframes stagger-rise {
-   /* 用 translate 独立属性而不是 transform：
-      它与 transform 组合而不是覆盖，将来若有元素自带 transform 也不会打架。 */
-   from {
-     opacity: 0;
-     translate: 0 calc(var(--nav-dir, 1) * var(--motion-page-rise, 22px));
-   }
-   to {
-     opacity: 1;
-     translate: 0 0;
-   }
- }
- 
- .slide-enter-active, 
- .slide-leave-active { 
-   transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1); 
-   position: absolute; 
-   top: 0; 
-   left: 0; 
-   width: 100%; 
-   height: 100%; 
- } 
- 
- .slide-enter-active { 
-   z-index: 2; 
- } 
- 
- .slide-leave-active { 
-   z-index: 1; 
- } 
- 
- .slide-enter-from { 
-   opacity: 0; 
-   transform: translateX(100px); 
- } 
- 
- .slide-leave-to { 
-   opacity: 0; 
-   transform: translateX(-100px); 
- } 
- 
- .slide-enter-to { 
-   opacity: 1; 
-   transform: translateX(0); 
- } 
- 
- .slide-leave-from { 
-   opacity: 1; 
-   transform: translateX(0); 
- } 
- 
- .page-turn-enter-active, 
- .page-turn-leave-active { 
-   transition: all 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); 
-   position: absolute; 
-   top: 0; 
-   left: 0; 
-   width: 100%; 
-   height: 100%; 
-   backface-visibility: hidden; 
- } 
- 
- .page-turn-enter-active { 
-   z-index: 2; 
- } 
- 
- .page-turn-leave-active { 
-   z-index: 1; 
- } 
- 
- .page-turn-enter-from { 
-   opacity: 0; 
-   transform: rotateY(-90deg) translateZ(100px); 
- } 
- 
- .page-turn-leave-to { 
-   opacity: 0; 
-   transform: rotateY(90deg) translateZ(-100px); 
- } 
- 
- .page-turn-enter-to { 
-   opacity: 1; 
-   transform: rotateY(0deg) translateZ(0); 
- } 
- 
- .page-turn-leave-from { 
-   opacity: 1; 
-   transform: rotateY(0deg) translateZ(0); 
- } 
- 
- .float-ripple-btn {
-   position: relative;
-   overflow: hidden;
-   transition: transform var(--motion-micro) var(--ease-in-out),
-     box-shadow var(--motion-micro) var(--ease-in-out);
- }
-
- .float-ripple-btn:hover {
-   transform: translateY(-1px);
-   box-shadow: 0 6px 14px rgba(var(--ink-rgb), 0.12);
- }
-
- .float-ripple-btn:active {
-   transform: translateY(0);
- } 
- 
- .float-ripple-btn::after { 
-   content: ''; 
-   position: absolute; 
-   top: 50%; 
-   left: 50%; 
-   width: 5px; 
-   height: 5px; 
-   background: var(--panel-2); 
-   opacity: 0; 
-   border-radius: 100%; 
-   transform: scale(1, 1) translate(-50%, -50%); 
-   transform-origin: 50% 50%; 
- } 
- 
- .float-ripple-btn:focus:not(:active)::after { 
-   animation: ripple 1s ease-out; 
- } 
- 
- .float-ripple-btn:focus { 
-   outline: none; 
- } 
- 
- .loading { 
-   display: inline-block; 
-   width: 20px; 
-   height: 20px; 
-   border: 2px solid var(--border-color); 
-   border-top: 2px solid var(--primary-color); 
-   border-radius: var(--radius-full); 
-   animation: spin 1s linear infinite; 
- } 
- 
- @keyframes spin { 
-   0% { transform: rotate(0deg); } 
-   100% { transform: rotate(360deg); } 
- } 
- 
- .tooltip { 
-   position: relative; 
-   cursor: help; 
- } 
- 
- .tooltip::after { 
-   content: attr(data-tooltip); 
-   position: absolute; 
-   bottom: 125%; 
-   left: 50%; 
-   transform: translateX(-50%); 
-   background-color: rgba(var(--ink-rgb), 0.8); 
-   color: white; 
-   padding: 6px 10px; 
-   border-radius: var(--radius-small); 
-   font-size: 12px; 
-   white-space: nowrap; 
-   opacity: 0; 
-   visibility: hidden; 
-   transition: all 0.3s ease; 
-   z-index: 1000; 
- } 
- 
- .tooltip:hover::after { 
-   opacity: 1; 
-   visibility: visible; 
- } 
- 
- @media (max-width: 768px) { 
-   html { 
-     font-size: 14px; 
-   } 
- } 
- 
- @media (max-width: 480px) { 
-   html { 
-     font-size: 13px; 
-   } 
- } 
- /* ── Update toast ────────────────────────────── */
-.toast-container {
-  position: fixed; bottom: 24px; right: 24px; z-index: 3000;
-}
-.toast-card {
-  display: flex; align-items: center; gap: 12px;
-  padding: 14px 18px; border-radius: 16px;
-  background: var(--surface); box-shadow: 0 12px 36px rgba(var(--ink-rgb), 0.18);
-  border: 1px solid rgba(var(--ink-rgb), 0.05);
-  cursor: pointer; max-width: 380px;
-  transition: all 0.2s;
-}
-.toast-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 16px 40px rgba(var(--ink-rgb), 0.18);
-}
-.toast-icon {
-  width: 36px; height: 36px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 18px; flex-shrink: 0;
-}
-.toast-safe .toast-icon { background: color-mix(in srgb, var(--danger) 6%, transparent); color: var(--danger); }
-.toast-optional .toast-icon { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
-.toast-success .toast-icon { background: color-mix(in srgb, var(--ok) 10%, transparent); color: var(--ok); }
-.toast-success { cursor: default; }
-.toast-success:hover { transform: none; box-shadow: 0 12px 36px rgba(var(--ink-rgb), 0.18); }
-.toast-text { flex: 1; min-width: 0; }
-.toast-title { font-size: 14px; font-weight: 700; color: var(--ink); }
-.toast-desc { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
-.toast-close {
-  width: 28px; height: 28px; border-radius: 50%; border: none;
-  background: rgba(var(--ink-rgb), 0.05); color: var(--ink-4); cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 14px; flex-shrink: 0; transition: 0.2s;
-}
-.toast-close:hover { background: rgba(var(--ink-rgb), 0.12); color: var(--ink); }
-
-.toast-slide-enter-active {
-  transition:
-    opacity var(--motion-toast-enter) var(--ease-out),
-    transform var(--motion-toast-enter) var(--ease-out);
-}
-.toast-slide-leave-active {
-  transition:
-    opacity var(--motion-toast-leave) var(--ease-in),
-    transform var(--motion-toast-leave) var(--ease-in);
-}
-.toast-slide-enter-from {
-  opacity: 0;
-  transform: translateY(10px) scale(0.98);
-}
-.toast-slide-leave-to {
-  opacity: 0;
-  transform: translateY(4px) scale(0.98);
-}
-
-/* ── Conversion-in-progress guard dialog ────────────── */
-/* OOBE 覆盖层的淡入淡出（工厂重置 → 首次启动引导的过渡） */
-.oobe-fade-enter-active {
-  transition: opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.oobe-fade-leave-active {
-  transition: opacity 0.35s ease;
-}
-.oobe-fade-enter-from,
-.oobe-fade-leave-to {
-  opacity: 0;
-}
-
-.conv-guard-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(var(--ink-rgb), 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 9999;
-  backdrop-filter: blur(4px);
-}
-
-.conv-guard {
-  background: var(--surface);
-  border-radius: 16px;
-  padding: 24px;
-  width: 400px;
-  box-shadow: 0 20px 60px rgba(var(--ink-rgb), 0.18);
-}
-
-.conv-guard-header h3 {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--ink);
-  margin: 0;
-}
-
-.conv-guard-body {
-  margin: 16px 0;
-}
-
-.conv-guard-body p {
-  font-size: 14px;
-  color: var(--ink-3);
-  margin: 0;
-  line-height: 1.6;
-}
-
-.conv-guard-footer {
-  display: flex;
-  gap: 12px;
-}
-
-.conv-guard-btn {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 12px 16px;
-  border: none;
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.conv-guard-btn.primary {
-  background: var(--ink);
-  color: var(--surface);
-}
-
-.conv-guard-btn.primary:hover {
-  background: #000;
-}
-
-.conv-guard-btn.secondary {
-  background: var(--surface-3);
-  color: var(--ink-2);
-}
-
-.conv-guard-btn.secondary:hover {
-  background: var(--surface-5);
-}
-
-/* 弹层：遮罩只做透明度，面板单独软缩放。
-   整层 scale 会把半透明遮罩一起“呼吸”，衔接发飘。 */
-.dialog-pop-enter-active {
-  transition: opacity var(--motion-dialog-enter) var(--ease-out);
-}
-.dialog-pop-leave-active {
-  transition: opacity var(--motion-dialog-leave) var(--ease-in);
-  pointer-events: none;
-}
-.dialog-pop-enter-from,
-.dialog-pop-leave-to {
-  opacity: 0;
-}
-.dialog-pop-enter-active .dialog-content,
-.dialog-pop-enter-active .conv-guard {
-  transition: transform var(--motion-dialog-enter) var(--ease-spring);
-}
-.dialog-pop-enter-from .dialog-content,
-.dialog-pop-enter-from .conv-guard {
-  transform: scale(0.92) translateY(14px);
-}
-.dialog-pop-enter-to .dialog-content,
-.dialog-pop-enter-to .conv-guard {
-  transform: none;
-}
-.dialog-pop-leave-active .dialog-content,
-.dialog-pop-leave-active .conv-guard {
-  transition: transform var(--motion-dialog-leave) var(--ease-in);
-}
-.dialog-pop-leave-to .dialog-content,
-.dialog-pop-leave-to .conv-guard {
-  transform: scale(0.98);
-}
-
-/* 小快捷弹窗 */
-.dialog-pop-quick-enter-active {
-  transition: opacity var(--motion-dialog-quick-enter) var(--ease-out);
-}
-.dialog-pop-quick-leave-active {
-  transition: opacity var(--motion-dialog-quick-leave) var(--ease-in);
-  pointer-events: none;
-}
-.dialog-pop-quick-enter-from,
-.dialog-pop-quick-leave-to {
-  opacity: 0;
-}
-.dialog-pop-quick-enter-active .dialog-content,
-.dialog-pop-quick-enter-active .conv-guard {
-  transition: transform var(--motion-dialog-quick-enter) var(--ease-out);
-}
-.dialog-pop-quick-enter-from .dialog-content,
-.dialog-pop-quick-enter-from .conv-guard {
-  transform: scale(0.97) translateY(4px);
-}
-.dialog-pop-quick-enter-to .dialog-content,
-.dialog-pop-quick-enter-to .conv-guard {
-  transform: none;
-}
-.dialog-pop-quick-leave-active .dialog-content,
-.dialog-pop-quick-leave-active .conv-guard {
-  transition: transform var(--motion-dialog-quick-leave) var(--ease-in);
-}
-.dialog-pop-quick-leave-to .dialog-content,
-.dialog-pop-quick-leave-to .conv-guard {
-  transform: scale(0.99);
-}
-
-/* 版本选择器等：遮罩淡入淡出，面板由侧栏钩子单独驱动。 */
-.dialog-pop-fast-enter-active {
-  transition: opacity 200ms var(--ease-out);
-}
-.dialog-pop-fast-leave-active {
-  transition: opacity 240ms var(--ease-in);
-  pointer-events: none;
-}
-.dialog-pop-fast-enter-from,
-.dialog-pop-fast-leave-to {
-  opacity: 0;
-}
-
-/* OverlayPage header status toast: soft drop from the top. */
-.header-status-toast-enter-active {
-  transition:
-    opacity var(--motion-toast-enter) var(--ease-out),
-    transform var(--motion-toast-enter) var(--ease-out);
-}
-.header-status-toast-leave-active {
-  transition:
-    opacity var(--motion-toast-leave) var(--ease-in),
-    transform var(--motion-toast-leave) var(--ease-in);
-}
-.header-status-toast-enter-from {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-.header-status-toast-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
-
-/* ConversionPage version-picker sidebar overlay:
-   进出场与侧栏面板时长对齐，避免遮罩先走/后走造成的断层。 */
-.sidebar-overlay-fade-enter-active {
-  transition: opacity 200ms var(--ease-out);
-}
-.sidebar-overlay-fade-leave-active {
-  transition: opacity 240ms var(--ease-in);
-  pointer-events: none;
-}
-.sidebar-overlay-fade-enter-from,
-.sidebar-overlay-fade-leave-to {
-  opacity: 0;
-}
-</style>

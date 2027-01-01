@@ -1,0 +1,913 @@
+/**
+ * 全局共享样式 · 雾面玻璃
+ *
+ * 由 ui-lab 的 src/styles/shared.css 抽出并按界面风格作用域化。
+ * classic = 经典纸墨（默认），glass = 雾面玻璃；两套全局样式互不泄漏。
+ * 只作用于 html[data-ui-design] 匹配的那一套；另一套设计下这些规则不命中。
+ */
+/**
+ * 全局共享 UI 样式（令牌 / 按钮 / 分段控件 / 弹窗骨架），在 main.ts 一次性 import。
+ * 不要在此放页面专有布局。
+ *
+ * ══ 视觉语言：雾面玻璃 ═══════════════════════════════════════════════════
+ *
+ * 现代简约、圆角、贴合 Apple 但不是照抄。四条规则：
+ *
+ *   ① 面是透的。浮起来的东西是**半透磨砂玻璃**：半透底色 + backdrop-filter
+ *      模糊 + 一道内侧高光。三档材质：--glass-thin / --glass / --glass-thick。
+ *   ② 影是柔的。阴影只表示**层级**，不表示按键：L1 卡片极淡、L2 浮层中等、
+ *      L3 对话框最深。按下是轻微缩放（scale .97），不是下沉。
+ *   ③ 角是圆的。圆角四档 6 / 8 / 12 / 16px；开关、徽标、筛选用胶囊。
+ *   ④ 色是克制的。中性灰阶 + 唯一强调色（Apple 蓝）。强调色只出现在主操作、
+ *      选中、进度与链接上。
+ *
+ * 界面字体承担全部层级（字号 + 字重 + 灰度）。元信息不再等宽 —— 等宽是
+ * 制图台那条语言的读数感，这里不需要；数字用 tabular-nums 对齐就够了。
+ *
+ * ══ 令牌命名兼容 ══════════════════════════════════════════════════════
+ *
+ * 令牌名沿用旧的（--ink / --warm-rgb / --panel-* / --surface-* / --shadow-hard），
+ * 因为几十个页面的 scoped 样式在引用它们。改名要动上千行，而换语言只需要换值。
+ *
+ *   --warm-rgb   旧语言里是「暖灰」，现在是**发丝线**的载体（中性黑）。
+ *   --shadow-hard / --shadow-pop  旧名，现在是 --shadow-1 / --shadow-3 的别名。
+ */
+
+/* ══ 浅色 ══════════════════════════════════════════════════════════════ */
+html[data-ui-design="glass"] {
+  /* 底与面：Apple 的浅灰 #f5f5f7 打底，面比底白 */
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #fbfbfd;
+  --surface-3: #f0f0f3;
+  --surface-4: #e6e6eb;
+  --surface-5: #d2d2d7;
+  --surface-6: #aeaeb2;
+
+  /* 墨色阶梯：主 / 次 / 三级 / 最弱（Apple 的 #1d1d1f / #6e6e73 / #8e8e93） */
+  --ink: #1d1d1f;
+  --ink-2: #424245;
+  --ink-3: #6e6e73;
+  --ink-4: #8e8e93;
+
+  --ink-rgb: 29, 29, 31;
+  /* 发丝线的载体。旧名 --warm-rgb，全应用仍在引用 */
+  --line-rgb: 0, 0, 0;
+  --warm-rgb: var(--line-rgb);
+  --scrim-rgb: 0, 0, 0;
+
+  /* 三档发丝线：玻璃时代不需要「结构线」，只需要「边界刚好看得见」 */
+  --line: rgba(var(--line-rgb), 0.07);
+  --line-2: rgba(var(--line-rgb), 0.12);
+  --line-3: rgba(var(--line-rgb), 0.2);
+
+  /* 语义色：Apple 系统色 */
+  --danger: #ff3b30;
+  --warn: #ff9500;
+  --ok: #34c759;
+  --warn-tint: rgba(255, 149, 0, 0.12);
+  --warn-line: rgba(255, 149, 0, 0.3);
+
+  /*
+   * 强调色：用户在设置里选的原始颜色（--theme-color，App.vue 用内联样式写到
+   * <html>）。默认 Apple 蓝 —— 灰阶承担一切层级，主操作是画面上唯一饱和的东西。
+   */
+  --accent: var(--theme-color, #007aff);
+  /* 压在 --accent 色块上的文字色。默认白；用户选了很亮的颜色时由
+     App.vue 的 applyThemeColor 按亮度改写（内联样式压过这里）。 */
+  --accent-ink: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+
+  /* 面板面（不透明，给不需要透光的面用） */
+  --panel-1: #ffffff;
+  --panel-2: #fbfbfd;
+  --panel-3: #f5f5f7;
+  --panel-4: #ececf0;
+
+  /* ══ 玻璃三档 ══
+   * 半透底色 + 模糊。模糊半径越大越「厚」：薄的是浮在内容上的提示，
+   * 厚的是对话框 —— 它要盖住后面的东西，不能透出字来。
+   *
+   * 底色比上一版淡得多（0.5/0.66/0.84 → 0.34/0.44/0.7），模糊半径也加大：
+   * 玻璃得靠「透出底下的东西」才读得出来，底色太白它就只是一块白板。
+   * 代价是面板上的字要靠背景压住 —— 所以背景层必须给得出内容（见 StageBackdrop）。
+   */
+  --glass-thin: rgba(255, 255, 255, 0.34);
+  --glass: rgba(255, 255, 255, 0.44);
+  --glass-thick: rgba(255, 255, 255, 0.7);
+  /* 内侧高光：玻璃的顶边有一道亮线，这是它和「一块灰板」的区别。
+     底色越淡，这道光越要顶住，否则边缘会散掉。 */
+  --glass-edge: rgba(255, 255, 255, 0.9);
+  --blur-thin: saturate(170%) blur(20px);
+  --blur: saturate(190%) blur(36px);
+  --blur-thick: saturate(200%) blur(60px);
+
+  /* ══ 柔光投影：三档层级 ══
+   * 每档都是「一层贴地的小影 + 一层扩散的大影」。只有贴地那层时东西像是
+   * 贴在纸上；只有扩散那层时像是飘在雾里。两层一起才读得出「浮起来」。
+   */
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 14px rgba(0, 0, 0, 0.06);
+  --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.06), 0 14px 34px rgba(0, 0, 0, 0.12);
+  --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.12), 0 32px 72px rgba(0, 0, 0, 0.22);
+  /* 旧名，全应用仍在引用 */
+  --shadow-hard: var(--shadow-1);
+  --shadow-pop: var(--shadow-3);
+
+  /* ══ 几何：五档圆角 ══
+   * r-1 微小件（徽标 / 勾选框）、r-2 控件（按钮 / 输入框 / 分段）、
+   * r-3 面板（卡片 / 拖放区 / 对话框里的内嵌块）、r-4 对话框与浮层、
+   * r-5 首页大卡片。胶囊与圆形另用 999px / 50%。
+   */
+  --r-1: 8px;
+  --r-2: 10px;
+  --r-3: 16px;
+  --r-4: 22px;
+  --r-5: 24px;
+
+  /* ══ 字体 ══ */
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei",
+    "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", var(--font-ui);
+  /* 等宽只留给真正的代码与路径（分享码 / 开发者口令 / 日志） */
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, monospace;
+  /* 元信息标签：界面字体 + 一点字距，不再等宽 */
+  --font-meta: var(--font-ui);
+  --track-label: 0.04em;
+
+  /* ══ 版式：间距 / 字号 / 版心 ══════════════════════════════════════
+   *
+   * 间距只用这八档。页面里再冒出 13px、18px、27px 这种值，就是版式在漂。
+   * 字号同理：读数 --t-micro，辅助 --t-small，正文 --t-body，行标题 --t-lead，
+   * 区块标题 --t-title，页标题 --t-page，首页大标题 --t-display。
+   *
+   * 版心：内容列必须有上限。1280 的窗口里内容列能拉到 960px 宽，
+   * 标签在左、控件在右，中间空 700px —— 那不是留白，是标签和控件失联。
+   */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  --t-micro: 11px;
+  --t-small: 12px;
+  --t-body: 13px;
+  --t-lead: 15px;
+  --t-title: 19px;
+  --t-page: 24px;
+  --t-display: 44px;
+
+  --gutter: 40px;
+  --rail-w: 236px;
+  /*
+   * 整页版心：页头与工作台**一起**居中。
+   * 之前两者各占满整宽，内容列（--measure）靠左钉住 —— 1500 宽的窗口里
+   * 设置页右侧能空出 400px+，整页看起来是「没画完」。
+   * 居中的是「轨 + 内容」这一组，不是内容列自己：页头标题仍然落在内容列左缘上。
+   */
+  --page-max: 1240px;
+  /* 内容列上限。--page-max 已经把舞台压在 904px 以内，这两个值只是安全网。 */
+  --measure: 960px;
+  --measure-narrow: 960px;
+
+  /* 旧背景层仍在引用的两个令牌（StageBackdrop 已重写，留着防漏） */
+  --stair-a: 0.5;
+  --stair-b: 0.26;
+  --vignette-rgb: 0, 0, 0;
+}
+
+/* 页边距跟着窗口走：窄窗 20px，≥1600 宽 64px。
+   页头与工作台都读 --gutter，所以只有一处需要改。 */
+@media (max-width: 900px) {
+  html[data-ui-design="glass"] { --gutter: 20px; }
+}
+@media (min-width: 1600px) {
+  html[data-ui-design="glass"] { --gutter: 64px; }
+}
+
+/* ══ 深色 ══════════════════════════════════════════════════════════════
+ *
+ * 同一条语言换了灯：底近黑，面是深灰玻璃，线是极淡的亮线。
+ * 深色下玻璃的「透」主要靠模糊（透出来的本来就是黑的），
+ * 所以半透底色取更低的不透明度，让模糊承担区分。
+ */
+html[data-ui-design="glass"][data-theme='dark'] {
+  --bg: #0c0c0e;
+  --surface: #1c1c1e;
+  --surface-2: #171719;
+  --surface-3: #242426;
+  --surface-4: #2c2c2e;
+  --surface-5: #3a3a3c;
+  --surface-6: #48484a;
+
+  --ink: #f5f5f7;
+  --ink-2: #d1d1d6;
+  --ink-3: #a1a1a6;
+  --ink-4: #8e8e93;
+
+  --ink-rgb: 245, 245, 247;
+  --line-rgb: 255, 255, 255;
+  --warm-rgb: var(--line-rgb);
+  --scrim-rgb: 0, 0, 0;
+
+  --danger: #ff453a;
+  --warn: #ff9f0a;
+  --ok: #30d158;
+  --warn-tint: rgba(255, 159, 10, 0.14);
+  --warn-line: rgba(255, 159, 10, 0.34);
+
+  /* 深色下强调色提一点明度：用户挑的是一个颜色，不是一个明度 */
+  --accent: color-mix(in oklab, var(--theme-color, #0a84ff) 88%, #ffffff);
+  --accent-ink: #ffffff;
+
+  --panel-1: #1c1c1e;
+  --panel-2: #232325;
+  --panel-3: #2a2a2c;
+  --panel-4: #323234;
+
+  --glass-thin: rgba(28, 28, 30, 0.36);
+  --glass: rgba(28, 28, 30, 0.46);
+  --glass-thick: rgba(28, 28, 30, 0.7);
+  --glass-edge: rgba(255, 255, 255, 0.16);
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.34);
+  --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.4), 0 14px 34px rgba(0, 0, 0, 0.5);
+  --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.5), 0 32px 72px rgba(0, 0, 0, 0.66);
+
+  --stair-a: 0.055;
+  --stair-b: 0.02;
+}
+
+/* ══ 全局基元 ════════════════════════════════════════════════════════ */
+
+html[data-ui-design="glass"]::selection, html[data-ui-design="glass"] ::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* 焦点环：键盘可达性的底线。圆角时代用 outline-offset 让它贴着控件走 */
+html[data-ui-design="glass"] :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 元信息标签：版本号 / 路径 / 计数 / 分区名 */
+html[data-ui-design="glass"] .mono-label {
+  font-family: var(--font-meta);
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: var(--track-label);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * 主题切换过渡（不支持 View Transitions 时的回落）。
+ *
+ * 只在切换的那 320ms 里挂上 `.theme-switching`，不常驻 —— 常驻意味着全局
+ * 每个元素的所有颜色变化都要过一次合成，悬停、选中、列表滚动全部背上这笔开销。
+ */
+html[data-ui-design="glass"].theme-switching,
+html[data-ui-design="glass"].theme-switching *,
+html[data-ui-design="glass"].theme-switching *::before,
+html[data-ui-design="glass"].theme-switching *::after {
+  transition:
+    background-color 320ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color 320ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    color 320ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
+    fill 320ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) !important;
+}
+
+html[data-ui-design="glass"].motion-reduced.theme-switching,
+html[data-ui-design="glass"].motion-reduced.theme-switching *,
+html[data-ui-design="glass"].motion-reduced.theme-switching *::before,
+html[data-ui-design="glass"].motion-reduced.theme-switching *::after {
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-design="glass"].theme-switching,
+html[data-ui-design="glass"].theme-switching *,
+html[data-ui-design="glass"].theme-switching *::before,
+html[data-ui-design="glass"].theme-switching *::after {
+    transition: none !important;
+  }
+}
+
+/*
+ * logo 反相。
+ *
+ * mark 是**纯黑线条 + 透明底**，深色下等于隐形 —— 它不是「颜色不对」，
+ * 是根本看不见。invert(1) 正好：黑线变白线，透明像素仍然透明（alpha 不受
+ * 影响），不用额外维护一份白色版素材。
+ */
+html[data-ui-design="glass"][data-theme='dark'] .brand-mark {
+  filter: invert(1);
+}
+
+/*
+ * ══ 主题切换：交叉淡化 ════════════════════════════════════════════════
+ *
+ * 玻璃语言里没有「扫描线」这种硬边揭示 —— 两个主题的面都是半透的，
+ * 硬边扫过去会像在玻璃上划一刀。改成浏览器默认的交叉淡化：
+ * 旧画面淡出、新画面淡入，只调时长与曲线。
+ */
+html[data-ui-design="glass"]::view-transition-old(root),
+html[data-ui-design="glass"]::view-transition-new(root) {
+  animation-duration: 460ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  mix-blend-mode: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-design="glass"]::view-transition-old(root),
+html[data-ui-design="glass"]::view-transition-new(root) { animation: none; }
+}
+html[data-ui-design="glass"].motion-reduced::view-transition-old(root),
+html[data-ui-design="glass"].motion-reduced::view-transition-new(root) { animation: none; }
+
+/* ── 材质类：给页面里的浮层用 ──
+ * 三档玻璃。面 = 半透底色 + 模糊 + 发丝边 + 内侧高光 + 该档的影。 */
+html[data-ui-design="glass"] .mat-thin,
+html[data-ui-design="glass"] .mat,
+html[data-ui-design="glass"] .mat-thick {
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-1), inset 0 1px 0 var(--glass-edge);
+}
+html[data-ui-design="glass"] .mat-thin {
+  background: var(--glass-thin);
+  -webkit-backdrop-filter: var(--blur-thin);
+  backdrop-filter: var(--blur-thin);
+}
+html[data-ui-design="glass"] .mat {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+}
+html[data-ui-design="glass"] .mat-thick {
+  background: var(--glass-thick);
+  -webkit-backdrop-filter: var(--blur-thick);
+  backdrop-filter: var(--blur-thick);
+  box-shadow: var(--shadow-2), inset 0 1px 0 var(--glass-edge);
+}
+
+/* ── 文本按钮 ── */
+html[data-ui-design="glass"] .btn-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, scale 0.12s ease;
+}
+html[data-ui-design="glass"] .btn-text:hover {
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--ink);
+}
+html[data-ui-design="glass"] .btn-text:active { scale: 0.97; }
+/* 次级按钮是「填过的」：Apple 的次级按钮没有描边，是一层灰底 */
+html[data-ui-design="glass"] .btn-text.secondary {
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--ink);
+}
+html[data-ui-design="glass"] .btn-text.secondary:hover { background: rgba(var(--ink-rgb), 0.1); }
+html[data-ui-design="glass"] .btn-text:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ── 次级按钮（对话框 / 侧栏 / 流程舞台）── */
+html[data-ui-design="glass"] .ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--r-2);
+  background: rgba(var(--ink-rgb), 0.06);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, scale 0.12s ease;
+}
+html[data-ui-design="glass"] .ghost-btn i { font-size: 15px; line-height: 1; }
+html[data-ui-design="glass"] .ghost-btn:hover:not(:disabled) { background: rgba(var(--ink-rgb), 0.1); }
+html[data-ui-design="glass"] .ghost-btn:active:not(:disabled) { scale: 0.97; }
+html[data-ui-design="glass"] .ghost-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ── 分段控件：灰底轨道 + 白色滑块 ── */
+html[data-ui-design="glass"] .segmented {
+  display: inline-flex;
+  background: rgba(var(--ink-rgb), 0.07);
+  border-radius: var(--r-2);
+  padding: 2px;
+  gap: 2px;
+}
+html[data-ui-design="glass"] .seg-btn {
+  border: none;
+  background: transparent;
+  padding: 6px 14px;
+  border-radius: calc(var(--r-2) - 2px);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-3);
+  cursor: pointer;
+  font-family: inherit;
+  transition: color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+html[data-ui-design="glass"] .seg-btn:hover { color: var(--ink); }
+html[data-ui-design="glass"] .seg-btn.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-1);
+}
+
+/* ── 帮助问号：圆形 ── */
+html[data-ui-design="glass"] .help-icon {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  background: rgba(var(--ink-rgb), 0.08);
+  border: none;
+  cursor: help;
+  user-select: none;
+}
+html[data-ui-design="glass"] .help-icon:hover { color: var(--ink); background: rgba(var(--ink-rgb), 0.14); }
+
+/* ── 实验标签：胶囊 ── */
+html[data-ui-design="glass"] .exp-tag {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: var(--warn);
+  background: var(--warn-tint);
+  border: none;
+}
+
+/*
+ * ── 弹窗骨架 ──────────────────────────────────────────────────────────
+ *
+ * 这里是**唯一**的 .dialog-overlay / .dialog-content 定义。
+ * 页面里若有 scoped 的同名规则（特异度 0,2,0），会压过这里的（0,1,0）——
+ * 想统一就必须删掉那些。
+ */
+html[data-ui-design="glass"] .dialog-overlay {
+  position: fixed;
+  inset: 0;
+  /* 遮罩压暗 + 一层薄模糊：后面的内容退到景深里，焦点落在对话框上 */
+  background: rgba(var(--scrim-rgb), 0.28);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 统一到 1000：低于侧栏与窗口控制，高于页面内容 */
+  z-index: 1000;
+}
+
+html[data-ui-design="glass"] .dialog-content {
+  width: 420px;
+  max-width: 90vw;
+  background: var(--glass-thick);
+  -webkit-backdrop-filter: var(--blur-thick);
+  backdrop-filter: var(--blur-thick);
+  border: 1px solid var(--line);
+  border-radius: var(--r-4);
+  padding: 22px;
+  box-shadow: var(--shadow-3), inset 0 1px 0 var(--glass-edge);
+  max-height: min(86vh, 760px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 减少动效：关掉遮罩的淡入 */
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-design="glass"] .dialog-overlay,
+html[data-ui-design="glass"] .dialog-content { animation: none; }
+}
+
+/*
+ * ── 弹窗内部的排版骨架 ──────────────────────────────────────────────
+ * 层级靠字号与留白；分隔靠留白，不靠线。
+ */
+html[data-ui-design="glass"] .dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-shrink: 0;
+}
+html[data-ui-design="glass"] .dialog-header h3 {
+  margin: 0;
+  font-size: var(--t-lead);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+}
+/* 标题带副标题时的第二行 */
+html[data-ui-design="glass"] .dialog-header .dialog-sub {
+  margin: 3px 0 0;
+  font-size: var(--t-small);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+html[data-ui-design="glass"] .dialog-close {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: rgba(var(--ink-rgb), 0.06);
+  border-radius: 999px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, scale 0.12s ease;
+}
+html[data-ui-design="glass"] .dialog-close:hover {
+  background: rgba(var(--ink-rgb), 0.12);
+  color: var(--ink);
+}
+html[data-ui-design="glass"] .dialog-close:active { scale: 0.94; }
+
+html[data-ui-design="glass"] .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* 弹窗正文的行距比正文本身更能决定「读起来挤不挤」 */
+html[data-ui-design="glass"] .dialog-body p { margin: 0; font-size: var(--t-body); line-height: 1.65; color: var(--ink-2); }
+
+html[data-ui-design="glass"] .dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  flex-shrink: 0;
+}
+
+/* 弹窗按钮：与页面共用一套，这里只补尺寸差异 */
+html[data-ui-design="glass"] .dialog-footer .btn-text {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: var(--r-2);
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, scale 0.12s ease;
+}
+html[data-ui-design="glass"] .dialog-footer .btn-text:hover { background: rgba(var(--ink-rgb), 0.06); }
+/* .secondary 在模板里用了 23 次，和默认态同义（安静态）—— 显式写出来，免得上游改默认态时它被带跑 */
+html[data-ui-design="glass"] .dialog-footer .btn-text.secondary { color: var(--ink); background: rgba(var(--ink-rgb), 0.06); }
+html[data-ui-design="glass"] .dialog-footer .btn-text.secondary:hover { background: rgba(var(--ink-rgb), 0.1); }
+html[data-ui-design="glass"] .dialog-footer .btn-text.danger { color: var(--danger); }
+html[data-ui-design="glass"] .dialog-footer .btn-text.danger:hover { background: rgba(255, 59, 48, 0.1); }
+html[data-ui-design="glass"] .dialog-footer .btn-text.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1), 0 4px 14px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+html[data-ui-design="glass"] .dialog-footer .btn-text.primary:hover { background: var(--accent); filter: brightness(1.06); }
+html[data-ui-design="glass"] .dialog-footer .btn-text.primary:active { scale: 0.97; }
+
+/* ── 旋转图标 ── */
+html[data-ui-design="glass"] .spin {
+  animation: ui-glass-ri-spin 1s linear infinite;
+}
+@keyframes ui-glass-ri-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* ══ 页头：与工作台同一套列 ══════════════════════════════════════════
+ *
+ * 页头不是一条独立的横条，它和下面的工作台共用列：
+ *   左列（--rail-w）放返回，落在步骤轨的正上方；
+ *   右列放标题组与工具位，左缘与舞台内容对齐。
+ *
+ * 简约风里页头**不画底线** —— 分隔靠留白，多一条线就多一份「表格感」。
+ *
+ * 工具位（.page-tools）留在右列的右端。注意窗口控制按钮占着右上角 y 10–54，
+ * 需要工具位的页面要么把工具放进舞台内容列，要么自己避开那一块。
+ */
+html[data-ui-design="glass"] .page-head {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 5;
+  display: grid;
+  /*
+   * 左列比 --rail-w 少 4px：步骤轨为了不让滑块被裁掉，带了 padding: 2px +
+   * margin: -2px，实际占位是 rail-w − 4。左列跟着减这 4px，
+   * 标题的左缘才真的落在内容列上（否则差 4px，一眼能看出来）。
+   */
+  grid-template-columns: calc(var(--rail-w) - 4px) minmax(0, 1fr);
+  column-gap: 20px;
+  align-items: center;
+  padding: var(--s-5) var(--gutter) var(--s-4);
+}
+html[data-ui-design="glass"] .page-head-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-5);
+  min-width: 0;
+}
+html[data-ui-design="glass"] .page-head .title-group { display: flex; flex-direction: column; min-width: 0; }
+html[data-ui-design="glass"] .page-head .page-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--t-page);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--ink);
+}
+html[data-ui-design="glass"] .page-head .page-subtitle { margin: var(--s-1) 0 0; font-size: var(--t-body); color: var(--ink-3); }
+html[data-ui-design="glass"] .page-head .page-tools { display: flex; align-items: center; gap: var(--s-3); flex-shrink: 0; }
+html[data-ui-design="glass"] .page-head .back-btn { justify-self: start; }
+
+/* 没有步骤轨的页面（覆盖页）：页头收成一行 —— 返回 + 标题组 + 工具位。
+   这类页面下面没有 216px 的轨可对齐，硬留一列空轨只会把标题推到一个
+   和内容无关的位置。 */
+html[data-ui-design="glass"] .page-head--plain {
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--s-4);
+}
+
+/* 窄窗：步骤轨变成横排（见 Workbench），页头也收成单列。
+   两处必须同时变 —— 否则返回按钮会顶在标题上方，左缘对不上内容。 */
+@media (max-width: 900px) {
+  html[data-ui-design="glass"] .page-head {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--s-3);
+    padding: var(--s-4) var(--gutter) var(--s-3);
+  }
+}
+
+/*
+ * 整页版心：页头与工作台同宽、一起居中（见 --page-max 的说明）。
+ * 两条必须一起改 —— 只居中其中一条，标题和内容列就错开了。
+ * 窄窗下 --page-max 比窗口还宽，等于没限制，布局与之前一致。
+ */
+html[data-ui-design="glass"] .page-head,
+html[data-ui-design="glass"] .workbench {
+  width: 100%;
+  max-width: var(--page-max);
+  margin-inline: auto;
+}
+
+/* ══ 流程工作台（一次一步）的舞台原语 ══════════════════════════════════
+   转换页与覆盖包页共用同一套。<Workbench> 提供左侧步骤轨，这里定义右侧舞台。
+   放在全局而不是各页 scoped：两页要长得一样，各写一份必然漂移。 */
+
+/* 当前步骤的内容区 */
+html[data-ui-design="glass"] .stage-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  overflow-y: auto;
+  /*
+   * 版心。padding 的百分比按**包含块**宽度解析，所以 calc(100% - --measure)
+   * 就是「可用宽度 − 版心」：内容列永远不超过 --measure，滚动条仍然贴着
+   * 舞台右缘（不给它换位置，滚动时内容不会横向跳）。
+   * 窗口比版心窄时算出来是负数，用 max() 兜回 4px。
+   */
+  padding-right: max(4px, calc(100% - var(--measure)));
+}
+/* 设置这类「标签 + 控件」的表单列更窄：控件要能一眼找到，行不能太长 */
+html[data-ui-design="glass"] .stage-panel.stage-narrow { padding-right: max(4px, calc(100% - var(--measure-narrow))); }
+/* 滚动条：细、圆、半透 —— 它是内容的一部分，不是压在上面的一块灰 */
+html[data-ui-design="glass"] .stage-panel::-webkit-scrollbar { width: 8px; }
+html[data-ui-design="glass"] .stage-panel::-webkit-scrollbar-track { background: transparent; }
+html[data-ui-design="glass"] .stage-panel::-webkit-scrollbar-thumb {
+  background: rgba(var(--ink-rgb), 0.16);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+html[data-ui-design="glass"] .stage-panel::-webkit-scrollbar-thumb:hover { background: rgba(var(--ink-rgb), 0.28); background-clip: content-box; }
+
+html[data-ui-design="glass"] .stage-head { flex-shrink: 0; }
+html[data-ui-design="glass"] .stage-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--t-title);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+html[data-ui-design="glass"] .stage-desc { margin: var(--s-1) 0 0; font-size: var(--t-body); color: var(--ink-3); line-height: 1.55; }
+
+/* 主操作固定在舞台底部：按钮跟着它依赖的设置走，不再被埋在另一张卡里 */
+html[data-ui-design="glass"] .stage-actions {
+  margin-top: auto;
+  padding-top: var(--s-4);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+html[data-ui-design="glass"] .stage-hint {
+  flex: 1;
+  min-width: 120px;
+  margin: 0;
+  font-size: var(--t-small);
+  color: var(--ink-4);
+}
+
+/* 舞台内的一个分区（区块标题 + 内容） */
+html[data-ui-design="glass"] .pane { display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; }
+html[data-ui-design="glass"] .pane-head { display: flex; align-items: center; gap: 8px; }
+html[data-ui-design="glass"] .pane-title {
+  font-size: var(--t-body);
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+/*
+ * 主按钮 —— 唯一允许用强调色的控件。
+ *
+ * 蓝底白字、无描边、一层带强调色色相的柔光投影。按下是轻微缩放，
+ * 不是下沉 —— 下沉是按键的读法，这里读作「按下去」。
+ */
+html[data-ui-design="glass"] .primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: var(--accent-ink);
+  height: 38px;
+  padding: 0 20px;
+  border-radius: var(--r-2);
+  font-weight: 600;
+  font-size: 13.5px;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.1),
+    0 6px 18px color-mix(in srgb, var(--accent) 26%, transparent);
+  transition:
+    filter 0.16s ease,
+    box-shadow 0.16s ease,
+    scale 0.12s ease,
+    opacity 0.16s ease;
+}
+html[data-ui-design="glass"] .primary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+  filter: grayscale(0.6);
+}
+html[data-ui-design="glass"] .primary-btn:hover:not(:disabled) { filter: brightness(1.06); }
+html[data-ui-design="glass"] .primary-btn:active:not(:disabled) {
+  scale: 0.97;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+html[data-ui-design="glass"] .primary-btn i { font-size: 15px; line-height: 1; }
+
+/* ── 开关：iOS 式胶囊 ──
+ * 全应用唯一一份。页面里若有 scoped 的 .switch / .slider，会压过这里 ——
+ * 要统一就得删掉那些（脚本已清）。 */
+html[data-ui-design="glass"] .switch {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 26px;
+  flex-shrink: 0;
+}
+html[data-ui-design="glass"] .switch input { opacity: 0; width: 0; height: 0; }
+html[data-ui-design="glass"] .slider {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  border-radius: 999px;
+  background: rgba(var(--ink-rgb), 0.16);
+  transition: background-color 220ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+html[data-ui-design="glass"] .slider::before {
+  content: "";
+  position: absolute;
+  height: 22px;
+  width: 22px;
+  left: 2px;
+  top: 2px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), 0 1px 1px rgba(0, 0, 0, 0.12);
+  transition: transform 240ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+}
+html[data-ui-design="glass"] .switch input:checked + .slider { background: var(--accent); }
+html[data-ui-design="glass"] .switch input:checked + .slider::before { transform: translateX(18px); }
+html[data-ui-design="glass"] .switch input:focus-visible + .slider { outline: 2px solid var(--accent); outline-offset: 2px; }
+html[data-ui-design="glass"] .switch input:disabled + .slider { opacity: 0.5; cursor: not-allowed; }
+html[data-ui-design="glass"] .switch.disabled { cursor: not-allowed; }
+
+/* 打包 / 运行状态 */
+html[data-ui-design="glass"] .pack-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--glass-thin);
+  -webkit-backdrop-filter: var(--blur-thin);
+  backdrop-filter: var(--blur-thin);
+  font-size: 13px;
+  line-height: 1.55;
+  word-break: break-all;
+}
+html[data-ui-design="glass"] .pack-state i { font-size: 18px; flex-shrink: 0; }
+html[data-ui-design="glass"] .pack-state.ok i { color: var(--ok); }
+html[data-ui-design="glass"] .pack-state.fail i { color: var(--danger); }
+html[data-ui-design="glass"] .pack-state.idle { color: var(--ink-3); }
+html[data-ui-design="glass"] .pack-state.idle i { color: var(--ink-4); }
+
+/*
+ * 弹窗动画（全项目唯一一份）。
+ *
+ * fill-mode 必须是 backwards：both / forwards 会永久保留 translate: 0 0，
+ * 元素因此成为包含块，弹窗里的 position: fixed 浮层会错位。
+ */
+html[data-ui-design="glass"] .dialog-overlay { animation: ui-glass-dialog-fade 200ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards; }
+html[data-ui-design="glass"] .dialog-content { animation: ui-glass-dialog-rise 260ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)) backwards; }
+
+@keyframes ui-glass-dialog-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes ui-glass-dialog-rise {
+  from { opacity: 0; translate: 0 12px; scale: 0.98; }
+  to   { opacity: 1; translate: 0 0; scale: 1; }
+}
+
+/* ══ 抽屉（侧滑面板）外壳 ══════════════════════════════════════════════
+ *
+ * 这里是**唯一**的 .sidebar-overlay / .sidebar-content 定义。
+ */
+html[data-ui-design="glass"] .sidebar-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(var(--scrim-rgb), 0.28);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  z-index: 200;
+}
+
+html[data-ui-design="glass"] .sidebar-content {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(420px, 92vw);
+  z-index: 210;
+  display: flex;
+  flex-direction: column;
+  background: var(--glass-thick);
+  -webkit-backdrop-filter: var(--blur-thick);
+  backdrop-filter: var(--blur-thick);
+  border-left: 1px solid var(--line);
+  /* 阴影由 useSidebarSlide 在运行时用内联样式控制（enter 淡入 / leave 淡出），
+     这里给一个静态兜底值，供未接该 composable 的抽屉使用 */
+  box-shadow: var(--shadow-2);
+}

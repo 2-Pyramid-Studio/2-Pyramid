@@ -1,4 +1,6 @@
-# 界面与视觉风格
+# 界面与视觉风格 · 经典纸墨
+
+> 本文描述默认的 **经典纸墨** 设计（配置 `ui_design = "classic"`）。可选的 **雾面玻璃** 见 [design-style-glass.md](./design-style-glass.md)。两套设计在「设置 → 外观 → 界面风格」中切换，各自保留完整组件树（经典纸墨沿用原组件，雾面玻璃使用 `*.glass.vue`）与独立的全局样式作用域。
 
 2-Pyramid 的界面以 **「暖白纸面 + 墨」** 为底，品牌采用 **Precision Geometry**，控件语言追求安静、清晰、可读。本文说明整体视觉规则；逐组件的旧版快照见 [dialog-spec.md](./dialog-spec.md)，动效见 [motion-design.md](./motion-design.md)，品牌资产见 [brand.md](./brand.md)。
 
@@ -20,7 +22,7 @@
 
 ## 三、颜色系统
 
-颜色令牌集中在 `src/styles/shared.css` 的 `:root` 与 `[data-theme='dark']`，这是全应用唯一的颜色来源。
+颜色令牌集中在 `src/styles/shared.classic.css` 的 `:root` 与 `[data-theme='dark']`，这是全应用唯一的颜色来源。
 
 | 组 | 令牌 | 用途 |
 |---|---|---|
@@ -40,11 +42,12 @@
 
 ## 四、主题与控件质感
 
+- **界面风格**（设置 → 外观 → 界面风格）：`ui_design` 决定整套视觉语言。`classic`（默认）即本文的经典纸墨；`glass` 是可选的雾面玻璃（见 [design-style-glass.md](./design-style-glass.md)）。切换立即生效并写入配置，旧配置缺省按 `classic` 处理。
 - 主题模式为 **浅色 / 深色 / 跟随系统**，真源是配置里的 `theme_mode`；`index.html` 先按 `localStorage` 缓存套用首帧主题，避免深色用户启动时闪白。
 - 控件样式有两种（设置 → 控件样式）：
   - **玻璃**：卡片使用「中心实、边缘透」的渐变表面，叠加顶部高光、边缘光、柔和投影与跟随指针的 `--glare-*` 光斑；对话框使用更实的表面以保证可读性。
   - **磨砂**：卡片与按钮改为不透明实底，去掉模糊和光斑，只保留平面阴影。
-- 按钮与卡片的表面令牌在 `src/App.vue` 的 `--ui-card-surface` / `--ui-btn-surface` 与 `body.ui-frosted` 中切换。
+- 按钮与卡片的表面令牌在 `src/styles/app.classic.css`（由 `src/App.vue` 的全局样式抽出）的 `--ui-card-surface` / `--ui-btn-surface` 与 `body.ui-frosted` 中切换。
 - 背景可自定义：`StageBackdrop` 抽象出全应用共用的阶梯背景，页面切换时背景不动，只切换内容。
 
 ## 五、字体与排版
@@ -119,10 +122,13 @@
 
 | 文件 | 负责 |
 |---|---|
-| `src/styles/shared.css` | 颜色令牌、共享按钮 / 开关 / 分段控件、弹窗外壳、主题反相与墨水揭示 CSS |
-| `src/App.vue` | 主题与控件样式（玻璃 / 磨砂）、外壳、卡片 / 按钮表面、页面与弹层过渡令牌 |
+| `src/styles/shared.classic.css` | 颜色令牌、共享按钮 / 开关 / 分段控件、弹窗外壳、主题反相与墨水揭示 CSS |
+| `src/styles/app.classic.css` | 经典纸墨的全局外壳样式（由 `src/App.vue` 抽出）：主题与控件样式（玻璃 / 磨砂）、外壳、卡片 / 按钮表面、页面与弹层过渡令牌 |
+| `src/App.vue` | 两套设计的调度入口：主题、按 `ui_design` 选择组件树与启动动效编排 |
 | `src/components/shell/StageBackdrop.vue` | 全应用共用的阶梯背景 |
 | `src/components/shell/Workbench.vue` | 步骤轨与工作台外壳 |
-| `index.html` | 启动首帧主题、加载页样式与首帧反相 |
+| `index.html` | 启动首帧主题与界面风格、经典纸墨加载页样式与首帧反相 |
+| `src/composables/useDesign.ts` | 界面风格状态、首帧缓存与 `ui_design` 配置同步 |
+| `src/composables/useReveal.ts` | `revealSoft()` 交叉淡化（雾面玻璃的主题切换与 OOBE 步骤切换） |
 | `docs/dialog-spec.md` | 2.201.0 改造前的逐组件快照（细节可查，具体数值以当前令牌为准） |
 | `docs/motion-design.md` | 动效原则、令牌与关键时序 |
