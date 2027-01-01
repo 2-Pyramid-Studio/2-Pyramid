@@ -34,7 +34,7 @@ Note: this is a structure converter, not a vanilla asset library. Content a targ
 > 注意：此字段**随每次提交替换**。本仓库的正本在 `docs/whats-new-<版本>.md`（含实测字数表与取舍说明），
 > 上面的 Description 只写产品能力，**不写版本相关的内容**——否则每发一版都要改两处，必然漂移。
 
-当前版本：**2.203.0**。请粘贴 `docs/whats-new-2.203.0.md` 的 en-US 段。
+当前版本：**2.209.0**。请粘贴 `docs/whats-new-2.209.0.md` 的 en-US 段。
 
 ---
 
@@ -84,12 +84,12 @@ Additional notes (they do not reduce or limit the MIT rights above; if anything 
 |------|--------|
 | Product name | 2-Pyramid |
 | Description | paste above |
-| What's new | paste from `docs/whats-new-<版本>.md` (currently 2.203.0, en-US block) |
+| What's new | paste from `docs/whats-new-<版本>.md` (currently 2.209.0, en-US block) |
 | Features | add one by one |
 | Additional license terms | paste above |
 | Developer | 2-Pyramid Studio |
 | Screenshots | **at least 1** (1366×768 or larger); suggest 2–3: Home, Conversion, Settings |
-| Package | `2-Pyramid-2.203.0.0.msix` (Version 2.203.0.0) |
+| Package | `2-Pyramid-2.209.0.0.msix` (Version 2.209.0.0) |
 | Restricted capability | request approval for `runFullTrust` |
 
 ### Screenshot captions (optional)
