@@ -25,6 +25,7 @@ import { resolveImageUrl } from "./utils/assetUrl";
  // 各自不必再引一份组件。
  import FileBrowser from "./components/fs/FileBrowser.vue";
  import FileBrowserGlass from "./components/fs/FileBrowser.glass.vue";
+ import OobeDesignGate from "./components/OobeDesignGate.vue";
  import { useUpdater, type UpdateCheckResult } from "./composables/useUpdater";
  import { useNotification } from "./composables/useNotification";
  import { apply as applyTheme, syncThemeFromConfig } from "./composables/useTheme";
@@ -50,6 +51,11 @@ const showConversionGuard = ref(false);
  const sourceHandling = ref<'ask' | 'delete' | 'keep'>('ask');
  const openOutputAfterConvert = ref<boolean>(true);
  const showOOBE = ref(false);
+ // OOBE 第 0 阶段：斜切双设计选择。盖在真正的 StartupPage 之上，选择后接管全屏再揭开。
+ const showDesignGate = ref(false);
+ watch(showOOBE, (visible) => {
+   if (visible) showDesignGate.value = true;
+ }, { flush: "sync" });
 
  // ── 自定义背景 ────────────────────────────────────────────────
  // 背景图层放在 app-container 之下（fixed 全屏），CSS
@@ -765,6 +771,7 @@ onMounted(async () => {
 
  async function onOOBEComplete() {
    showOOBE.value = false;
+   showDesignGate.value = false;
    // Reload config to pick up values saved during startup
    try {
      const cfg = await invoke<any>("get_config");
@@ -791,6 +798,7 @@ onMounted(async () => {
  </script> 
 
  <template>
+   <OobeDesignGate v-if="showOOBE && showDesignGate" @done="showDesignGate = false" />
    <Transition name="oobe-fade">
      <component :is="startupPageComponent" v-if="showOOBE" @complete="onOOBEComplete" />
    </Transition>

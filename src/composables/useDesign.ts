@@ -39,7 +39,6 @@ export function getUiDesign(): UiDesign {
 applyDesign();
 
 export function setUiDesign(next: UiDesign) {
-  if (design.value === next) return;
   design.value = next;
   try {
     localStorage.setItem(STORAGE_KEY, next);

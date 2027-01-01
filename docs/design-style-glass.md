@@ -49,6 +49,7 @@
 ## 四、主题与控件质感
 
 - 主题模式为 **浅色 / 深色 / 跟随系统**，真源是配置里的 `theme_mode`；`index.html` 先按 `localStorage.themeMode` 缓存套用首帧主题，避免深色用户启动时闪白。
+- **OOBE 第 00 步 · 斜切选择**：首次引导先展示整屏斜切的双设计（顶部 57% → 底部 43%，穿过中心）：左经典纸墨、右雾面玻璃。直接点击左或右即选中，无确认按钮。选中雾面玻璃时，玻璃面板由右向左扩张接管全屏，点击处绽开冷白光环并与斜向玻光一同掠过，最后浮出毛玻璃确认胶囊；选中经典纸墨时则是水墨晕染、朱砂印章与墨线。两套预览都在 `OobeDesignGate.vue` 内用各自的局部令牌绘制，与当前启用的 `ui_design` 无关；选中立即写入配置，幕布下的真正 OOBE 页面切到所选设计并停在第 01 步。减少动效时省略接管动效。
 - 主题切换是**交叉淡化**：View Transition 460ms、`cubic-bezier(0.22, 1, 0.36, 1)`；不支持时回落到 `.theme-switching` 的 320ms 颜色过渡（只在切换期间挂上，不常驻）。玻璃语言里不用硬边扫描揭示 —— 两个主题的面都是半透的，硬边扫过去像在玻璃上划一刀。
 - **三档玻璃**（`.mat-thin` / `.mat` / `.mat-thick`）= 半透底色 + 模糊 + 发丝边 + 内侧高光（`inset 0 1px 0 var(--glass-edge)`）+ 该档的影：
   - 薄：浮在内容上的提示 —— 版本行、状态条、轨滑块；
@@ -149,6 +150,7 @@ system-ui, sans-serif
 | `src/components/shell/Workbench.glass.vue` | 步骤轨（含轨顶槽）与工作台外壳 |
 | `index.html` | 启动首帧主题与界面风格、两套加载页样式与首帧反相 |
 | `src/composables/useDesign.ts` | 界面风格状态（`classic` / `glass`）、首帧缓存与 `ui_design` 配置同步 |
+| `src/components/OobeDesignGate.vue` | OOBE 第 00 步：斜切双设计选择与各自的选中接管动效（两套视觉同时出现） |
 | `src/composables/useReveal.ts` | `revealSoft()` 交叉淡化：雾面玻璃的主题切换与 OOBE 步骤切换共用 |
 | `docs/dialog-spec.md` | 2.201.0 改造前的逐组件快照（历史参考，具体数值以当前令牌为准） |
 | `docs/motion-design.md` | 动效原则、令牌与关键时序 |

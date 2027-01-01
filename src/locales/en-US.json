@@ -917,6 +917,20 @@
     "getStarted": "Get Started",
     "quit": "Quit app",
     "asideTagline": "Modern Universal Multi-Version Resource Pack Converter",
+    "designGate": {
+      "groupLabel": "Choose an interface style",
+      "kicker": "ONBOARDING / STEP",
+      "title": "Choose your interface",
+      "hint": "Click either side to choose · You can change this anytime in Settings",
+      "classicDesc": "Warm paper, layered ink, and a quiet touch of vermilion. Calm and deliberate, like a freshly opened book.",
+      "glassDesc": "Translucent glass, soft light, and drifting color. Light and fluid, with every surface catching the light.",
+      "classicCta": "Click left · Paper & Ink",
+      "glassCta": "Click right · Frosted Glass",
+      "selectClassic": "Choose Paper & Ink on the left",
+      "selectGlass": "Choose Frosted Glass on the right",
+      "selected": "Selected",
+      "selectedAnnounce": "Selected {name}. Continuing to setup."
+    },
     "step1": {
       "title": "Choose Your Language",
       "desc": "Select your preferred language",
