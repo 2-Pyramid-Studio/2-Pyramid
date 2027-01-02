@@ -1,11 +1,11 @@
 name: Release
 
-# 新规范：普通发布使用 `v<规范 SemVer>`（如 v2.210.0-beta.1 / v2.210.0）；
+# 新规范：普通发布直接使用规范 SemVer tag（如 2.210.0-beta.1 / 2.210.0），不加 v；
 # `Safe-` 仅保留为紧急强制更新优先级，不是普通渠道。旧前缀只由更新器兼容读取。
 on:
   push:
     tags:
-      - 'v*'
+      - '[0-9]*'
       - 'Safe-*'
 
 # 创建 Release 需要写权限；默认的 GITHUB_TOKEN 是只读的。
@@ -32,11 +32,11 @@ jobs:
           if ($tag -match '^Safe-(.+)$') {
             $version = $Matches[1]
             $isForce = $true
-          } elseif ($tag -match '^v(.+)$') {
-            $version = $Matches[1]
+          } elseif ($tag -match '^[0-9]+\.[0-9]+\.[0-9]+') {
+            $version = $tag
             $isForce = $false
           } else {
-            throw "只接受 v<SemVer> 或 Safe-<SemVer> tag，收到: $tag"
+            throw "只接受 <SemVer> 或 Safe-<SemVer> tag，收到: $tag"
           }
           if ($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$') {
             throw "tag 去掉前缀后不是合法 SemVer: $version"

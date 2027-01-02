@@ -119,7 +119,7 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 
 | Tag 前缀 | 含义 | 可见通道 |
 |---|---|---|
-| `v{规范 SemVer}` | 正式版（无 prerelease）或测试版（`-beta.N`） | 由版本 prerelease 与 GitHub prerelease 决定 |
+| `{规范 SemVer}` | 正式版（无 prerelease）或测试版（`-beta.N`），tag 不加 `v` | 由版本 prerelease 与 GitHub prerelease 决定 |
 | `Safe-{正式版}` | 紧急强制安全更新（不是普通渠道） | 全部 |
 | `Stable-` / `UnStable-` / `Beta-` | 历史旧前缀，只读兼容 | 不再签发新版本 |
 
@@ -136,7 +136,7 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 
 `update-policy.json` 是独立 Release 资产，**旧客户端会忽略它**，继续按旧 tag 前缀与旧规则识别本次更新；新客户端在策略缺失、损坏、超出版本范围或下载失败时也回退旧解析。优先级只能由策略升级、不能被降级；`major` 只在显式策略/tag 要求时强制。`release.yml` 会校验该文件并随 EXE、`.sha256` 一起上传。
 
-> 2.210 起发布工作流由 `v*` 与 `Safe-*` 触发；版本号、BUILD、渠道、Beta 注册表标识全部自动派生。旧前缀 Release 由更新器保留读取。
+> 2.210 起发布工作流由数字开头的 SemVer tag 与 `Safe-*` 触发；版本号、BUILD、渠道、Beta 注册表标识全部自动派生。旧前缀 Release 由更新器保留读取。
 
 发版要求：
 1. Release 附带 `.exe` 安装包（自研安装器）、**同名 `.sha256` 校验文件**（`build_release.py` 自动生成）、`update-policy.json` 与 `build-info.json`（实际工具链 / 变体 / 来源）；新更新器优先从 `https://dl.2pyr.win` 下载，构建由 GitHub Artifact Attestation 证明。**哈希不匹配一律拒绝**；`.sha256` 缺失或拉取失败时默认同样拒绝，用户可在界面上**显式选择跳过校验**继续安装（仅当次有效、不记忆、记入日志，且安装包文件名不符版本号时不允许跳过）；
@@ -383,7 +383,7 @@ In-app update checks read this repository's Releases (official GitHub API only).
 
 | Tag prefix | Meaning | Visible to |
 |---|---|---|
-| `v{canonical SemVer}` | Stable (no prerelease) or Beta (`-beta.N`) | Routed by SemVer prerelease + GitHub prerelease |
+| `{canonical SemVer}` | Stable (no prerelease) or Beta (`-beta.N`); no `v` prefix | Routed by SemVer prerelease + GitHub prerelease |
 | `Safe-{stable version}` | Emergency forced security update (not a normal channel) | All |
 | `Stable-` / `UnStable-` / `Beta-` | Legacy prefixes, read-only compatibility | No new releases issued with these |
 
@@ -400,7 +400,7 @@ Since 2.209.1 the updater also reads the Release asset `update-policy.json` as a
 
 `update-policy.json` is a separate Release asset. **Older clients ignore it** and keep reading the old tag prefixes and rules. New clients also fall back to legacy parsing if the policy is missing, malformed, out of its `appliesBelow` range, or fails to download. Policy can only escalate priority, never downgrade it; a major bump is mandatory only when an explicit policy or tag says so. `release.yml` validates the file and uploads it with the EXE and `.sha256`.
 
-> Since 2.210 the release workflow is triggered by `v*` and `Safe-*`; version, BUILD, channel and Beta installer identity are derived automatically. Legacy prefix releases stay readable by the updater.
+> Since 2.210 the release workflow is triggered by numeric SemVer tags and `Safe-*`; version, BUILD, channel and Beta installer identity are derived automatically. Legacy prefix releases stay readable by the updater.
 
 Release requirements:
 1. Attach the `.exe` installer, a **matching `.sha256` file** (`build_release.py` writes it), `update-policy.json` and `build-info.json` (actual toolchain / variant / origin). New updaters prefer `https://dl.2pyr.win`; builds are covered by GitHub Artifact Attestation. **A hash mismatch is always refused**; a missing or unfetchable checksum is refused by default, but the user may **explicitly opt to skip verification** for that one download (not remembered, logged, and not permitted when the installer filename does not match the release version);

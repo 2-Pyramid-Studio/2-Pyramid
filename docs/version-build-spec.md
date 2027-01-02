@@ -50,15 +50,15 @@ MAJOR.MINOR.PATCH[-PRERELEASE]
 
 | 类型 | 规范版本 | Tag | GitHub Release |
 |---|---|---|---|
-| 正式版 | `2.210.0` | `v2.210.0` | 非 prerelease，Latest |
-| 测试版 | `2.210.0-beta.1` | `v2.210.0-beta.1` | prerelease |
+| 正式版 | `2.210.0` | `2.210.0` | 非 prerelease，Latest |
+| 测试版 | `2.210.0-beta.1` | `2.210.0-beta.1` | prerelease |
 | 紧急强制更新 | `2.210.0` | `Safe-2.210.0` | 正式版，强制提醒 |
 
 - `Safe-` 只表示「强制更新优先级」，不是渠道，也不改变版本号。
-- 同一正式版只能在 `v2.210.0` 与 `Safe-2.210.0` 中二选一，不得同时发布两个 Release。
+- 正式版直接使用规范 SemVer 作为 tag，不加 `v` 前缀；同一正式版只能在 `2.210.0` 与 `Safe-2.210.0` 中二选一，不得同时发布两个 Release。
 - `Stable-*`、`Beta-*`、`UnStable-*` 停止签发新版本。
 - 更新器永久保留读取旧前缀 Release 的兼容逻辑。
-- Release 工作流改由 `v*` 与 `Safe-*` 触发；新工作流必须根据 tag 去掉前缀后的语义版本自行判断是否 prerelease，不能再有独立的「是否 Beta 构建」人工开关。
+- Release 工作流改由数字开头的 SemVer tag（`[0-9]*`）与 `Safe-*` 触发；新工作流根据规范版本是否含 prerelease 自行判断，不能再有独立的「是否 Beta 构建」人工开关。历史 `v*` Release 仍由更新器兼容读取。
 
 ### 3.2 产物命名
 
@@ -280,7 +280,7 @@ BUILD 的 ORIGIN 是自报字段，个人构建可以伪造数字。真正降低
    - 测试通道：仅 prerelease；
    - 全部通道：两者都接受，按完整 SemVer 取最高。
 6. `UpdatePage.vue` 的 Beta 标签由 `isPrerelease` 或 SemVer suffix 判断，不能继续只认 `Beta-` / `UnStable-` 前缀。
-7. 旧客户端兼容：现有客户端已通过 GitHub `prerelease` 标志识别测试版本。新的 `v2.210.0-beta.1` 核心版本 `2.210.0` 高于当前 `2.209.0`，仍可收到升级；旧 tag 前缀继续按兼容逻辑读取。
+7. 旧客户端兼容：现有客户端已通过 GitHub `prerelease` 标志识别测试版本。新的 `2.210.0-beta.1` 核心版本 `2.210.0` 高于当前 `2.209.0`，仍可收到升级；旧 tag 前缀继续按兼容逻辑读取。
 
 ## 7. 单一真源与自动派生
 
@@ -309,7 +309,7 @@ BUILD 的 ORIGIN 是自报字段，个人构建可以伪造数字。真正降低
 2. **先落更新器**：实现完整 SemVer 比较与测试，确保新客户端能正确处理 beta.N 与同核心正式版。
 3. **落版本真源、BUILD 派生、渠道自动推导、工具链固定与 Release 工作流改造**。
 4. **发布首个新规范版本**：`2.210.0-beta.1`，GitHub Actions Direct，BUILD `22100.01.01.1` / `2210001011`。
-5. **发布该测试线正式版**：`v2.210.0`，BUILD `22100.99.01.1` / `2210099011`。新更新器在「全部」通道判定正式版高于 Beta；保持测试通道的用户按设计继续只收测试版。
+5. **发布该测试线正式版**：`2.210.0`，BUILD `22100.99.01.1` / `2210099011`。新更新器在「全部」通道判定正式版高于 Beta；保持测试通道的用户按设计继续只收测试版。
 6. **Store MSIX**：`2.210.0` 对应 `2-Pyramid-2.210.0.0.msix`，构建溯源为 Store / local（或将来 Actions Store），不进入应用内更新循环。
 7. **第二阶段（可选）**：拆分 core / CLI / FFI / Python 各自 SemVer 与 C ABI 版本，不再与桌面产品版本强制同步。
 
@@ -332,7 +332,7 @@ BUILD 的 ORIGIN 是自报字段，个人构建可以伪造数字。真正降低
 - [ ] `src-tauri/build.rs` 与安装器构建脚本嵌入 BUILD、`build-info.json`、官方/本机标识。
 - [ ] `updater.rs` 完整 SemVer 比较、通道过滤、强制更新策略与单元测试。
 - [ ] 经典与玻璃更新页的来源、Beta 标签显示。
-- [ ] `release.yml`：`v*` / `Safe-*` 触发、版本一致门禁、Direct 官方 ORIGIN=1、Attestation、资产命名。
+- [ ] `release.yml`：`[0-9]*` / `Safe-*` 触发、版本一致门禁、Direct 官方 ORIGIN=1、Attestation、资产命名。
 - [ ] `rust-toolchain.toml`、Node / npm / runner 固定；CI 与 Release 环境一致。
 - [ ] Authenticode 签名接入与验证说明；Store MSIX 提交流程保持独立。
 - [ ] README、`docs/release.md`、CHANGELOG、商店与网站版本显示同步更新。

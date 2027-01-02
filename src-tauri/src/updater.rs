@@ -1694,6 +1694,10 @@ mod tests {
             ("2.210.0-beta.1".to_string(), UpdatePriority::Optional)
         );
         assert_eq!(
+            parse_tag("2.210.0-beta.1"),
+            ("2.210.0-beta.1".to_string(), UpdatePriority::Optional)
+        );
+        assert_eq!(
             parse_tag("Safe-2.211.0-beta.2"),
             ("2.211.0-beta.2".to_string(), UpdatePriority::Safe)
         );
@@ -1706,6 +1710,7 @@ mod tests {
         assert!(!release_in_channel("master", "v2.210.0-beta.1", true, "2.210.0-beta.1"));
         assert!(!release_in_channel("master", "v2.210.0-beta.1", false, "2.210.0-beta.1"));
         assert!(release_in_channel("unstable", "v2.210.0-beta.1", true, "2.210.0-beta.1"));
+        assert!(release_in_channel("unstable", "2.210.0-beta.1", true, "2.210.0-beta.1"));
         assert!(release_in_channel("both", "Beta-2.0.1", true, "2.0.1"));
     }
 }

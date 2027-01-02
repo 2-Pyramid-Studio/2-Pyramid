@@ -8,7 +8,7 @@
 
 ### Changed
 
-- **发布协议切换**：Release 工作流由 `v*` 与 `Safe-*` 触发，普通稳定版与 Beta 都由规范 SemVer 自动分流；构建参数不再手传 `--beta`，Beta 资产名直接使用 `2-Pyramid-Installer-<版本>.exe`，不再重复 `-beta.{BUILD}`。历史 `Stable-` / `Beta-` / `UnStable-` tag 仍由更新器读取。
+- **发布协议切换**：Release 工作流由数字开头的规范 SemVer tag 与 `Safe-*` 触发；普通 tag 不加多余的 `v` 前缀（如 `2.210.0-beta.1` / `2.210.0`），稳定版与 Beta 自动分流；构建参数不再手传 `--beta`，Beta 资产名直接使用 `2-Pyramid-Installer-<版本>.exe`，不再重复 `-beta.{BUILD}`。历史 `Stable-` / `Beta-` / `UnStable-` 与旧 `v` tag 仍由更新器读取。
 - **工具链固定**：Rust `1.92.0`、Node `22.20.0`、npm `10.9.3`、`windows-2022` runner；CI 与 Release 使用一致环境。Cargo 构建脚本只读 BUILD，接受构建流水线注入的规范 BUILD，不再自动递增仓库文件。
 - `bump_build.py` 的人工递增流程退出发布路径；`BUILD` 由版本派生，不再作为第二套人工版本轴。
 

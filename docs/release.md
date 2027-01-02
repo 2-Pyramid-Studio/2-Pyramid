@@ -43,7 +43,7 @@ npm run buildrelease      # EXE 安装器 + .sha256 + MSIX（Store 用）
 ## 三、发布 GitHub Release
 
 ```powershell
-gh release create v2.210.0-beta.1 `
+gh release create 2.210.0-beta.1 `
   "release\2-Pyramid-Installer-2.210.0-beta.1.exe" `
   "release\2-Pyramid-Installer-2.210.0-beta.1.exe.sha256" `
   update-policy.json `
@@ -52,7 +52,7 @@ gh release create v2.210.0-beta.1 `
   --notes-file <notes.md> --verify-tag --prerelease
 ```
 
-- 新规范 tag：普通版 `v<规范 SemVer>`，含 `-beta.N` 自动 prerelease；`Safe-` 只保留给紧急强制更新。旧 `Stable-` / `Beta-` / `UnStable-` 前缀不再签发。
+- 新规范 tag：普通版直接使用 `<规范 SemVer>`，不加 `v`；含 `-beta.N` 自动 prerelease；`Safe-` 只保留给紧急强制更新。旧 `Stable-` / `Beta-` / `UnStable-` 前缀不再签发。
 - 资产**发 EXE + `.sha256` + `update-policy.json` + `build-info.json`**；新更新器优先走 `https://dl.2pyr.win`，并生成 GitHub Artifact Attestation。**MSIX 不进 Releases**，旧客户端会忽略额外 JSON。
 - 每版发布前必须更新根目录 `update-policy.json` 的 `appliesBelow` 为本版版本；`python tools/check_update_policy.py update-policy.json --version x.y.z` 会校验，发布工作流也会自动执行并上传。
 - `level=important` 表示强烈建议、启动直接进入更新页但允许稍后且下次启动继续提醒；`safe` 不可跳过；`optional` 为普通可选。优先级只升不降，旧 `Safe-*` tag 仍强制。
