@@ -5,6 +5,7 @@ use std::io::Write;
 #[cfg(not(feature = "store"))]
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use reqwest::header::{ACCEPT, USER_AGENT};
 use serde::{Deserialize, Serialize};
@@ -93,6 +94,64 @@ pub struct UpdateCheckResult {
 pub struct DownloadProgress {
     pub downloaded: u64,
     pub total: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateDownloadSource {
+    Auto,
+    Accelerator,
+    Github,
+}
+
+impl Default for UpdateDownloadSource {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
+impl UpdateDownloadSource {
+    fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "auto" => Some(Self::Auto),
+            "accelerator" => Some(Self::Accelerator),
+            "github" => Some(Self::Github),
+            _ => None,
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Accelerator => "accelerator",
+            Self::Github => "github",
+        }
+    }
+}
+
+/// 一次实际下载所使用的线路。`Auto` 是策略，不会出现在事件里。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadRoute {
+    Accelerator,
+    Github,
+}
+
+impl DownloadRoute {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Accelerator => "dl.2pyr.win",
+            Self::Github => "GitHub direct",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DownloadSourceEvent {
+    source: DownloadRoute,
+    /// 仅自动模式可能为 true：首选加速节点失败后，这一轮改用 GitHub 直连。
+    fallback: bool,
 }
 
 // ── 结构化错误 ───────────────────────────────────────────────
@@ -511,11 +570,11 @@ fn version_bump(current: &str, latest: &str) -> VersionBump {
 
 // ── GitHub API (async) ──────────────────────────────────────
 
-// 更新源：**只有官方 GitHub Releases**。
+// 版本元数据：**始终来自官方 GitHub Releases API**。资产下载线路由
+// `UpdateDownloadSource` 管理（自动 / 加速节点 / GitHub 直连），不走这里。
 //
 // 历史上的国内镜像 `cdn.5eggpack.top` 已彻底移除（2026-10：镜像作者停止维护），
-// 更新源概念（含设置项、测速、切换命令）一并删除——没有任何可切换的源，
-// 也不再有相关 UI。配置文件里遗留的 `update_source` 字段会被忽略。
+// 配置文件里遗留的 `update_source` 字段会被忽略；当前没有自动测速。
 const GITHUB_API: &str = "https://api.github.com/repos/2-Pyramid-Studio/2-Pyramid/releases";
 
 async fn fetch_releases() -> Result<Vec<GitHubRelease>, UpdateError> {
@@ -541,16 +600,166 @@ async fn fetch_releases() -> Result<Vec<GitHubRelease>, UpdateError> {
 const UPDATE_POLICY_ASSET: &str = "update-policy.json";
 const UPDATE_POLICY_SCHEMA: u32 = 1;
 const UPDATE_POLICY_MAX_BYTES: usize = 16 * 1024;
-const DOWNLOAD_ACCELERATOR: &str = "https://dl.2pyr.win";
+const ACCELERATOR_RELEASE_PREFIX: &str =
+    "https://dl.2pyr.win/releases/download/";
 const OFFICIAL_RELEASE_PREFIX: &str =
     "https://github.com/2-Pyramid-Studio/2-Pyramid/releases/download/";
 
-/// 官方 Release 资产优先走 Cloudflare Worker（Custom Domain + immutable 边缘缓存）。
-/// 非官方/旧格式 URL 原样返回，仍由白名单与 GitHub 官方域兜底。
-fn preferred_download_url(url: &str) -> String {
-    match url.strip_prefix(OFFICIAL_RELEASE_PREFIX) {
-        Some(rest) => format!("{DOWNLOAD_ACCELERATOR}/releases/download/{rest}"),
-        None => url.to_string(),
+/// 建连最多等 6 秒；20 秒收不到下一块数据视为卡死。后者约束的是相邻数据块
+/// 之间的等待，不是整个下载的总时长——大文件慢速但持续在走时不应当被掐断。
+const DOWNLOAD_CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
+const DOWNLOAD_READ_TIMEOUT: Duration = Duration::from_secs(20);
+const SMALL_REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DownloadCandidate {
+    source: DownloadRoute,
+    url: String,
+}
+
+fn route_for_url(url: &str) -> DownloadRoute {
+    match reqwest::Url::parse(url)
+        .ok()
+        .and_then(|parsed| parsed.host_str().map(str::to_ascii_lowercase))
+    {
+        Some(host) if host == "dl.2pyr.win" => DownloadRoute::Accelerator,
+        _ => DownloadRoute::Github,
+    }
+}
+
+/// 把 Release API 返回的原始资产地址展开成本次允许尝试的线路。
+///
+/// 只改写本仓库官方 Release 的资产路径；手工模式不会偷偷越过用户选择。
+/// 非官方/旧格式地址仍只允许原地址（并继续受 `is_allowed_download_url` 约束）。
+fn download_candidates(
+    original_url: &str,
+    mode: UpdateDownloadSource,
+) -> Result<Vec<DownloadCandidate>, UpdateError> {
+    if !is_allowed_download_url(original_url) {
+        return Err(UpdateError::new(
+            UpdateErrorKind::Blocked,
+            format!("下载地址不在白名单: {original_url}"),
+        ));
+    }
+    let rest = original_url
+        .strip_prefix(OFFICIAL_RELEASE_PREFIX)
+        .or_else(|| original_url.strip_prefix(ACCELERATOR_RELEASE_PREFIX));
+    let accelerator = rest.map(|r| format!("{ACCELERATOR_RELEASE_PREFIX}{r}"));
+    let github = rest.map(|r| format!("{OFFICIAL_RELEASE_PREFIX}{r}"));
+    let original_route = route_for_url(original_url);
+
+    match mode {
+        UpdateDownloadSource::Auto => match (accelerator, github) {
+            (Some(accelerator), Some(github)) => Ok(vec![
+                DownloadCandidate {
+                    source: DownloadRoute::Accelerator,
+                    url: accelerator,
+                },
+                DownloadCandidate {
+                    source: DownloadRoute::Github,
+                    url: github,
+                },
+            ]),
+            _ => Ok(vec![DownloadCandidate {
+                source: original_route,
+                url: original_url.to_string(),
+            }]),
+        },
+        UpdateDownloadSource::Accelerator => accelerator
+            .map(|url| {
+                vec![DownloadCandidate {
+                    source: DownloadRoute::Accelerator,
+                    url,
+                }]
+            })
+            .ok_or_else(|| {
+                UpdateError::new(
+                    UpdateErrorKind::Blocked,
+                    format!(
+                        "下载源设为仅加速节点，但该 Release 资产无法映射到 dl.2pyr.win: {original_url}"
+                    ),
+                )
+            }),
+        UpdateDownloadSource::Github => {
+            if let Some(url) = github {
+                Ok(vec![DownloadCandidate {
+                    source: DownloadRoute::Github,
+                    url,
+                }])
+            } else if original_route == DownloadRoute::Github {
+                Ok(vec![DownloadCandidate {
+                    source: DownloadRoute::Github,
+                    url: original_url.to_string(),
+                }])
+            } else {
+                Err(UpdateError::new(
+                    UpdateErrorKind::Blocked,
+                    format!("下载源设为仅 GitHub 直连，但该资产无法映射到官方 Release: {original_url}"),
+                ))
+            }
+        }
+    }
+}
+
+/// 哪些失败可以由「自动」模式改用备用线路重试。
+///
+/// 只覆盖线路/传输层与内容完整性问题。本地磁盘、用户取消、白名单拒绝、
+/// 资产根本缺失都不是换条线路能解决的，必须原样上抛。SHA 不匹配可以回退，
+/// 但重试仍使用同一个 Release 的期望哈希；绝不因换源而放宽校验。
+fn can_auto_fallback(kind: UpdateErrorKind) -> bool {
+    matches!(
+        kind,
+        UpdateErrorKind::Network
+            | UpdateErrorKind::Timeout
+            | UpdateErrorKind::Http
+            | UpdateErrorKind::ShaUnreachable
+            | UpdateErrorKind::ShaMismatch
+            | UpdateErrorKind::Other
+    )
+}
+
+fn combine_auto_fallback_error(primary: &UpdateError, fallback: UpdateError) -> UpdateError {
+    UpdateError::new(
+        fallback.kind,
+        format!(
+            "加速节点失败: {}；回退 GitHub 直连后仍失败: {}",
+            primary.detail, fallback.detail
+        ),
+    )
+}
+
+fn configured_download_source() -> UpdateDownloadSource {
+    read_config_file()
+        .ok()
+        .and_then(|cfg| cfg.update_download_source)
+        .and_then(|raw| UpdateDownloadSource::parse(&raw))
+        .unwrap_or_default()
+}
+
+fn small_request_client() -> Result<reqwest::Client, UpdateError> {
+    reqwest::Client::builder()
+        .connect_timeout(DOWNLOAD_CONNECT_TIMEOUT)
+        .timeout(SMALL_REQUEST_TIMEOUT)
+        .build()
+        .map_err(|e| UpdateError::new(UpdateErrorKind::Other, format!("创建更新请求客户端失败: {e}")))
+}
+
+fn installer_request_client() -> Result<reqwest::Client, UpdateError> {
+    reqwest::Client::builder()
+        .connect_timeout(DOWNLOAD_CONNECT_TIMEOUT)
+        .read_timeout(DOWNLOAD_READ_TIMEOUT)
+        .build()
+        .map_err(|e| UpdateError::new(UpdateErrorKind::Other, format!("创建下载客户端失败: {e}")))
+}
+
+fn fetch_should_retry(index: usize, candidate_count: usize, err: &UpdateError) -> bool {
+    index == 0 && candidate_count > 1 && can_auto_fallback(err.kind)
+}
+
+fn aborted_fetch_error(primary: Option<UpdateError>, current: UpdateError) -> UpdateError {
+    match primary {
+        Some(primary) => combine_auto_fallback_error(&primary, current),
+        None => current,
     }
 }
 
@@ -617,22 +826,15 @@ fn resolve_policy(
     }
 }
 
-async fn fetch_update_policy(asset: &AssetInfo) -> Result<UpdatePolicy, UpdateError> {
-    let url = preferred_download_url(&asset.browser_download_url);
+async fn fetch_update_policy_from_url(url: &str) -> Result<UpdatePolicy, UpdateError> {
     if !is_allowed_download_url(&url) {
         return Err(UpdateError::new(
             UpdateErrorKind::Blocked,
-            "update-policy.json 不在受信任的 GitHub 下载域",
+            "update-policy.json 不在受信任的下载域",
         ));
     }
-    if asset.size > UPDATE_POLICY_MAX_BYTES as u64 {
-        return Err(UpdateError::new(
-            UpdateErrorKind::Other,
-            "update-policy.json 超过 16 KiB 上限",
-        ));
-    }
-    let resp = reqwest::Client::new()
-        .get(&url)
+    let resp = small_request_client()?
+        .get(url)
         .header(USER_AGENT, "2-Pyramid-Updater/2.0")
         .send()
         .await
@@ -641,18 +843,60 @@ async fn fetch_update_policy(asset: &AssetInfo) -> Result<UpdatePolicy, UpdateEr
         return Err(UpdateError::from_status(
             "fetch update policy",
             resp.status(),
-            &url,
+            url,
         ));
     }
     let bytes = resp
         .bytes()
         .await
         .map_err(|e| UpdateError::from_reqwest("read update policy", e))?;
+    if bytes.len() > UPDATE_POLICY_MAX_BYTES {
+        return Err(UpdateError::new(
+            UpdateErrorKind::Other,
+            "update-policy.json 超过 16 KiB 上限",
+        ));
+    }
     parse_update_policy(&bytes)
 }
 
+async fn fetch_update_policy(
+    asset: &AssetInfo,
+    mode: UpdateDownloadSource,
+) -> Result<UpdatePolicy, UpdateError> {
+    if asset.size > UPDATE_POLICY_MAX_BYTES as u64 {
+        return Err(UpdateError::new(
+            UpdateErrorKind::Other,
+            "update-policy.json 超过 16 KiB 上限",
+        ));
+    }
+    let candidates = download_candidates(&asset.browser_download_url, mode)?;
+    let mut primary_error: Option<UpdateError> = None;
+    for (index, candidate) in candidates.iter().enumerate() {
+        match fetch_update_policy_from_url(&candidate.url).await {
+            Ok(policy) => return Ok(policy),
+            Err(err) => {
+                if fetch_should_retry(index, candidates.len(), &err) {
+                    crate::log_warn!(
+                        "update-policy.json 从 {} 获取失败，自动回退 GitHub 直连: {}",
+                        candidate.source.label(),
+                        err.detail
+                    );
+                    primary_error = Some(err);
+                    continue;
+                }
+                return Err(aborted_fetch_error(primary_error, err));
+            }
+        }
+    }
+    unreachable!("download_candidates 至少返回一条候选线路")
+}
+
 /// 读取附加策略；任何失败都静默退回旧解析，不阻断更新。
-async fn apply_release_policy(release: &mut ReleaseInfo, current_version: &str) {
+async fn apply_release_policy(
+    release: &mut ReleaseInfo,
+    current_version: &str,
+    mode: UpdateDownloadSource,
+) {
     let Some(asset) = release
         .assets
         .iter()
@@ -661,7 +905,7 @@ async fn apply_release_policy(release: &mut ReleaseInfo, current_version: &str) 
     else {
         return;
     };
-    match fetch_update_policy(&asset).await {
+    match fetch_update_policy(&asset, mode).await {
         Ok(policy) => {
             let (priority, applied) =
                 resolve_policy(release.priority.clone(), Some(policy), current_version);
@@ -688,7 +932,11 @@ fn release_in_channel(channel: &str, tag: &str, github_prerelease: bool, version
     }
 }
 
-async fn check_github_releases(channel: &str, current_version: &str) -> Result<UpdateCheckResult, UpdateError> {
+async fn check_github_releases(
+    channel: &str,
+    current_version: &str,
+    download_source: UpdateDownloadSource,
+) -> Result<UpdateCheckResult, UpdateError> {
     let releases = fetch_releases().await?;
 
     let mut parsed: Vec<ReleaseInfo> = releases
@@ -740,7 +988,7 @@ async fn check_github_releases(channel: &str, current_version: &str) -> Result<U
     // major 不再自动升级为 Safe —— 是否强推必须由维护者明确设置。
     if has_update {
         if let Some(ref mut r) = latest {
-            apply_release_policy(r, current_version).await;
+            apply_release_policy(r, current_version, download_source).await;
         }
     }
 
@@ -828,26 +1076,24 @@ fn find_sha256_asset<'a>(
 }
 
 /// 下载并解析 .sha256 文件（小文件，上限 4KB）。
-async fn fetch_expected_sha256(url: &str) -> Result<String, UpdateError> {
-    let original_url = url;
-    let url = preferred_download_url(url);
+async fn fetch_expected_sha256_from_url(url: &str) -> Result<String, UpdateError> {
     if !is_allowed_download_url(&url) {
         // 域名不在白名单 = 有东西试图把校验文件指到别处。这是安全事件，
         // 归 Blocked 而不是「取不到校验文件」—— 后者允许用户跳过。
         return Err(UpdateError::new(
             UpdateErrorKind::Blocked,
-            format!("校验文件域名不在白名单: {}", original_url),
+            format!("校验文件域名不在白名单: {}", url),
         ));
     }
-    let client = reqwest::Client::new();
+    let client = small_request_client()?;
     let resp = client
-        .get(&url)
+        .get(url)
         .header(USER_AGENT, "2-Pyramid-Updater/2.0")
         .send()
         .await
         .map_err(|e| UpdateError::from_reqwest("fetch sha256", e))?;
     if !resp.status().is_success() {
-        return Err(UpdateError::from_status("fetch sha256", resp.status(), &url));
+        return Err(UpdateError::from_status("fetch sha256", resp.status(), url));
     }
     let bytes = resp
         .bytes()
@@ -871,6 +1117,34 @@ async fn fetch_expected_sha256(url: &str) -> Result<String, UpdateError> {
     }
 }
 
+/// 获取校验清单。自动模式下优先加速节点，失败后改用 GitHub 直连，但两个
+/// 地址都来自同一个 Release 资产；这里只负责取到哈希文本，不改变跳过边界。
+async fn fetch_expected_sha256(
+    url: &str,
+    mode: UpdateDownloadSource,
+) -> Result<String, UpdateError> {
+    let candidates = download_candidates(url, mode)?;
+    let mut primary_error: Option<UpdateError> = None;
+    for (index, candidate) in candidates.iter().enumerate() {
+        match fetch_expected_sha256_from_url(&candidate.url).await {
+            Ok(hex) => return Ok(hex),
+            Err(err) => {
+                if fetch_should_retry(index, candidates.len(), &err) {
+                    crate::log_warn!(
+                        "校验文件从 {} 获取失败，自动回退 GitHub 直连: {}",
+                        candidate.source.label(),
+                        err.detail
+                    );
+                    primary_error = Some(err);
+                    continue;
+                }
+                return Err(aborted_fetch_error(primary_error, err));
+            }
+        }
+    }
+    unreachable!("download_candidates 至少返回一条候选线路")
+}
+
 /// 取安装包的期望 SHA-256，并把两种失败按 kind 分开：
 ///   · `ShaUnreachable` —— 资产在，但取不到 / 读不出 / 解析不了
 ///
@@ -879,10 +1153,11 @@ async fn fetch_expected_sha256(url: &str) -> Result<String, UpdateError> {
 async fn resolve_expected_sha256(
     release: &ReleaseInfo,
     installer_name: &str,
+    mode: UpdateDownloadSource,
 ) -> Result<String, UpdateError> {
     match find_sha256_asset(release, installer_name) {
         Some(sha_asset) => {
-            fetch_expected_sha256(&sha_asset.browser_download_url)
+            fetch_expected_sha256(&sha_asset.browser_download_url, mode)
                 .await
                 .map_err(|e| match e.kind {
                     UpdateErrorKind::Blocked => e,
@@ -908,27 +1183,23 @@ async fn resolve_expected_sha256(
 /// 那一类失败会被它绕过，哈希不匹配永远拒绝（判据见
 /// `UpdateErrorKind::allows_unverified_sha256`）。这个参数不落配置、不记忆 ——
 /// 它只对本次下载有效，重试一次就回到强制校验。
+///
+/// 自动模式按候选线路依次尝试；校验清单只解析一次，备用线路仍核对同一份
+/// 期望哈希。每条线路开始前通知界面，避免回退后出现「进度倒回」的错觉。
 async fn download_installer(
     app: &AppHandle,
     release: &ReleaseInfo,
     allow_unverified_sha256: bool,
+    source_mode: UpdateDownloadSource,
 ) -> Result<String, UpdateError> {
     let (asset, strict_name) = find_windows_asset(release)?;
+    let candidates = download_candidates(&asset.browser_download_url, source_mode)?;
 
-    // 1. 下载域名白名单校验（使用 dl.2pyr.win 加速域；非官方/非白名单地址拒绝）
-    let download_url = preferred_download_url(&asset.browser_download_url);
-    if !is_allowed_download_url(&download_url) {
-        return Err(UpdateError::new(
-            UpdateErrorKind::Blocked,
-            format!("安装包域名不在白名单，已拒绝下载: {}", asset.browser_download_url),
-        ));
-    }
-
-    // 2. SHA-256 默认**强制**：没有校验文件就无法证明安装包完整，一律拒绝更新。
+    // SHA-256 默认**强制**：没有校验文件就无法证明安装包完整，一律拒绝更新。
     //    唯一的例外是用户在界面上显式确认了「跳过校验」，且失败类型属于
     //    「拿不到校验文件」；这两种失败本身不是「字节不对」的证据。
     let mut skipped_sha = false;
-    let expected_sha256 = match resolve_expected_sha256(release, &asset.name).await {
+    let expected_sha256 = match resolve_expected_sha256(release, &asset.name, source_mode).await {
         Ok(hex) => hex,
         Err(err) => {
             if !allow_unverified_sha256 || !err.kind.allows_unverified_sha256() {
@@ -965,6 +1236,80 @@ async fn download_installer(
         }
     };
 
+    let mut primary_error: Option<UpdateError> = None;
+    for (index, candidate) in candidates.iter().enumerate() {
+        if !is_allowed_download_url(&candidate.url) {
+            return Err(UpdateError::new(
+                UpdateErrorKind::Blocked,
+                format!("安装包下载地址不在白名单: {}", candidate.url),
+            ));
+        }
+        let fallback = index > 0;
+        let _ = app.emit(
+            "update-download-source",
+            DownloadSourceEvent {
+                source: candidate.source,
+                fallback,
+            },
+        );
+        // 回退时从 0 重新下载；先清掉上一轮显示在界面上的进度。
+        let _ = app.emit(
+            "update-download-progress",
+            DownloadProgress {
+                downloaded: 0,
+                total: asset.size,
+            },
+        );
+        crate::log_info!(
+            "update download attempt: tag={} source={} fallback={} url={}",
+            release.tag_name,
+            candidate.source.label(),
+            fallback,
+            candidate.url
+        );
+        match download_installer_from_url(
+            app,
+            asset,
+            &candidate.url,
+            &expected_sha256,
+            skipped_sha,
+        )
+        .await
+        {
+            Ok(path) => return Ok(path),
+            Err(err) => {
+                // 用户已经点了取消：即使此刻恰好收到超时/断流，也不能把
+                // 它当成自动回退的理由再开一轮。取消优先于备用线路。
+                if CANCEL_REQUESTED.load(Ordering::SeqCst) {
+                    return Err(UpdateError::new(
+                        UpdateErrorKind::Cancelled,
+                        format!("用户已取消，不切换到备用线路: {}", err.detail),
+                    ));
+                }
+                if fetch_should_retry(index, candidates.len(), &err) {
+                    crate::log_warn!(
+                        "安装包从 {} 下载失败，自动回退 GitHub 直连（从头下载并重新校验）: {}",
+                        candidate.source.label(),
+                        err.detail
+                    );
+                    primary_error = Some(err);
+                    continue;
+                }
+                return Err(aborted_fetch_error(primary_error, err));
+            }
+        }
+    }
+    unreachable!("download_candidates 至少返回一条候选线路")
+}
+
+async fn download_installer_from_url(
+    app: &AppHandle,
+    asset: &AssetInfo,
+    url: &str,
+    expected_sha256: &str,
+    skipped_sha: bool,
+) -> Result<String, UpdateError> {
+    let download_url = url;
     let temp_dir = std::env::temp_dir().join("2_pyramid_update");
     fs::create_dir_all(&temp_dir).map_err(|e| {
         UpdateError::new(
@@ -1005,9 +1350,9 @@ async fn download_installer(
         ));
     }
 
-    let client = reqwest::Client::new();
+    let client = installer_request_client()?;
     let mut resp = client
-        .get(&download_url)
+        .get(download_url)
         .header(USER_AGENT, "2-Pyramid-Updater/2.0")
         .send()
         .await
@@ -1020,7 +1365,7 @@ async fn download_installer(
         return Err(UpdateError::from_status(
             "download installer",
             resp.status(),
-            &download_url,
+            download_url,
         ));
     }
 
@@ -1211,14 +1556,21 @@ fn current_version() -> String {
 
 #[tauri::command]
 pub async fn check_for_update(app: AppHandle, channel: Option<String>) -> Result<UpdateCheckResult, UpdateError> {
+    let cfg = read_config_file().unwrap_or_default();
     let channel = channel.unwrap_or_else(|| {
-        read_config_file()
-            .ok()
-            .and_then(|c| c.update_channel)
-            .unwrap_or_else(|| "master".to_string())
+        cfg.update_channel.clone().unwrap_or_else(|| "master".to_string())
     });
-    crate::log_info!("checking for update, channel={}", channel);
-    check_github_releases(&channel, &current_version()).await
+    let download_source = cfg
+        .update_download_source
+        .as_deref()
+        .and_then(UpdateDownloadSource::parse)
+        .unwrap_or_default();
+    crate::log_info!(
+        "checking for update, channel={} download_source={}",
+        channel,
+        download_source.as_str()
+    );
+    check_github_releases(&channel, &current_version(), download_source).await
 }
 
 /// 下载更新。
@@ -1232,10 +1584,12 @@ pub async fn download_update(
     allow_unverified_sha256: Option<bool>,
 ) -> Result<String, UpdateError> {
     let allow_unverified = allow_unverified_sha256.unwrap_or(false);
+    let source_mode = configured_download_source();
     crate::log_info!(
-        "download_update requested for tag={} (skip_sha={})",
+        "download_update requested for tag={} (skip_sha={}, download_source={})",
         tag_name,
-        allow_unverified
+        allow_unverified,
+        source_mode.as_str()
     );
 
     // 互斥在**第一个 await 之前**拿到：否则两路请求会一起走到 fetch_releases，
@@ -1280,7 +1634,7 @@ pub async fn download_update(
         policy: None,
     };
 
-    download_installer(&app, &ri, allow_unverified).await
+    download_installer(&app, &ri, allow_unverified, source_mode).await
 }
 
 /// 取消正在进行的下载。
@@ -1326,6 +1680,27 @@ pub fn set_update_channel(channel: String) -> Result<(), String> {
     }
     let mut cfg = read_config_file()?;
     cfg.update_channel = Some(channel);
+    write_config_file(&cfg)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_update_download_source() -> Result<String, String> {
+    let cfg = read_config_file()?;
+    let mode = cfg
+        .update_download_source
+        .as_deref()
+        .and_then(UpdateDownloadSource::parse)
+        .unwrap_or_default();
+    Ok(mode.as_str().to_string())
+}
+
+#[tauri::command]
+pub fn set_update_download_source(source: String) -> Result<(), String> {
+    let mode = UpdateDownloadSource::parse(&source)
+        .ok_or_else(|| format!("Invalid update download source: {source}"))?;
+    let mut cfg = read_config_file()?;
+    cfg.update_download_source = Some(mode.as_str().to_string());
     write_config_file(&cfg)?;
     Ok(())
 }
@@ -1426,22 +1801,175 @@ mod tests {
     }
 
     #[test]
-    fn official_assets_prefer_cloudflare_worker() {
+    fn download_candidates_follow_mode_and_fallback_order() {
+        let github = "https://github.com/2-Pyramid-Studio/2-Pyramid/releases/download/2.210.0/2-Pyramid-Installer-2.210.0.exe";
+        let accelerator = "https://dl.2pyr.win/releases/download/2.210.0/2-Pyramid-Installer-2.210.0.exe";
+
+        let auto = download_candidates(github, UpdateDownloadSource::Auto).expect("auto");
         assert_eq!(
-            preferred_download_url(
-                "https://github.com/2-Pyramid-Studio/2-Pyramid/releases/download/v2.210.0-beta.1/2-Pyramid-Installer-2.210.0-beta.1.exe"
-            ),
-            "https://dl.2pyr.win/releases/download/v2.210.0-beta.1/2-Pyramid-Installer-2.210.0-beta.1.exe"
+            auto,
+            vec![
+                DownloadCandidate {
+                    source: DownloadRoute::Accelerator,
+                    url: accelerator.to_string(),
+                },
+                DownloadCandidate {
+                    source: DownloadRoute::Github,
+                    url: github.to_string(),
+                },
+            ]
         );
+
+        let only_accelerator =
+            download_candidates(github, UpdateDownloadSource::Accelerator).expect("accelerator");
         assert_eq!(
-            preferred_download_url(
-                "https://github.com/2-Pyramid-Studio/2-Pyramid/releases/download/v2.210.0/update-policy.json"
-            ),
-            "https://dl.2pyr.win/releases/download/v2.210.0/update-policy.json"
+            only_accelerator,
+            vec![DownloadCandidate {
+                source: DownloadRoute::Accelerator,
+                url: accelerator.to_string(),
+            }]
         );
-        // 不属于本仓库官方 Release 路径的 URL 原样保留，随后仍要被白名单校验。
+
+        let only_github =
+            download_candidates(github, UpdateDownloadSource::Github).expect("github");
+        assert_eq!(
+            only_github,
+            vec![DownloadCandidate {
+                source: DownloadRoute::Github,
+                url: github.to_string(),
+            }]
+        );
+        // 即使 API 返回的已经是加速地址，显式「仅 GitHub」也能还原官方直连。
+        assert_eq!(
+            download_candidates(accelerator, UpdateDownloadSource::Github).expect("reverse"),
+            vec![DownloadCandidate {
+                source: DownloadRoute::Github,
+                url: github.to_string(),
+            }]
+        );
+        // 自动模式面对已经是加速域的地址时不会生成重复候选。
+        let normalized =
+            download_candidates(accelerator, UpdateDownloadSource::Auto).expect("normalize");
+        assert_eq!(normalized.len(), 2);
+        assert_eq!(normalized[0].source, DownloadRoute::Accelerator);
+        assert_eq!(normalized[1].source, DownloadRoute::Github);
+
+        // 非本仓库官方 Release 路径不能伪造映射；自动模式保留原址且仅尝试一次。
         let other = "https://github.com/other/repo/releases/download/v1/a.exe";
-        assert_eq!(preferred_download_url(other), other);
+        assert_eq!(
+            download_candidates(other, UpdateDownloadSource::Auto).expect("legacy auto"),
+            vec![DownloadCandidate {
+                source: DownloadRoute::Github,
+                url: other.to_string(),
+            }]
+        );
+        assert!(matches!(
+            download_candidates(other, UpdateDownloadSource::Accelerator),
+            Err(UpdateError {
+                kind: UpdateErrorKind::Blocked,
+                ..
+            })
+        ));
+        assert_eq!(
+            download_candidates(other, UpdateDownloadSource::Github).expect("legacy github"),
+            vec![DownloadCandidate {
+                source: DownloadRoute::Github,
+                url: other.to_string(),
+            }]
+        );
+        assert!(matches!(
+            download_candidates("https://evil.example/a.exe", UpdateDownloadSource::Auto),
+            Err(UpdateError {
+                kind: UpdateErrorKind::Blocked,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn download_source_mode_is_strict_and_defaults_to_auto() {
+        assert_eq!(UpdateDownloadSource::default(), UpdateDownloadSource::Auto);
+        assert_eq!(
+            UpdateDownloadSource::parse(" Auto "),
+            Some(UpdateDownloadSource::Auto)
+        );
+        assert_eq!(
+            UpdateDownloadSource::parse("accelerator"),
+            Some(UpdateDownloadSource::Accelerator)
+        );
+        assert_eq!(
+            UpdateDownloadSource::parse("github"),
+            Some(UpdateDownloadSource::Github)
+        );
+        assert_eq!(UpdateDownloadSource::parse("mirror"), None);
+        for mode in [
+            UpdateDownloadSource::Auto,
+            UpdateDownloadSource::Accelerator,
+            UpdateDownloadSource::Github,
+        ] {
+            assert_eq!(UpdateDownloadSource::parse(mode.as_str()), Some(mode));
+        }
+    }
+
+    #[test]
+    fn auto_fallback_only_for_transport_or_integrity_failures() {
+        for kind in [
+            UpdateErrorKind::Network,
+            UpdateErrorKind::Timeout,
+            UpdateErrorKind::Http,
+            UpdateErrorKind::ShaUnreachable,
+            UpdateErrorKind::ShaMismatch,
+            UpdateErrorKind::Other,
+        ] {
+            assert!(can_auto_fallback(kind), "{kind:?} should allow fallback");
+        }
+        for kind in [
+            UpdateErrorKind::Disk,
+            UpdateErrorKind::ShaMissing,
+            UpdateErrorKind::Asset,
+            UpdateErrorKind::Blocked,
+            UpdateErrorKind::Busy,
+            UpdateErrorKind::Cancelled,
+            UpdateErrorKind::Install,
+        ] {
+            assert!(!can_auto_fallback(kind), "{kind:?} must not fallback");
+        }
+
+        let network = UpdateError::new(UpdateErrorKind::Network, "offline");
+        assert!(fetch_should_retry(0, 2, &network));
+        assert!(!fetch_should_retry(1, 2, &network));
+        assert!(!fetch_should_retry(0, 1, &network));
+        let blocked = UpdateError::new(UpdateErrorKind::Blocked, "bad host");
+        assert!(!fetch_should_retry(0, 2, &blocked));
+    }
+
+    #[test]
+    fn combined_fallback_error_keeps_both_legs_and_final_kind() {
+        let primary = UpdateError::new(UpdateErrorKind::Timeout, "dl timed out");
+        let fallback = UpdateError::new(UpdateErrorKind::Http, "github 503");
+        let combined = combine_auto_fallback_error(&primary, fallback);
+        assert!(matches!(combined.kind, UpdateErrorKind::Http));
+        assert!(combined.detail.contains("dl timed out"), "{}", combined.detail);
+        assert!(combined.detail.contains("github 503"), "{}", combined.detail);
+    }
+
+    #[test]
+    fn download_source_event_matches_frontend_contract() {
+        let event = DownloadSourceEvent {
+            source: DownloadRoute::Github,
+            fallback: true,
+        };
+        let value = serde_json::to_value(event).expect("serialize event");
+        assert_eq!(value["source"], "github");
+        assert_eq!(value["fallback"], true);
+
+        let event = DownloadSourceEvent {
+            source: DownloadRoute::Accelerator,
+            fallback: false,
+        };
+        let value = serde_json::to_value(event).expect("serialize event");
+        assert_eq!(value["source"], "accelerator");
+        assert_eq!(value["fallback"], false);
     }
 
     #[test]

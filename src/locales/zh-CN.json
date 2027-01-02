@@ -384,6 +384,14 @@
       "unstable": "测试版",
       "both": "全部"
     },
+    "updateDownloadSource": {
+      "label": "更新下载源",
+      "desc": "选择安装包与校验文件的下载线路；自动模式优先 dl.2pyr.win，失败时切换到 GitHub 直连，设置从下次下载生效",
+      "searchDesc": "自动、加速节点或 GitHub 直连",
+      "auto": "自动",
+      "accelerator": "加速节点",
+      "github": "GitHub 直连"
+    },
     "autoCheckUpdate": {
       "label": "自动检查更新",
       "desc": "启动时自动检查 GitHub Releases；关闭后仅可在设置里手动检查",
@@ -603,6 +611,10 @@
     "channelStable": "稳定通道",
     "channelUnstable": "测试通道",
     "channelBoth": "双通道",
+    "sourceAccelerator": "dl.2pyr.win 加速节点",
+    "sourceGithub": "GitHub 直连",
+    "sourceUsing": "本次下载：{source}",
+    "sourceFallback": "加速节点下载失败，已改用 GitHub 直连重新下载",
     "checking": "正在检查更新…",
     "connecting": "正在向 GitHub 查询版本列表",
     "checkAgain": "重新检查",

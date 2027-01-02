@@ -332,6 +332,8 @@ pub fn run() {
             updater::install_update,
             updater::get_update_channel,
             updater::set_update_channel,
+            updater::get_update_download_source,
+            updater::set_update_download_source,
             updater::check_update_marker
         ))
         .build(tauri::generate_context!())

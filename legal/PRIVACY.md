@@ -1,6 +1,6 @@
 # 隐私说明 / Privacy Policy
 
-**生效日期：** 2026-10-24  
+**生效日期：** 2027-01-02<br>
 **适用产品：** 2-Pyramid（Windows 桌面应用及自研安装器）
 
 2-Pyramid 的设计原则是：**完全本地处理、无账号、无遥测**。下文说明我们实际会与不会收集什么。
@@ -53,12 +53,14 @@
 
 | 场景 | 目的地 | 数据 |
 |------|--------|------|
-| 检查更新 | GitHub Releases API（`api.github.com`） | 仅拉取 release 列表；不上传你的文件或设备指纹 |
-| 下载更新 | `github.com` / `objects.githubusercontent.com` | 下载官方安装包与 `.sha256` 校验文件 |
+| 检查更新 | GitHub Releases API（`api.github.com`） | 获取 Release 列表与更新策略；不上传资源包或设备指纹 |
+| 下载更新（自动，默认） | `dl.2pyr.win`（本项目部署在 Cloudflare Workers 的加速节点）；不可用时回退 `github.com` / `objects.githubusercontent.com` | 下载官方安装包、`.sha256` 与 `update-policy.json`；只代理本项目官方 Release 资产，回退时从头下载并使用同一期望哈希校验 |
+| 下载更新（手动选择） | 仅所选的 `dl.2pyr.win` 或 GitHub 官方域 | 「设置 → 版本设置 → 更新下载源」可选择「自动 / 加速节点 / GitHub 直连」，从下一次下载生效 |
 
-> 更新源已固定为 GitHub 官方：设置里不再有「更新源」选项、测速或切换入口。第三方镜像
-> `cdn.5eggpack.top` 曾作为可选更新源，**已于 2026-10 彻底移除**（镜像作者停止维护），
-> 现不再有任何请求发往该域名。
+> `dl.2pyr.win` 是本项目自建的官方加速节点，不是第三方镜像站。它位于 Cloudflare 的网络边缘，
+> 与其他 HTTPS 请求一样，Cloudflare 会为请求处理与网络安全接触连接元数据（如 IP 地址、
+> User-Agent）；本应用不会通过更新请求上传你的资源包、本机文件或账号信息。旧第三方镜像
+> `cdn.5eggpack.top` 已于 2026-10 彻底移除，应用不再向该域名发出任何请求。
 
 **自动检查更新默认开启**：应用启动时会请求一次 release 列表（即上表第一行）。在「设置 → 版本与更新」关闭「自动检查更新」后，只有你主动点击检查/下载时才会联网。除此之外，应用不会发起上述网络请求。
 
@@ -66,7 +68,7 @@
 
 ## 4. 第三方处理者
 
-除更新检查/下载（仅 GitHub）外，本软件**不向第三方发送数据**，也不会将你的资源包内容上传到任何服务器。
+除更新检查（GitHub）与更新下载（GitHub 官方域，以及自动或手动选择加速节点时的自建 Cloudflare Workers）外，本软件**不向第三方发送数据**，也不会将你的资源包内容上传到任何服务器。
 
 ## 5. 分享码
 
@@ -99,6 +101,6 @@
 
 ---
 
-**English summary:** 2-Pyramid processes resource packs entirely on your device. No account, no telemetry, no upload of your packs. Network is used only for update checks — **automatic update check is on by default at startup** and can be disabled in Settings — and for downloading updates (GitHub Releases only). Share codes are exported locally; the app does not host them.
+**English summary:** 2-Pyramid processes resource packs entirely on your device. No account, no telemetry, no upload of your packs. Network is used only for update checks — **automatic update check is on by default at startup** and can be disabled in Settings — and for downloading official update assets. Download settings offer Auto (prefer our Cloudflare Workers accelerator `dl.2pyr.win`, fall back to direct GitHub), Accelerator only, or GitHub direct. The accelerator only proxies this project's allow-listed Release assets; standard HTTPS connection metadata is handled by Cloudflare. Share codes are exported locally; the app does not host them.
 
 **联系方式：** GitHub Issues — https://github.com/2-Pyramid-Studio/2-Pyramid/issues

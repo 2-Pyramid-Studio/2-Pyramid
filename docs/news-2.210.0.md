@@ -19,7 +19,7 @@
 ## 官方下载与构建溯源
 
 - 官方 Release 同时提供安装包 EXE、同名 `.sha256`、`update-policy.json` 与 `build-info.json`。
-- 更新器与官网优先通过 **`https://dl.2pyr.win`** 下载官方资产，由 Cloudflare Worker 做严格白名单代理与不可变边缘缓存；新链路不可用时回退官方 GitHub Release，安装包 SHA-256 强制校验不变。
+- 更新器与官网优先通过 **`https://dl.2pyr.win`** 下载官方资产，由 Cloudflare Worker 做严格白名单代理与不可变边缘缓存；安装包 SHA-256 强制校验不变。（手动下载源选择与自动回退在后续版本补齐。）
 - 构建固定 Rust 1.92.0、Node 22.20.0、npm 10.9.3 与 windows-2022；`build-info.json` 记录实际工具链、提交、构建前源码干净状态、渠道、VARIANT 与 ORIGIN。
 - GitHub Actions 为 Release 资产生成 Artifact Attestation；beta.1 验证中发现并修复的锁文件与 dirty 误报、Worker JSON 白名单问题均已纳入 beta.2 与正式版。
 

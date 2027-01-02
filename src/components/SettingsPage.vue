@@ -508,6 +508,22 @@
               </div>
             </div>
           </div>
+          <div class="setting-item" v-if="shouldShowItem('downloadSource')">
+            <div class="item-icon">
+              <i class="ri-cloud-line" aria-hidden="true"></i>
+            </div>
+            <div class="item-info">
+              <div class="label">{{ t('settings.updateDownloadSource.label') }}</div>
+              <div class="desc">{{ t('settings.updateDownloadSource.desc') }}</div>
+            </div>
+            <div class="item-action">
+              <div class="segmented">
+                <button class="seg-btn" :class="{ active: updateDownloadSource === 'auto' }" @click="changeDownloadSource('auto')">{{ t('settings.updateDownloadSource.auto') }}</button>
+                <button class="seg-btn" :class="{ active: updateDownloadSource === 'accelerator' }" @click="changeDownloadSource('accelerator')">{{ t('settings.updateDownloadSource.accelerator') }}</button>
+                <button class="seg-btn" :class="{ active: updateDownloadSource === 'github' }" @click="changeDownloadSource('github')">{{ t('settings.updateDownloadSource.github') }}</button>
+              </div>
+            </div>
+          </div>
           <div class="setting-item" v-if="shouldShowItem('autoCheckUpdate')">
             <div class="item-icon">
               <i class="ri-refresh-line" aria-hidden="true"></i>
@@ -993,6 +1009,7 @@ const onDevUnlocked = () => {
 // 检查 / 下载 / 安装全部搬到了 UpdatePage.vue —— 本页不再持有更新流程的任何状态。
 const { getChannel } = useUpdater();
 const updateChannel = ref('master');
+const updateDownloadSource = ref('auto');
 const autoCheckUpdate = ref(true);
 const currentVersion = ref('');
 const displayVersion = computed(() => {
@@ -1010,6 +1027,9 @@ async function loadUpdateChannel() {
     const cfg = await invoke<any>('get_config');
     if (typeof cfg?.auto_check_update === 'boolean') autoCheckUpdate.value = cfg.auto_check_update;
     if (typeof cfg?.log_redaction === 'boolean') logRedaction.value = cfg.log_redaction;
+    if (['auto', 'accelerator', 'github'].includes(cfg?.update_download_source)) {
+      updateDownloadSource.value = cfg.update_download_source;
+    }
   } catch { /* default true */ }
 }
 
@@ -1037,6 +1057,17 @@ async function changeChannel(ch: string) {
   }
 }
 
+async function changeDownloadSource(source: string) {
+  const previous = updateDownloadSource.value;
+  updateDownloadSource.value = source;
+  try {
+    await invoke('set_update_download_source', { source });
+  } catch (e) {
+    updateDownloadSource.value = previous;
+    console.error('set_update_download_source failed', e);
+  }
+}
+
 const settingItems = [
   { id: 'language', group: 'language', label: t('settings.language.label'), desc: t('settings.language.desc') },
   { id: 'userName', group: 'personal', label: t('settings.userName.label'), desc: t('settings.userName.desc', { name: localUserName.value || '—' }) },
@@ -1056,6 +1087,7 @@ const settingItems = [
   { id: 'outputNaming', group: 'convert', label: t('settings.outputNaming.label'), desc: t('settings.outputNaming.desc') },
   { id: 'conversionHistory', group: 'conversionHistory', label: t('settings.conversionHistory.label'), desc: t('settings.conversionHistory.desc') },
   { id: 'channel', group: 'version', label: t('settings.updateChannel.label'), desc: t('settings.updateChannel.desc') },
+  { id: 'downloadSource', group: 'version', label: t('settings.updateDownloadSource.label'), desc: t('settings.updateDownloadSource.desc') },
   { id: 'autoCheckUpdate', group: 'version', label: t('settings.autoCheckUpdate.label'), desc: t('settings.autoCheckUpdate.desc') },
   { id: 'animationEnabled', group: 'animationSpeed', label: t('settings.animationEnabled.label'), desc: t('settings.animationEnabled.desc') },
   { id: 'animationSpeed', group: 'animationSpeed', label: t('settings.animationSpeed.label'), desc: t('settings.animationSpeed.desc') },
