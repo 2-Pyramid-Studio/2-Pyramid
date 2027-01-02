@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+## [2.210.0-beta.1] - 2027-01-02（BUILD 22100.01.01.1）
+
+> 2.210 规范落地首个测试版。用规范 SemVer tag（不加 v）、十位派生 BUILD、自动渠道、`dl.2pyr.win` 下载与 `build-info.json` 验证整套治理链路；正式版 `2.210.0` 随后转正。
+
 ### Added
 
 - **版本与 BUILD 单一真源**：新增 `version.json` 与 `tools/versioning.py`，规范 SemVer（含 `-beta.N`）自动派生十位 BUILD `BASE.STAGE.VARIANT.ORIGIN`：`2.210.0-beta.1` Direct / GitHub Actions 为 `2210001011`（`22100.01.01.1`），正式版为 `2210099011`（`22100.99.01.1`）；本机与 Store 变体自动使用各自的 VARIANT / ORIGIN。`set_version.py` 一并校验 17 处版本位置、Python PEP 440 与 MSIX 核心数值。
