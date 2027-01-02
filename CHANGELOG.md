@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+## [2.209.1] - 2027-01-02（BUILD 22091）
+
+> 更新器桥接正式版。旧客户端仍按原 `Stable-` tag 与旧规则把本版识别为普通可选稳定更新；安装本版后，后续带 `update-policy.json` 的发布才会呈现 `important` / `safe` 新优先级。
+
 ### Added
 
 - **更新优先级 `important` 与 `update-policy.json`**：Release 新增独立的机器可读更新策略资产，支持 `optional` / `important` / `safe` 三档。`important` 会在启动时直接进入更新页并显示维护者标题与说明，可以「稍后提醒」，但下次启动继续提醒、不能永久忽略；`safe` 仍不可跳过。策略只能提升不能降低优先级，缺失、损坏、超出 `appliesBelow` 或下载失败时完整回退旧解析。
