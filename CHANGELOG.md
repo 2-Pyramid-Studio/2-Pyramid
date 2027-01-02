@@ -1,12 +1,26 @@
 ## [Unreleased]
 
+## [2.210.0-beta.2] - 2027-01-02（BUILD 22100.02.01.1）
+
+> 取代 2.210.0-beta.1 的测试版，补齐首次端到端核验发现的两处发布基础设施问题；规范版本与下载链路本体不变。
+
+### Fixed
+
+- **官方构建溯源准确性**：Release 工作流为 installer-app 补齐受版本守门的 `package-lock.json` 并改用 `npm ci`；依赖安装后增加“源码树必须干净”门禁。`build_release.py` 在构建开始前记录 git dirty，不再把构建自身生成的 ignored 文件误记为官方源码脏状态。beta.1 的 `build-info.json` 如实写了 `gitDirty=true`（因 npm install 生成了未跟踪 lock），beta.2 起为干净官方构建。
+- **Worker 资产白名单**：`dl.2pyr.win` 放行 `build-info.json`，与安装包、`.sha256`、`update-policy.json` 一样可经边缘缓存下载；部署后四件资产全部核验 SHA-256 与 GitHub Release digest 一致。
+
+### Changed
+
+- 版本锁范围从 17 处扩展到 **19 处**：根与 installer-app 的 npm lock 根版本纳入 `set_version.py` 校验。
+- 本测试版 BUILD 按规范升 Stage：`2210002011`（`22100.02.01.1`）。beta.1 保留为历史 prerelease，不再作为推荐下载；更新器按 SemVer 选择 beta.2。
+
 ## [2.210.0-beta.1] - 2027-01-02（BUILD 22100.01.01.1）
 
 > 2.210 规范落地首个测试版。用规范 SemVer tag（不加 v）、十位派生 BUILD、自动渠道、`dl.2pyr.win` 下载与 `build-info.json` 验证整套治理链路；正式版 `2.210.0` 随后转正。
 
 ### Added
 
-- **版本与 BUILD 单一真源**：新增 `version.json` 与 `tools/versioning.py`，规范 SemVer（含 `-beta.N`）自动派生十位 BUILD `BASE.STAGE.VARIANT.ORIGIN`：`2.210.0-beta.1` Direct / GitHub Actions 为 `2210001011`（`22100.01.01.1`），正式版为 `2210099011`（`22100.99.01.1`）；本机与 Store 变体自动使用各自的 VARIANT / ORIGIN。`set_version.py` 一并校验 17 处版本位置、Python PEP 440 与 MSIX 核心数值。
+- **版本与 BUILD 单一真源**：新增 `version.json` 与 `tools/versioning.py`，规范 SemVer（含 `-beta.N`）自动派生十位 BUILD `BASE.STAGE.VARIANT.ORIGIN`：`2.210.0-beta.1` Direct / GitHub Actions 为 `2210001011`（`22100.01.01.1`），正式版为 `2210099011`（`22100.99.01.1`）；本机与 Store 变体自动使用各自的 VARIANT / ORIGIN。`set_version.py` 一并校验 19 处版本位置（含两份 npm lock）、Python PEP 440 与 MSIX 核心数值。
 - **构建溯源**：`build_release.py` 生成 `build-info.json` 并放进 staging、安装器 payload 与 Release 资产，记录规范版本、BUILD、VARIANT、ORIGIN、实际 rustc / Cargo / Node / npm / Tauri CLI、源码 commit 与是否 dirty；Release 工作流生成 GitHub Artifact Attestation。
 - **下载加速接入更新器**：官方 Release 资产自动改用 `https://dl.2pyr.win/releases/download/...`，`dl.2pyr.win` 加入 HTTPS 白名单；安装包、`.sha256`、`update-policy.json` 均走 Cloudflare 边缘缓存。Worker 源码归档到 `cloudflare/2pyr-downloads`。
 
