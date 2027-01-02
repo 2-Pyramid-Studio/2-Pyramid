@@ -9,6 +9,7 @@ fn main() {
     // without mutating it.
     let build_number = inject_build_number(&profile);
     println!("cargo:rerun-if-changed=../BUILD");
+    println!("cargo:rerun-if-env-changed=2PYR_BUILD_NUMBER");
 
     if profile == "release" {
         tauri_build::try_build(attrs).expect("failed to run tauri-build");
@@ -39,51 +40,30 @@ const BUILD_START: u64 = 20000;
 /// Reads the repo-root `BUILD` file and decides what value to expose
 /// to the crate as `BUILD_NUMBER`.
 ///
-/// Release behaviour:
-///   * If BUILD is missing or below `BUILD_START`, seed it with
-///     `BUILD_START` (no increment).
-///   * Otherwise, atomically increment the value in the file and
-///     return the new number.
-///   * The marker file `.BUILD_LAST_USED` is touched so that if Cargo
-///     re-invokes this `build.rs` for the same source tree (which it
-///     does during build-script probing), we don't double-bump.
+/// BUILD 是 `tools/versioning.py` 从 version.json + VARIANT + ORIGIN 派生的只读标识。
+/// 构建脚本不再递增或改写仓库里的 BUILD；`build_release.py` 用
+/// `2PYR_BUILD_NUMBER` 显式注入本次产物的规范 BUILD（Direct / Store、Actions / Local）。
 ///
 fn inject_build_number(profile: &str) -> String {
+    if let Ok(injected) = std::env::var("2PYR_BUILD_NUMBER") {
+        let injected = injected.trim();
+        if !injected.is_empty() && injected.bytes().all(|b| b.is_ascii_digit()) {
+            return injected.to_string();
+        }
+        println!("cargo:warning=ignoring invalid 2PYR_BUILD_NUMBER: {}", injected);
+    }
+
     // CARGO_MANIFEST_DIR points at src-tauri/, so the BUILD file is one level up.
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
     let build_file = std::path::Path::new(&manifest_dir).join("..").join("BUILD");
-    let marker_file = std::path::Path::new(&manifest_dir).join("..").join(".BUILD_LAST_USED");
 
     let current = read_build_number(&build_file);
 
     if profile == "release" {
-        // 发布流水线 --no-bump 时置 2PYR_NO_BUMP=1：跳过递增，
-        // 只返回当前值（不写文件），保证整个构建链不再有任何 bump。
-        if std::env::var("2PYR_NO_BUMP").is_ok() {
-            return current
-                .map(|v| v.to_string())
-                .unwrap_or_else(|| BUILD_START.to_string());
-        }
-
-        // First build (no file or below floor) -> seed at BUILD_START.
-        // Otherwise bump and persist.
-        let new_value = match current {
-            None => BUILD_START,
-            Some(v) if v < BUILD_START => BUILD_START,
-            Some(v) => v + 1,
-        };
-
-        // Atomic-ish write: write to temp then rename, so a crashing
-        // build script never leaves a half-written BUILD file.
-        if let Err(e) = atomic_write(&build_file, &new_value.to_string()) {
-            println!("cargo:warning=failed to update BUILD file: {}", e);
-        }
-
-        // Touch the marker so the rerun guard below sees a fresh
-        // timestamp and Cargo will rerun build.rs on the next release.
-        let _ = std::fs::write(&marker_file, new_value.to_string());
-
-        new_value.to_string()
+        current
+            .filter(|v| *v >= BUILD_START)
+            .unwrap_or(BUILD_START)
+            .to_string()
     } else {
         // Dev: just read, prefix with "dev." for the UI to display.
         match current {
@@ -106,15 +86,6 @@ fn read_build_number(path: &std::path::Path) -> Option<u64> {
         return None;
     }
     trimmed.parse::<u64>().ok()
-}
-
-/// Write the build number through a temp file + rename so concurrent
-/// cargo invocations don't truncate the file.
-fn atomic_write(path: &std::path::Path, value: &str) -> std::io::Result<()> {
-    let tmp = path.with_extension("BUILD.tmp");
-    std::fs::write(&tmp, format!("{}\n", value))?;
-    std::fs::rename(&tmp, path)?;
-    Ok(())
 }
 
 #[cfg(target_os = "windows")]

@@ -1,5 +1,17 @@
 ## [Unreleased]
 
+### Added
+
+- **版本与 BUILD 单一真源**：新增 `version.json` 与 `tools/versioning.py`，规范 SemVer（含 `-beta.N`）自动派生十位 BUILD `BASE.STAGE.VARIANT.ORIGIN`：`2.210.0-beta.1` Direct / GitHub Actions 为 `2210001011`（`22100.01.01.1`），正式版为 `2210099011`（`22100.99.01.1`）；本机与 Store 变体自动使用各自的 VARIANT / ORIGIN。`set_version.py` 一并校验 17 处版本位置、Python PEP 440 与 MSIX 核心数值。
+- **构建溯源**：`build_release.py` 生成 `build-info.json` 并放进 staging、安装器 payload 与 Release 资产，记录规范版本、BUILD、VARIANT、ORIGIN、实际 rustc / Cargo / Node / npm / Tauri CLI、源码 commit 与是否 dirty；Release 工作流生成 GitHub Artifact Attestation。
+- **下载加速接入更新器**：官方 Release 资产自动改用 `https://dl.2pyr.win/releases/download/...`，`dl.2pyr.win` 加入 HTTPS 白名单；安装包、`.sha256`、`update-policy.json` 均走 Cloudflare 边缘缓存。Worker 源码归档到 `cloudflare/2pyr-downloads`。
+
+### Changed
+
+- **发布协议切换**：Release 工作流由 `v*` 与 `Safe-*` 触发，普通稳定版与 Beta 都由规范 SemVer 自动分流；构建参数不再手传 `--beta`，Beta 资产名直接使用 `2-Pyramid-Installer-<版本>.exe`，不再重复 `-beta.{BUILD}`。历史 `Stable-` / `Beta-` / `UnStable-` tag 仍由更新器读取。
+- **工具链固定**：Rust `1.92.0`、Node `22.20.0`、npm `10.9.3`、`windows-2022` runner；CI 与 Release 使用一致环境。Cargo 构建脚本只读 BUILD，接受构建流水线注入的规范 BUILD，不再自动递增仓库文件。
+- `bump_build.py` 的人工递增流程退出发布路径；`BUILD` 由版本派生，不再作为第二套人工版本轴。
+
 ## [2.209.1] - 2027-01-02（BUILD 22091）
 
 > 更新器桥接正式版。旧客户端仍按原 `Stable-` tag 与旧规则把本版识别为普通可选稳定更新；安装本版后，后续带 `update-policy.json` 的发布才会呈现 `important` / `safe` 新优先级。

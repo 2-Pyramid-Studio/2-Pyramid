@@ -4,14 +4,14 @@
 流程：
   1. 前端构建（vue-tsc + vite）
   2. `tauri build --no-bundle`：编译主程序并嵌入前端资源（不打包）。
-     BUILD 构建号取自仓库根的 BUILD 文件，构建只读不写——
-     这是唯一的递增点
+     BUILD 由 tools/versioning.py 从规范版本 + VARIANT + ORIGIN 自动派生，
+     通过 2PYR_BUILD_NUMBER 注入；不读写递增仓库 BUILD 文件
   3. 收集产物到 release/staging/（exe、UImage、overlay、legal）
   4. 把 staging 打成 payload.zip，内嵌进独立安装器项目
      （installer-app —— Tauri 2 + Vue 3，自定义安装界面与注册表逻辑）
   5. 编译安装器项目（tauri build --no-bundle，便携版）
   6. 输出单文件安装包 release/2-Pyramid-Installer-{version}.exe
-     （--beta 时输出 2-Pyramid-Installer-{version}-beta.{BUILD}.exe）
+      （版本含 -beta.N 时自动走 Beta 注册表 / 标识，文件名不重复拼 beta）
      → GitHub Releases
   7. 输出 MS Store 规范 MSIX：release/2-Pyramid-{version}.msix
      （makeappx + AppxManifest；身份来自 tools/msix/package-identity.json）
@@ -21,9 +21,9 @@
 仅支持 Windows 平台。
 
 用法：
-  python tools/build_release.py              # 正式版：staging + 安装器 EXE + MSIX
-  python tools/build_release.py --beta       # beta 渠道
-  python tools/build_release.py --bump       # 递增 BUILD（默认不递增，见下）
+  python tools/build_release.py              # staging + Direct EXE + Store MSIX
+  python tools/build_release.py --skip-msix  # GitHub Releases Direct（CI 使用）
+  # 渠道由 version.json 是否含 -beta.N 自动决定；ORIGIN 由 GITHUB_ACTIONS 自动决定
   python tools/build_release.py --skip-installer  # 只出 staging
   python tools/build_release.py --skip-msix       # 不打 MSIX
   python tools/build_release.py --sign-msix       # 签名 MSIX（sideload 测试）
@@ -35,15 +35,18 @@
 """
 
 import argparse
-import re
+import datetime as _dt
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
+
+import versioning
 
 ROOT = Path(__file__).resolve().parent.parent
 TAURI_DIR = ROOT / "src-tauri"
@@ -79,12 +82,93 @@ def read_build() -> int:
 
 
 def read_version() -> str:
-    cargo = TAURI_DIR / "Cargo.toml"
-    for line in cargo.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line.startswith("version"):
-            return line.split("=", 1)[1].strip().strip('"')
-    return "2.0.0"
+    return versioning.load_product_version()
+
+
+def _command_version(cmd: list[str], cwd: Path) -> str | None:
+    """记录构建机器上的真实工具版本；缺失工具不阻断，只省略该字段。"""
+    try:
+        result = subprocess.run(
+            cmd,
+            cwd=str(cwd),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            shell=True,
+        )
+        if result.returncode == 0:
+            return (result.stdout or result.stderr).strip().splitlines()[0]
+    except Exception:
+        pass
+    return None
+
+
+def _git_output(args: list[str]) -> str | None:
+    try:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            shell=True,
+        )
+        return result.stdout.strip() if result.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def write_build_info(version: str, variant: str, origin: str, info: dict, root_name: str) -> None:
+    """写 release/build-info.json 并复制进 staging，随安装器 payload / Release 资产发布。"""
+    commit = _git_output(["rev-parse", "HEAD"])
+    dirty = _git_output(["status", "--porcelain"])
+    toolchain = {
+        "rustc": _command_version(["rustc", "--version"], ROOT),
+        "cargo": _command_version(["cargo", "--version"], ROOT),
+        "node": _command_version(["node", "--version"], ROOT),
+        "npm": _command_version(["npm", "--version"], ROOT),
+        "tauriCli": _command_version(["npx", "tauri", "--version"], ROOT),
+    }
+    producer = {"kind": origin}
+    if origin == "actions":
+        producer.update({
+            "repository": os.environ.get("GITHUB_REPOSITORY"),
+            "workflow": os.environ.get("GITHUB_WORKFLOW_REF"),
+            "runId": os.environ.get("GITHUB_RUN_ID"),
+            "runnerImage": os.environ.get("ImageOS") or os.environ.get("RUNNER_OS"),
+        })
+        producer = {k: v for k, v in producer.items() if v is not None}
+    data = {
+        "schema": 1,
+        "version": version,
+        "build": info["build"],
+        "buildGrouped": info["grouped"],
+        "base": info["base"],
+        "stage": f"beta.{info['stage']}" if info["stage"] != 99 else "stable",
+        "variant": variant,
+        "origin": origin,
+        "official": origin == "actions",
+        "channel": "beta" if versioning.is_prerelease(version) else "stable",
+        "distribution": "microsoft-store" if variant == "store" else "github-releases",
+        "autoUpdateEligible": origin == "actions" and variant == "direct",
+        "target": "x86_64-pc-windows-msvc",
+        "profile": "release",
+        "features": ["store"] if variant == "store" else [],
+        "toolchain": toolchain,
+        "source": {"gitCommit": commit, "gitDirty": bool(dirty)},
+        "producer": producer,
+        "builtAt": _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+    }
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    target = OUTPUT / root_name
+    target.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if STAGING.exists():
+        shutil.copy2(target, STAGING / "build-info.json")
+    print(f"    build-info -> {target.name}（{variant} / {origin} / BUILD {info['grouped']}）")
 
 
 def collect_staging() -> None:
@@ -318,10 +402,9 @@ def build_installer(version: str, beta: bool) -> None:
         sys.exit(1)
 
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    if beta:
-        final = OUTPUT / f"2-Pyramid-Installer-{version}-beta.{read_build()}.exe"
-    else:
-        final = OUTPUT / f"2-Pyramid-Installer-{version}.exe"
+    # 新协议：Beta 身份已写入规范版本（2.210.0-beta.1），文件名不再重复拼
+    # `-beta.{BUILD}`；BUILD 只放构建溯源与发布标题，不参与资产名。
+    final = OUTPUT / f"2-Pyramid-Installer-{version}.exe"
     shutil.copy2(installer_exe, final)
     write_sha256_sidecar(final)
     print(f"    GitHub Releases 资产: {final.name}")
@@ -556,7 +639,7 @@ def main() -> None:
     parser.add_argument(
         "--bump",
         action="store_true",
-        help="递增 BUILD 并写回仓库（默认不递增：BUILD 取提交里的值，保证 CI 产物与本地 MSIX 编号一致）",
+        help="[已废弃] BUILD 现在按版本 / 变体 / 来源自动派生，此开关不产生任何效果",
     )
     parser.add_argument("--skip-installer", action="store_true", help="只构建产物，不生成安装器 EXE")
     parser.add_argument("--skip-msix", action="store_true", help="不生成 MSIX")
@@ -565,30 +648,31 @@ def main() -> None:
         action="store_true",
         help="用 2PYR_MSIX_PFX 签名 MSIX（sideload 测试；商店提交无需本地签）",
     )
-    parser.add_argument("--beta", action="store_true", help="beta 渠道构建（独立注册表、Beta 标识、可与正式版并存）")
+    parser.add_argument("--beta", action="store_true", help="[兼容校验] 仅当规范版本已是 -beta.N 时与自动渠道一致")
     args = parser.parse_args()
 
     version = read_version()
-    channel = "beta" if args.beta else "stable"
+    is_beta = versioning.is_prerelease(version)
+    if args.beta and not is_beta:
+        print("✗ --beta 仅用于已有 prerelease 后缀的规范版本；请升级为 x.y.z-beta.N。", file=sys.stderr)
+        sys.exit(2)
+    channel = "beta" if is_beta else "stable"
+    origin = "actions" if os.environ.get("GITHUB_ACTIONS") == "true" else "local"
+    primary_variant = "direct" if not args.skip_installer else "store"
+    direct_info = versioning.derive_build(version, "direct", origin)
+    store_info = versioning.derive_build(version, "store", origin)
+    primary_info = direct_info if primary_variant == "direct" else store_info
     channel_env = {"2PYR_CHANNEL": channel, "VITE_CHANNEL": channel}
-
-    # ── BUILD 编号：默认不自增 ────────────────────────────────────────────
-    # BUILD 是提交里的一个值（仓库根 BUILD 文件），构建只读不写：CI 与本地读同一个数，
-    # 同一版本的两半产物（CI 的 EXE 与本地的 MSIX）编号才对得上。
-    # 要推进编号就显式改它（tools/bump_build.py），和版本号一样是显式动作。
-    if not args.bump:
-        channel_env["2PYR_NO_BUMP"] = "1"
-    build_number = read_build()
+    # BUILD 完全由 规范版本 + VARIANT + ORIGIN 派生；不再读写递增 BUILD 文件。
+    # Direct 与 Store 是不同产物变体，分别拿到不同 BUILD；本机构建 ORIGIN=2。
+    channel_env["2PYR_BUILD_NUMBER"] = str(primary_info["build"])
 
     if args.sign_msix:
         os.environ["2PYR_SIGN_MSIX"] = "1"
     print(
-        f"==> 2-Pyramid 发布流水线 · 版本 {version} · BUILD {build_number} · 渠道 {channel}"
-        f"（{'测试' if args.beta else '正式'}版）"
+        f"==> 2-Pyramid 发布流水线 · 版本 {version} · 渠道 {channel} · 来源 {origin}\n"
+        f"    BUILD {primary_info['grouped']} ({primary_info['build']}) · {primary_variant}"
     )
-    if args.bump:
-        print("    [注意] --bump 已启用：本次编译会把 BUILD 递增并写回仓库，")
-        print("           因此这个编号**不是**提交里的值，与 CI 产物会不一致。")
 
     # ── 版本号守门：七处 + 两个 Cargo.lock + README 徽章必须一致 ──────────
     # installer-app 的三处最容易漏：更新程序界面、覆盖更新目标、控制面板登记的已安装版本
@@ -618,26 +702,27 @@ def main() -> None:
 
     collect_staging()
 
-    # GitHub Releases 安装器内嵌「完整版」staging（含 updater）
-    github_staging = OUTPUT / "staging-github"
-    if github_staging.exists():
-        shutil.rmtree(github_staging)
-    shutil.copytree(STAGING, github_staging)
-
     if args.skip_installer and args.skip_msix:
+        write_build_info(version, primary_variant, origin, primary_info, "build-info.json")
         print(f"\n完成（跳过打包）。产物位于 {STAGING}")
         return
 
     if not args.skip_installer:
-        build_installer(version, args.beta)
+        write_build_info(version, "direct", origin, direct_info, "build-info.json")
+        # GitHub Releases 安装器内嵌「完整版」staging（含 updater 与 Direct build-info）
+        github_staging = OUTPUT / "staging-github"
+        if github_staging.exists():
+            shutil.rmtree(github_staging)
+        shutil.copytree(STAGING, github_staging)
+        build_installer(version, is_beta)
     else:
         print("\n[skip] 安装器 EXE（GitHub Releases）")
 
     if not args.skip_msix:
         try:
             # 商店包：feature=store，不含 updater / explorer 外部进程调用。
-            # 同一版本的第二次编译；再显式置一次 NO_BUMP，保证加了 --bump 也不会让编号 +2。
-            store_env = {**channel_env, "2PYR_NO_BUMP": "1"}
+            # 与 Direct 不同 VARIANT，因此注入不同的规范 BUILD（结尾 02，而非 01）。
+            store_env = {**channel_env, "2PYR_BUILD_NUMBER": str(store_info["build"])}
             run(
                 ["npx", "tauri", "build", "--no-bundle", "--features", "store"],
                 ROOT,
@@ -645,7 +730,14 @@ def main() -> None:
                 env=store_env,
             )
             collect_staging()
-            build_msix(version.split("-")[0], STAGING, args.beta)
+            write_build_info(
+                version,
+                "store",
+                origin,
+                store_info,
+                "build-info.json" if args.skip_installer else "build-info.store.json",
+            )
+            build_msix(version.split("-")[0], STAGING, is_beta)
         except Exception as e:
             print(f"[WARN] MSIX build failed: {e}", file=sys.stderr)
     else:
