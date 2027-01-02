@@ -22,7 +22,7 @@ const POLICY_CACHE = "public, max-age=300";
 const META_CACHE = "public, max-age=60";
 
 const TAG_RE = /^(?:(?:Stable|Safe|UnStable|Beta)-[0-9A-Za-z][0-9A-Za-z.+-]{0,80}|v?[0-9][0-9A-Za-z.+-]{0,80})$/;
-const ASSET_RE = /^(?:update-policy\.json|2-Pyramid-Installer-[0-9A-Za-z][0-9A-Za-z._-]*\.(?:exe|msi|exe\.sha256|msi\.sha256|zip|msix))$/;
+const ASSET_RE = /^(?:(?:update-policy|build-info)\.json|2-Pyramid-Installer-[0-9A-Za-z][0-9A-Za-z._-]*\.(?:exe|msi|exe\.sha256|msi\.sha256|zip|msix))$/;
 
 function json(data, status = 200, extra = {}) {
   return new Response(JSON.stringify(data, null, 2) + "\n", {

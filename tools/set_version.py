@@ -47,6 +47,7 @@ TOML_VERSION_FILES = [
     "installer-app/src-tauri/Cargo.toml",
 ]
 MSIX_IDENTITY = "tools/msix/package-identity.json"
+NPM_LOCK_FILES = ["package-lock.json", "installer-app/package-lock.json"]
 README = "README.md"
 CHANGELOG = "CHANGELOG.md"
 BUILD_FILE = "BUILD"
@@ -155,12 +156,42 @@ def _lock_write(crate: str):
     return write
 
 
+def _npm_lock_read(text: str):
+    """npm lock 的根 version 与 packages[""].version 必须一起等于规范版本。"""
+    try:
+        data = json.loads(text)
+        root = data.get("version")
+        nested = data.get("packages", {}).get("", {}).get("version")
+    except json.JSONDecodeError:
+        return None
+    return root if root == nested else f"{root}|{nested}"
+
+
+def _npm_lock_write(text: str, old: str, new: str):
+    top = re.sub(
+        r'^(  "version": ")' + re.escape(old) + r'(")',
+        lambda m: m.group(1) + new + m.group(2),
+        text,
+        count=1,
+        flags=re.MULTILINE,
+    )
+    nested = re.sub(
+        r'(\n  "packages": \{\n    "": \{\n      "name": "[^"]+",\n      "version": ")' + re.escape(old) + r'(")',
+        lambda m: m.group(1) + new + m.group(2),
+        top,
+        count=1,
+    )
+    return nested if nested != text else None
+
+
 def targets() -> list[Target]:
     out: list[Target] = []
     for rel in JSON_VERSION_FILES:
         out.append(Target(rel, rel, _json_read("version"), _json_write("version")))
     for rel in TOML_VERSION_FILES:
         out.append(Target(rel, rel, _toml_read, _toml_write))
+    for rel in NPM_LOCK_FILES:
+        out.append(Target(rel, rel, _npm_lock_read, _npm_lock_write))
     out.append(Target(MSIX_IDENTITY, "tools/msix/package-identity.json", _msix_read, _msix_write))
     out.append(Target(README, "README.md（版本徽章）", _readme_read, _readme_write))
     for rel, crate in LOCK_CRATES:
@@ -327,7 +358,7 @@ def main() -> int:
         pass
 
     parser = argparse.ArgumentParser(
-        description="2-Pyramid 版本号设置 / 校验（version.json 单一真源 + manifests + 派生 BUILD）",
+        description="2-Pyramid 版本号设置 / 校验（version.json 单一真源 + manifests/lockfiles + 派生 BUILD）",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )

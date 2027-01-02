@@ -125,11 +125,20 @@ jobs:
           }
 
           if (Test-Path installer-app/package.json) {
-            # installer-app 没有 lock 文件，所以用 install 而不是 ci
+            # installer-app 现在有受版本守门的 package-lock.json，使用 npm ci 保证可复现安装。
             Push-Location installer-app
-            cmd /c npm install
+            cmd /c npm ci
             if ($LASTEXITCODE -ne 0) { throw "installer-app 依赖安装失败（exit $LASTEXITCODE）" }
             Pop-Location
+          }
+
+      - name: 确认构建前源码干净
+        shell: pwsh
+        run: |
+          $dirty = git status --porcelain
+          if ($dirty) {
+            Write-Host $dirty
+            throw "依赖安装后工作树不干净，拒绝生成标记为官方的构建溯源"
           }
 
       - name: 构建安装包（不含 MSIX）

@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "level": "optional",
-  "appliesBelow": "2.210.0-beta.1",
+  "appliesBelow": "2.210.0-beta.2",
   "title": {
-    "zh-CN": "2.210.0-beta.1：版本与构建规范预览",
-    "en-US": "2.210.0-beta.1: version and build governance preview"
+    "zh-CN": "2.210.0-beta.2：版本与构建规范预览",
+    "en-US": "2.210.0-beta.2: version and build governance preview"
   },
   "message": {
-    "zh-CN": "本测试版开始使用规范 SemVer tag、按版本与构建来源自动派生的十位 BUILD，并优先从 dl.2pyr.win 下载官方资产。升级后，后续重要更新会继续通过更新策略提醒。",
-    "en-US": "This beta starts using canonical SemVer tags, ten-digit BUILD derived from version and build origin, and dl.2pyr.win for official downloads. Future important updates continue to use the update policy."
+    "zh-CN": "本测试版使用规范 SemVer tag、按版本与构建来源自动派生的十位 BUILD，并优先从 dl.2pyr.win 下载官方资产。beta.2 修正了官方构建溯源与 Worker 资产白名单，请用本版验证。",
+    "en-US": "This beta uses canonical SemVer tags, ten-digit BUILD derived from version and build origin, and dl.2pyr.win for official downloads. beta.2 fixes official build provenance and the Worker JSON asset allowlist."
   }
 }

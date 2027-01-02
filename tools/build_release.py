@@ -57,6 +57,7 @@ BUILD_FILE = ROOT / "BUILD"
 MSIX_SRC = ROOT / "tools" / "msix"
 TOOLS = ROOT / "tools"
 ICON_DIR = TAURI_DIR / "icons"
+SOURCE_DIRTY: bool | None = None
 
 
 def run(cmd: list[str], cwd: Path, label: str, env: dict | None = None) -> None:
@@ -125,7 +126,7 @@ def _git_output(args: list[str]) -> str | None:
 def write_build_info(version: str, variant: str, origin: str, info: dict, root_name: str) -> None:
     """写 release/build-info.json 并复制进 staging，随安装器 payload / Release 资产发布。"""
     commit = _git_output(["rev-parse", "HEAD"])
-    dirty = _git_output(["status", "--porcelain"])
+    dirty = SOURCE_DIRTY if SOURCE_DIRTY is not None else bool(_git_output(["status", "--porcelain"]))
     toolchain = {
         "rustc": _command_version(["rustc", "--version"], ROOT),
         "cargo": _command_version(["cargo", "--version"], ROOT),
@@ -623,6 +624,7 @@ def write_sha256_sidecar(final: Path) -> None:
 
 
 def main() -> None:
+    global SOURCE_DIRTY
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
@@ -652,6 +654,9 @@ def main() -> None:
     args = parser.parse_args()
 
     version = read_version()
+    # 记录“开始构建前”工作树状态；后续生成的 ignored 产物不应把官方构建误标为 dirty，
+    # 而构建前已有的未提交改动必须如实写入溯源。
+    SOURCE_DIRTY = bool(_git_output(["status", "--porcelain"]))
     is_beta = versioning.is_prerelease(version)
     if args.beta and not is_beta:
         print("✗ --beta 仅用于已有 prerelease 后缀的规范版本；请升级为 x.y.z-beta.N。", file=sys.stderr)

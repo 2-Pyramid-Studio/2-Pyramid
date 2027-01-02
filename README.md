@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-2.210.0-beta.1-007bff?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-2.210.0-beta.2-007bff?style=flat-square">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-22c55e?style=flat-square">
   <img alt="Tauri" src="https://img.shields.io/badge/built%20with-Tauri%202-FFC131?style=flat-square">
@@ -111,7 +111,7 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 | `python tools/build_release.py --skip-msix` / `--sign-msix` | 跳过 MSIX / 签名 MSIX（sideload 测试） |
 | `npm run bump:build:show` / `bump:build:set` | 查看 / 手动设置 BUILD 构建号 |
 
-> 构建号说明（2.210 规范）：`version.json` 是规范 SemVer 单一真源；`BUILD` 由 `tools/versioning.py` 自动派生为 `BASE.STAGE.VARIANT.ORIGIN`（Direct / Store × GitHub Actions / Local），不再手工递增或由 Cargo 构建脚本改写。`python tools/set_version.py <版本> --write` 会同步 manifests、Python PEP 440、MSIX 数值身份与官方 BUILD，`--check` 校验全部 17 处。
+> 构建号说明（2.210 规范）：`version.json` 是规范 SemVer 单一真源；`BUILD` 由 `tools/versioning.py` 自动派生为 `BASE.STAGE.VARIANT.ORIGIN`（Direct / Store × GitHub Actions / Local），不再手工递增或由 Cargo 构建脚本改写。`python tools/set_version.py <版本> --write` 会同步 manifests、Python PEP 440、MSIX 数值身份与官方 BUILD，`--check` 校验全部 19 处（含两份 npm lock）。
 
 ### 🔄 更新机制
 
