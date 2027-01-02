@@ -89,11 +89,13 @@
 
         var table = {
           get_config: function () {
+            var q = new URLSearchParams(location.search);
+            var cfg = Object.assign({}, config);
             /* 预览用：?oobe=1 走首次引导（App 只看 initialized 这一个字段） */
-            if (new URLSearchParams(location.search).get('oobe') === '1') {
-              return Object.assign({}, config, { initialized: false });
-            }
-            return config;
+            if (q.get('oobe') === '1') cfg.initialized = false;
+            /* 预览用：?update=important|beta 启动即走更新流程 */
+            if (q.get('update')) cfg.auto_check_update = true;
+            return cfg;
           },
           update_config: function (args) {
             merge(config, args && args.patch);
@@ -178,12 +180,64 @@
           get_update_channel: function () {
             return 'stable';
           },
+          check_for_update: function () {
+            var mode = new URLSearchParams(location.search).get('update');
+            if (!mode) return { hasUpdate: false, currentVersion: '2.209.0', bumpKind: 'none', latest: null };
+            if (mode === 'beta') {
+              return {
+                hasUpdate: true,
+                currentVersion: '2.209.0',
+                bumpKind: 'prerelease',
+                latest: {
+                  tagName: 'v2.210.0-beta.2',
+                  version: '2.210.0-beta.2',
+                  name: '2-Pyramid 2.210.0-beta.2',
+                  body: '## 预览：测试版更新\n\n- 完整 SemVer 排序：`beta.1 < beta.2 < 正式版`。\n- 同核心转正会获得更新提示。',
+                  publishedAt: '2027-01-02T00:00:00Z',
+                  htmlUrl: 'https://github.com/2-Pyramid-Studio/2-Pyramid/releases',
+                  assets: [{ name: '2-Pyramid-Installer-2.210.0-beta.2.exe', browserDownloadUrl: 'https://github.com/', size: 21616000, contentType: 'application/octet-stream' }],
+                  priority: 'optional',
+                  isPrerelease: true,
+                  policy: null,
+                },
+              };
+            }
+            return {
+              hasUpdate: true,
+              currentVersion: '2.209.0',
+              bumpKind: 'minor',
+              latest: {
+                tagName: 'Stable-2.210.0',
+                version: '2.210.0',
+                name: '2-Pyramid 2.210.0',
+                body: '## 预览：重要更新\n\n- 本次更新包含新的更新协议与兼容性迁移。\n- 可以稍后提醒，但下次启动仍会继续提示。\n- 旧版本客户端仍会把它当作普通可选更新。',
+                publishedAt: '2027-01-02T00:00:00Z',
+                htmlUrl: 'https://github.com/2-Pyramid-Studio/2-Pyramid/releases',
+                assets: [{ name: '2-Pyramid-Installer-2.210.0.exe', browserDownloadUrl: 'https://github.com/', size: 21616000, contentType: 'application/octet-stream' }],
+                priority: 'important',
+                isPrerelease: false,
+                policy: {
+                  schema: 1,
+                  level: 'important',
+                  appliesBelow: '2.210.0',
+                  title: { 'zh-CN': '重要更新：请升级到 2.210.0', 'en-US': 'Important update: please upgrade to 2.210.0' },
+                  message: {
+                    'zh-CN': '此版本升级更新协议并修复旧版本后续无法接收更新的问题。强烈建议尽快安装；现在不更新的话，下次启动仍会提醒。',
+                    'en-US': 'This release upgrades the update protocol and fixes old clients losing access to future updates. We strongly recommend installing it soon; if postponed, it will remind you again on next launch.',
+                  },
+                },
+              },
+            };
+          },
         };
 
         /* Tauri v2 的 event API 卸载监听时读这个全局；不伪造会在切页时抛错 */
         window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
           unregisterListener: function () {},
         };
+
+        /* 仅更新页预览启用 Tauri 判定，让 App 的延迟启动检查真正调用上面的桩 */
+        if (new URLSearchParams(location.search).get('update')) window.isTauri = true;
 
         window.__TAURI_INTERNALS__ = {
           metadata: {

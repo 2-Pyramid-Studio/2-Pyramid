@@ -1,3 +1,5 @@
+use std::cmp::Ordering as CmpOrdering;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 #[cfg(not(feature = "store"))]
@@ -33,15 +35,47 @@ pub struct ReleaseInfo {
     pub assets: Vec<AssetInfo>,
     pub priority: UpdatePriority,
     pub is_prerelease: bool,
+    pub policy: Option<UpdatePolicy>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum UpdatePriority {
     #[serde(rename = "safe")]
     Safe,
     #[serde(rename = "optional")]
     Optional,
+    #[serde(rename = "important")]
+    Important,
+}
+
+impl UpdatePriority {
+    /// 数值越大越强。规则只能升级优先级，不能让 tag 的 Safe 被较弱策略降级。
+    fn severity(self) -> u8 {
+        match self {
+            UpdatePriority::Optional => 0,
+            UpdatePriority::Important => 1,
+            UpdatePriority::Safe => 2,
+        }
+    }
+}
+
+/// `update-policy.json` —— 随 Release 发布的机器可读更新策略。
+///
+/// 旧客户端不认识这个额外资产，会直接忽略它并按旧 tag 规则把发布当普通更新；
+/// 新客户端读取后可在 `optional` / `important` / `safe` 之间表达维护者意图。
+/// 格式非法、下载失败、版本超出 `appliesBelow` 时都退回旧解析结果，不影响可用性。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdatePolicy {
+    pub schema: u32,
+    pub level: UpdatePriority,
+    #[serde(default)]
+    pub applies_below: Option<String>,
+    #[serde(default)]
+    pub title: BTreeMap<String, String>,
+    #[serde(default)]
+    pub message: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -244,29 +278,160 @@ fn strip_v(s: &str) -> String {
     s.strip_prefix('v').unwrap_or(s).to_string()
 }
 
-// ── Version comparison (major.minor.patch) ─────────────────
+// ── Version comparison (SemVer 2.0.0) ───────────────────────
+//
+// 新协议：完整 SemVer precedence（beta.2 < beta.10 < 同核心正式版）。
+// 旧协议兼容：仍接受 `v2.1.5`、缺省 minor/patch 的 `2.2`、以及旧 tag 前缀。
+// `parse_tag` 的旧前缀解析保持原样；这里只升级版本本身的排序能力。
 
-/// 语义化版本核心三元组。预发布后缀（`-beta.1`）与构建元数据（`+meta`）
-/// 不参与比较主次序——渠道由 tag 前缀/ prerelease 标记决定。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PreReleaseIdentifier {
+    Numeric(String),
+    Alpha(String),
+}
+
+/// 完整 SemVer。build metadata（`+meta`）按规范不参与优先级，因此不存储。
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct SemVer {
     major: u32,
     minor: u32,
     patch: u32,
+    pre: Vec<PreReleaseIdentifier>,
+}
+
+impl SemVer {
+    fn is_prerelease(&self) -> bool {
+        !self.pre.is_empty()
+    }
+}
+
+fn cmp_pre_identifier(a: &PreReleaseIdentifier, b: &PreReleaseIdentifier) -> CmpOrdering {
+    match (a, b) {
+        // 已去掉数字标识符前导零；先比位数再按字典序就是任意精度数值比较。
+        (PreReleaseIdentifier::Numeric(x), PreReleaseIdentifier::Numeric(y)) => {
+            x.len().cmp(&y.len()).then_with(|| x.as_bytes().cmp(y.as_bytes()))
+        }
+        // SemVer: 数字标识符永远低于带字母的标识符。
+        (PreReleaseIdentifier::Numeric(_), PreReleaseIdentifier::Alpha(_)) => CmpOrdering::Less,
+        (PreReleaseIdentifier::Alpha(_), PreReleaseIdentifier::Numeric(_)) => CmpOrdering::Greater,
+        (PreReleaseIdentifier::Alpha(x), PreReleaseIdentifier::Alpha(y)) => {
+            x.as_bytes().cmp(y.as_bytes())
+        }
+    }
+}
+
+impl Ord for SemVer {
+    fn cmp(&self, other: &Self) -> CmpOrdering {
+        self.major
+            .cmp(&other.major)
+            .then_with(|| self.minor.cmp(&other.minor))
+            .then_with(|| self.patch.cmp(&other.patch))
+            .then_with(|| match (self.pre.is_empty(), other.pre.is_empty()) {
+                // 无 prerelease 的正式版高于同核心任何预发布版。
+                (true, true) => CmpOrdering::Equal,
+                (true, false) => CmpOrdering::Greater,
+                (false, true) => CmpOrdering::Less,
+                (false, false) => {
+                    for (left, right) in self.pre.iter().zip(other.pre.iter()) {
+                        let ord = cmp_pre_identifier(left, right);
+                        if ord != CmpOrdering::Equal {
+                            return ord;
+                        }
+                    }
+                    self.pre.len().cmp(&other.pre.len())
+                }
+            })
+    }
+}
+
+impl PartialOrd for SemVer {
+    fn partial_cmp(&self, other: &Self) -> Option<CmpOrdering> {
+        Some(self.cmp(other))
+    }
+}
+
+fn parse_core_number(s: &str) -> Option<u32> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    s.parse::<u32>().ok()
+}
+
+fn valid_prerelease_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn valid_build_metadata(s: &str) -> bool {
+    !s.is_empty() && s.split('.').all(valid_prerelease_id)
 }
 
 fn parse_semver(s: &str) -> Option<SemVer> {
     let s = s.trim();
     let s = s.strip_prefix('v').or_else(|| s.strip_prefix('V')).unwrap_or(s);
-    let core = s.split(['-', '+']).next().unwrap_or(s).trim();
-    if core.is_empty() {
+
+    // build metadata 先剥离并校验；不参与比较。
+    let (without_build, build) = match s.split_once('+') {
+        Some((head, tail)) => (head, Some(tail)),
+        None => (s, None),
+    };
+    if let Some(build) = build {
+        if !valid_build_metadata(build) {
+            return None;
+        }
+    }
+
+    let (core, pre_raw) = match without_build.split_once('-') {
+        Some((head, tail)) => (head, Some(tail)),
+        None => (without_build, None),
+    };
+    // 旧版本解析兼容：允许省略 minor / patch（`2.2` → `2.2.0`）。
+    let mut parts = core.split('.');
+    let major = parse_core_number(parts.next()?)?;
+    let minor = match parts.next() {
+        Some(p) => parse_core_number(p)?,
+        None => 0,
+    };
+    let patch = match parts.next() {
+        Some(p) => parse_core_number(p)?,
+        None => 0,
+    };
+    if parts.next().is_some() {
         return None;
     }
-    let mut parts = core.split('.');
-    let major: u32 = parts.next()?.parse().ok()?;
-    let minor: u32 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
-    let patch: u32 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
-    Some(SemVer { major, minor, patch })
+
+    let pre = match pre_raw {
+        None => Vec::new(),
+        Some(raw) => {
+            if raw.is_empty() {
+                return None;
+            }
+            raw.split('.')
+                .map(|id| {
+                    if !valid_prerelease_id(id) {
+                        return None;
+                    }
+                    if id.bytes().all(|b| b.is_ascii_digit()) {
+                        // 宽松接受前导零，但按数值比较；`000` 归一为 `0`。
+                        let trimmed = id.trim_start_matches('0');
+                        let normalized = if trimmed.is_empty() { "0" } else { trimmed };
+                        Some(PreReleaseIdentifier::Numeric(normalized.to_string()))
+                    } else {
+                        Some(PreReleaseIdentifier::Alpha(id.to_string()))
+                    }
+                })
+                .collect::<Option<Vec<_>>>()?
+        }
+    };
+
+    Some(SemVer {
+        major,
+        minor,
+        patch,
+        pre,
+    })
 }
 
 /// 更新级别：按 major / minor / patch 首个升高位判定。
@@ -274,6 +439,7 @@ fn parse_semver(s: &str) -> Option<SemVer> {
 #[serde(rename_all = "camelCase")]
 pub enum VersionBump {
     None,
+    Prerelease,
     Patch,
     Minor,
     Major,
@@ -283,6 +449,7 @@ impl VersionBump {
     fn as_str(self) -> &'static str {
         match self {
             VersionBump::None => "none",
+            VersionBump::Prerelease => "prerelease",
             VersionBump::Patch => "patch",
             VersionBump::Minor => "minor",
             VersionBump::Major => "major",
@@ -290,7 +457,7 @@ impl VersionBump {
     }
 }
 
-/// 比较 `a` 是否严格大于 `b`（按 major.minor.patch）。
+/// 比较 `a` 是否严格大于 `b`（按完整 SemVer precedence）。
 /// 解析失败时回退到宽松逐段数字比较，避免脏 tag 直接卡死更新。
 fn version_greater(a: &str, b: &str) -> bool {
     match (parse_semver(a), parse_semver(b)) {
@@ -315,22 +482,21 @@ fn version_greater(a: &str, b: &str) -> bool {
 }
 
 /// 判断 `latest` 相对 `current` 的更新级别。
+/// 同核心但 prerelease 提升（beta.1 → beta.2 / beta → 正式版）归类为 Prerelease。
 /// 无法解析时：若 `latest > current` 则按 Minor 保守估计。
 fn version_bump(current: &str, latest: &str) -> VersionBump {
     match (parse_semver(current), parse_semver(latest)) {
         (Some(c), Some(l)) => {
-            if l.major > c.major {
-                VersionBump::Major
-            } else if l.major < c.major {
+            if l <= c {
                 VersionBump::None
+            } else if l.major > c.major {
+                VersionBump::Major
             } else if l.minor > c.minor {
                 VersionBump::Minor
-            } else if l.minor < c.minor {
-                VersionBump::None
             } else if l.patch > c.patch {
                 VersionBump::Patch
             } else {
-                VersionBump::None
+                VersionBump::Prerelease
             }
         }
         _ => {
@@ -372,15 +538,140 @@ async fn fetch_releases() -> Result<Vec<GitHubRelease>, UpdateError> {
         .map_err(|e| UpdateError::from_reqwest("parse releases", e))
 }
 
-/// 最终优先级：
-/// * `Safe-*` tag —— 强制更新（安全/紧急修复）
-/// * major 升位 —— 强制更新（大版本不兼容风险，默认要求升级）
-/// * minor / patch —— 可选更新，用户自愿
-fn effective_priority(tag_priority: UpdatePriority, bump: VersionBump) -> UpdatePriority {
-    match tag_priority {
-        UpdatePriority::Safe => UpdatePriority::Safe,
-        _ if bump == VersionBump::Major => UpdatePriority::Safe,
-        _ => UpdatePriority::Optional,
+const UPDATE_POLICY_ASSET: &str = "update-policy.json";
+const UPDATE_POLICY_SCHEMA: u32 = 1;
+const UPDATE_POLICY_MAX_BYTES: usize = 16 * 1024;
+
+fn parse_update_policy(raw: &[u8]) -> Result<UpdatePolicy, UpdateError> {
+    if raw.len() > UPDATE_POLICY_MAX_BYTES {
+        return Err(UpdateError::new(
+            UpdateErrorKind::Other,
+            "update-policy.json 超过 16 KiB 上限",
+        ));
+    }
+    let policy: UpdatePolicy = serde_json::from_slice(raw).map_err(|e| {
+        UpdateError::new(
+            UpdateErrorKind::Other,
+            format!("update-policy.json 解析失败: {e}"),
+        )
+    })?;
+    if policy.schema != UPDATE_POLICY_SCHEMA {
+        return Err(UpdateError::new(
+            UpdateErrorKind::Other,
+            format!("不支持的更新策略 schema: {}", policy.schema),
+        ));
+    }
+    if let Some(below) = policy.applies_below.as_deref() {
+        if parse_semver(below).is_none() {
+            return Err(UpdateError::new(
+                UpdateErrorKind::Other,
+                format!("update-policy.json 的 appliesBelow 不是合法版本: {below}"),
+            ));
+        }
+    }
+    Ok(policy)
+}
+
+/// `appliesBelow` 表示策略只催促低于该版本的客户端。缺省表示适用于所有旧版本。
+fn policy_applies_to(policy: &UpdatePolicy, current_version: &str) -> bool {
+    match policy.applies_below.as_deref() {
+        None => true,
+        Some(below) => match (parse_semver(current_version), parse_semver(below)) {
+            (Some(current), Some(limit)) => current < limit,
+            _ => false,
+        },
+    }
+}
+
+/// 合并旧 tag 优先级与策略优先级：只升不降；策略未生效时保留旧语义。
+fn resolve_policy(
+    base: UpdatePriority,
+    policy: Option<UpdatePolicy>,
+    current_version: &str,
+) -> (UpdatePriority, Option<UpdatePolicy>) {
+    let Some(policy) = policy else {
+        return (base, None);
+    };
+    if policy.schema != UPDATE_POLICY_SCHEMA || !policy_applies_to(&policy, current_version) {
+        return (base, None);
+    }
+    if policy.level.severity() > base.severity() {
+        (policy.level.clone(), Some(policy))
+    } else if policy.level == base {
+        (base, Some(policy))
+    } else {
+        // 例如 Safe-* tag + optional 策略：本次必须保持强制，策略文案不能把它说轻。
+        (base, None)
+    }
+}
+
+async fn fetch_update_policy(asset: &AssetInfo) -> Result<UpdatePolicy, UpdateError> {
+    if !is_allowed_download_url(&asset.browser_download_url) {
+        return Err(UpdateError::new(
+            UpdateErrorKind::Blocked,
+            "update-policy.json 不在受信任的 GitHub 下载域",
+        ));
+    }
+    if asset.size > UPDATE_POLICY_MAX_BYTES as u64 {
+        return Err(UpdateError::new(
+            UpdateErrorKind::Other,
+            "update-policy.json 超过 16 KiB 上限",
+        ));
+    }
+    let resp = reqwest::Client::new()
+        .get(&asset.browser_download_url)
+        .header(USER_AGENT, "2-Pyramid-Updater/2.0")
+        .send()
+        .await
+        .map_err(|e| UpdateError::from_reqwest("fetch update policy", e))?;
+    if !resp.status().is_success() {
+        return Err(UpdateError::from_status(
+            "fetch update policy",
+            resp.status(),
+            &asset.browser_download_url,
+        ));
+    }
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| UpdateError::from_reqwest("read update policy", e))?;
+    parse_update_policy(&bytes)
+}
+
+/// 读取附加策略；任何失败都静默退回旧解析，不阻断更新。
+async fn apply_release_policy(release: &mut ReleaseInfo, current_version: &str) {
+    let Some(asset) = release
+        .assets
+        .iter()
+        .find(|a| a.name == UPDATE_POLICY_ASSET)
+        .cloned()
+    else {
+        return;
+    };
+    match fetch_update_policy(&asset).await {
+        Ok(policy) => {
+            let (priority, applied) =
+                resolve_policy(release.priority.clone(), Some(policy), current_version);
+            release.priority = priority;
+            release.policy = applied;
+        }
+        Err(err) => {
+            crate::log_warn!("忽略无效的 update-policy.json，回退旧优先级规则: {}", err.detail);
+        }
+    }
+}
+
+/// 通道过滤同时兼容旧前缀与规范 SemVer prerelease。
+/// `master` = 仅稳定；`unstable` = 仅测试；`both` = 两者取最高（旧配置继续有效）。
+fn release_in_channel(channel: &str, tag: &str, github_prerelease: bool, version: &str) -> bool {
+    let semver_prerelease = parse_semver(version)
+        .map(|v| v.is_prerelease())
+        .unwrap_or(false);
+    let is_test = github_prerelease || is_test_tag(tag) || semver_prerelease;
+    match channel {
+        "both" => true,
+        "unstable" => is_test,
+        _ => !is_test,
     }
 }
 
@@ -391,16 +682,9 @@ async fn check_github_releases(channel: &str, current_version: &str) -> Result<U
         .iter()
         .filter_map(|r| {
             let (version, priority) = parse_tag(&r.tag_name);
-            // 通道语义：
-            //   master   —— 仅稳定版（排除 Beta-/UnStable- 与 prerelease）
-            //   unstable —— 仅测试版（Beta-/UnStable-/prerelease）
-            //   both     —— 同时接受两个通道的更新内容（全部，取最高版本）
-            let include = match channel {
-                "both" => true,
-                "unstable" => r.prerelease || is_test_tag(&r.tag_name),
-                _ => !r.prerelease && !is_test_tag(&r.tag_name),
-            };
-            if !include { return None; }
+            if !release_in_channel(channel, &r.tag_name, r.prerelease, &version) {
+                return None;
+            }
             Some(ReleaseInfo {
                 tag_name: r.tag_name.clone(),
                 version,
@@ -416,6 +700,7 @@ async fn check_github_releases(channel: &str, current_version: &str) -> Result<U
                 }).collect(),
                 priority,
                 is_prerelease: r.prerelease,
+                policy: None,
             })
         })
         .collect();
@@ -435,12 +720,15 @@ async fn check_github_releases(channel: &str, current_version: &str) -> Result<U
         .as_ref()
         .map(|r| version_bump(current_version, &r.version))
         .unwrap_or(VersionBump::None);
-    // 仅 major.minor.patch 任一升高才视为有更新
+    // 完整 SemVer 严格升高才算有更新；同核心 prerelease 阶段变化也算。
     let has_update = bump != VersionBump::None;
 
-    // 按 bump 覆盖 tag 优先级：Safe 永远强制；major 也强制；其余可选
-    if let Some(ref mut r) = latest {
-        r.priority = effective_priority(r.priority.clone(), bump);
+    // 新协议：默认沿用旧 tag 优先级；若 Release 附有 update-policy.json，仅作升级。
+    // major 不再自动升级为 Safe —— 是否强推必须由维护者明确设置。
+    if has_update {
+        if let Some(ref mut r) = latest {
+            apply_release_policy(r, current_version).await;
+        }
     }
 
     Ok(UpdateCheckResult {
@@ -967,6 +1255,7 @@ pub async fn download_update(
             .collect(),
         priority: _priority,
         is_prerelease: release.prerelease,
+        policy: None,
     };
 
     download_installer(&app, &ri, allow_unverified).await
@@ -1055,6 +1344,7 @@ mod tests {
                 .collect(),
             priority: UpdatePriority::Optional,
             is_prerelease: false,
+            policy: None,
         }
     }
 
@@ -1182,72 +1472,194 @@ mod tests {
     }
 
     #[test]
-    fn parse_semver_core() {
+    fn parse_semver_keeps_legacy_leniency_and_full_prerelease() {
+        assert_eq!(parse_semver("2.2.0"), parse_semver("2.2"));
+        assert_eq!(parse_semver("v2.2.0"), parse_semver("2.2.0"));
+        let v = parse_semver("v2.1.5").expect("legacy v prefix");
+        assert_eq!((v.major, v.minor, v.patch), (2, 1, 5));
+        assert!(!v.is_prerelease());
+
+        let beta = parse_semver("2.2.0-beta.1").expect("prerelease");
+        assert_eq!((beta.major, beta.minor, beta.patch), (2, 2, 0));
+        assert!(beta.is_prerelease());
+        assert_eq!(beta.pre.len(), 2);
+
+        // build metadata 合法但按 SemVer 不参与优先级/相等比较。
+        assert_eq!(parse_semver("2.2.0+build.7"), parse_semver("2.2.0"));
         assert_eq!(
-            parse_semver("2.2.0"),
-            Some(SemVer { major: 2, minor: 2, patch: 0 })
+            parse_semver("2.2.0-beta.1+exp.sha.5114f85"),
+            parse_semver("2.2.0-beta.1")
         );
-        assert_eq!(
-            parse_semver("v2.1.5"),
-            Some(SemVer { major: 2, minor: 1, patch: 5 })
-        );
-        assert_eq!(
-            parse_semver("2.2.0-beta.1"),
-            Some(SemVer { major: 2, minor: 2, patch: 0 })
-        );
-        assert_eq!(
-            parse_semver("2.2.0+build.7"),
-            Some(SemVer { major: 2, minor: 2, patch: 0 })
-        );
-        assert_eq!(
-            parse_semver("2.2"),
-            Some(SemVer { major: 2, minor: 2, patch: 0 })
-        );
-        assert!(parse_semver("").is_none());
-        assert!(parse_semver("not-a-version").is_none());
+
+        for bad in [
+            "",
+            "not-a-version",
+            "2.2.0-",
+            "2.2.0+",
+            "2.2.0-beta..1",
+            "2.2.0-beta.1+",
+            "2.2.0.1",
+            "2.2.x",
+        ] {
+            assert!(parse_semver(bad).is_none(), "应拒绝非法版本: {bad}");
+        }
     }
 
     #[test]
-    fn version_greater_semver() {
+    fn version_greater_follows_semver_precedence() {
         assert!(version_greater("2.2.0", "2.1.9"));
         assert!(version_greater("3.0.0", "2.99.99"));
         assert!(version_greater("2.1.1", "2.1.0"));
         assert!(!version_greater("2.1.0", "2.1.0"));
         assert!(!version_greater("2.0.9", "2.1.0"));
-        // 预发布与正式版同 core：视为相等，不提示更新
-        assert!(!version_greater("2.2.0-beta", "2.2.0"));
+
+        // SemVer 2.0.0 官方优先级链（build metadata 不参与）。
+        let chain = [
+            "1.0.0-alpha",
+            "1.0.0-alpha.1",
+            "1.0.0-alpha.beta",
+            "1.0.0-beta",
+            "1.0.0-beta.2",
+            "1.0.0-beta.11",
+            "1.0.0-rc.1",
+            "1.0.0",
+        ];
+        for pair in chain.windows(2) {
+            assert!(version_greater(pair[1], pair[0]), "{} > {}", pair[1], pair[0]);
+            assert!(!version_greater(pair[0], pair[1]), "{} 不应 > {}", pair[0], pair[1]);
+        }
+
+        assert!(version_greater("2.210.0-beta.2", "2.210.0-beta.1"));
+        assert!(version_greater("2.210.0-beta.10", "2.210.0-beta.2"));
+        assert!(version_greater("2.210.0", "2.210.0-beta.2"));
+        assert!(!version_greater("2.210.0-beta.2", "2.210.0"));
+        assert!(version_greater("2.210.0-beta.1", "2.209.1"));
+        assert!(!version_greater("2.210.0-beta.1+build.1", "2.210.0-beta.1+build.2"));
     }
 
     #[test]
-    fn version_bump_levels() {
+    fn version_bump_handles_prerelease_graduation() {
         assert_eq!(version_bump("2.1.5", "2.2.0"), VersionBump::Minor);
         assert_eq!(version_bump("2.2.0", "3.0.0"), VersionBump::Major);
         assert_eq!(version_bump("2.2.0", "2.2.1"), VersionBump::Patch);
         assert_eq!(version_bump("2.2.0", "2.2.0"), VersionBump::None);
         assert_eq!(version_bump("2.3.0", "2.2.0"), VersionBump::None);
         assert_eq!(version_bump("3.0.0", "2.9.9"), VersionBump::None);
+        assert_eq!(
+            version_bump("2.210.0-beta.1", "2.210.0-beta.2"),
+            VersionBump::Prerelease
+        );
+        assert_eq!(
+            version_bump("2.210.0-beta.2", "2.210.0"),
+            VersionBump::Prerelease
+        );
+        assert_eq!(version_bump("2.210.0", "2.210.0-rc.1"), VersionBump::None);
     }
 
     #[test]
-    fn effective_priority_rules() {
-        // Safe tag 强制，无论 bump
+    fn priority_serialization_preserves_old_values_and_adds_important() {
         assert_eq!(
-            effective_priority(UpdatePriority::Safe, VersionBump::Patch),
-            UpdatePriority::Safe
-        );
-        // major 强制
-        assert_eq!(
-            effective_priority(UpdatePriority::Optional, VersionBump::Major),
-            UpdatePriority::Safe
-        );
-        // minor / patch 可选
-        assert_eq!(
-            effective_priority(UpdatePriority::Optional, VersionBump::Minor),
-            UpdatePriority::Optional
+            serde_json::to_string(&UpdatePriority::Optional).unwrap(),
+            "\"optional\""
         );
         assert_eq!(
-            effective_priority(UpdatePriority::Optional, VersionBump::Patch),
-            UpdatePriority::Optional
+            serde_json::to_string(&UpdatePriority::Safe).unwrap(),
+            "\"safe\""
         );
+        assert_eq!(
+            serde_json::to_string(&UpdatePriority::Important).unwrap(),
+            "\"important\""
+        );
+    }
+
+    #[test]
+    fn policy_parses_important_and_applies_below() {
+        let raw = r#"{
+            "schema": 1,
+            "level": "important",
+            "appliesBelow": "2.210.0",
+            "title": {"zh-CN": "重要更新", "en-US": "Important update"},
+            "message": {"zh-CN": "请升级", "en-US": "Please upgrade"}
+        }"#
+        .as_bytes();
+        let p = parse_update_policy(raw).expect("policy");
+        assert_eq!(p.level, UpdatePriority::Important);
+        assert_eq!(p.title.get("zh-CN").unwrap(), "重要更新");
+        assert!(policy_applies_to(&p, "2.209.1"));
+        assert!(!policy_applies_to(&p, "2.210.0"));
+        assert!(!policy_applies_to(&p, "2.210.1"));
+
+        // 缺省 appliesBelow 适用于全部旧版本；schema / level / 上限非法则整份忽略。
+        let all = br#"{"schema":1,"level":"important"}"#;
+        assert!(policy_applies_to(&parse_update_policy(all).unwrap(), "9.9.9"));
+        assert!(parse_update_policy(br#"{"schema":2,"level":"important"}"#).is_err());
+        assert!(parse_update_policy(br#"{"schema":1,"level":"unknown"}"#).is_err());
+        assert!(parse_update_policy(br#"{"schema":1,"level":"important","appliesBelow":"nope"}"#).is_err());
+        assert!(parse_update_policy(&vec![b' '; UPDATE_POLICY_MAX_BYTES + 1]).is_err());
+    }
+
+    #[test]
+    fn policy_only_escalates_and_preserves_safe_tag() {
+        let important = || {
+            parse_update_policy(br#"{"schema":1,"level":"important","appliesBelow":"2.210.0"}"#)
+                .unwrap()
+        };
+        let (prio, applied) =
+            resolve_policy(UpdatePriority::Optional, Some(important()), "2.209.1");
+        assert_eq!(prio, UpdatePriority::Important);
+        assert_eq!(applied.unwrap().level, UpdatePriority::Important);
+
+        // 超出 appliesBelow：策略不生效，保留旧解析结果。
+        let (prio, applied) =
+            resolve_policy(UpdatePriority::Optional, Some(important()), "2.210.0");
+        assert_eq!(prio, UpdatePriority::Optional);
+        assert!(applied.is_none());
+
+        // Safe-* 永不被较弱策略降级，也不会挂上「可选」文案。
+        let optional = parse_update_policy(br#"{"schema":1,"level":"optional"}"#).unwrap();
+        let (prio, applied) = resolve_policy(UpdatePriority::Safe, Some(optional.clone()), "2.209.1");
+        assert_eq!(prio, UpdatePriority::Safe);
+        assert!(applied.is_none());
+        let (prio, applied) = resolve_policy(UpdatePriority::Safe, Some(important()), "2.209.1");
+        assert_eq!(prio, UpdatePriority::Safe);
+        assert!(applied.is_none());
+
+        // 无策略时完全沿用旧规则：缺省 optional，major 不再悄悄升级成 Safe。
+        let (prio, applied) = resolve_policy(UpdatePriority::Optional, None, "2.209.0");
+        assert_eq!(prio, UpdatePriority::Optional);
+        assert!(applied.is_none());
+    }
+
+    #[test]
+    fn legacy_tags_stay_readable_and_new_v_tags_route_by_semver() {
+        assert_eq!(
+            parse_tag("Safe-2.0.2"),
+            ("2.0.2".to_string(), UpdatePriority::Safe)
+        );
+        for tag in ["Stable-2.0.2", "UnStable-2.0.2", "Beta-2.0.2", "v2.0.2"] {
+            assert_eq!(
+                parse_tag(tag),
+                ("2.0.2".to_string(), UpdatePriority::Optional),
+                "{tag}"
+            );
+        }
+        assert_eq!(
+            parse_tag("v2.210.0-beta.1"),
+            ("2.210.0-beta.1".to_string(), UpdatePriority::Optional)
+        );
+        assert_eq!(
+            parse_tag("Safe-2.211.0-beta.2"),
+            ("2.211.0-beta.2".to_string(), UpdatePriority::Safe)
+        );
+
+        // 旧前缀 / GitHub prerelease / 新 SemVer suffix 三种测试信号都能分流。
+        assert!(release_in_channel("master", "Stable-2.208.0", false, "2.208.0"));
+        assert!(!release_in_channel("master", "Beta-2.0.1", false, "2.0.1"));
+        assert!(release_in_channel("unstable", "Beta-2.0.1", false, "2.0.1"));
+        assert!(release_in_channel("master", "v2.210.0", false, "2.210.0"));
+        assert!(!release_in_channel("master", "v2.210.0-beta.1", true, "2.210.0-beta.1"));
+        assert!(!release_in_channel("master", "v2.210.0-beta.1", false, "2.210.0-beta.1"));
+        assert!(release_in_channel("unstable", "v2.210.0-beta.1", true, "2.210.0-beta.1"));
+        assert!(release_in_channel("both", "Beta-2.0.1", true, "2.0.1"));
     }
 }

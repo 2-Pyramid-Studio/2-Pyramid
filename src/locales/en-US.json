@@ -721,7 +721,12 @@
         "title": "Update failed",
         "hint": "Check the technical details below, or retry later."
       }
-    }
+    },
+    "priorityImportant": "Important update",
+    "bumpPrerelease": "Prerelease update",
+    "bumpPrereleaseHint": "New prerelease stage or graduation to the matching stable release",
+    "importantRemindHint": "We strongly recommend updating soon. If you choose later, this reminder returns on next launch.",
+    "importantDefaultMessage": "This release contains an important update. We strongly recommend installing it soon."
   },
   "dialog": {
     "convRunningTitle": "Conversion in progress",

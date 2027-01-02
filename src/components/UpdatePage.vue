@@ -25,7 +25,7 @@ import {
 } from "../composables/useUpdater";
 import { renderMarkdown } from "../utils/markdown";
 
-const { t, te } = useI18n();
+const { t, te, locale } = useI18n();
 const { version: appVersion } = useAppInfo();
 
 const props = withDefaults(
@@ -96,15 +96,31 @@ const channelLabel = computed(() => {
 });
 const versionTag = computed(() => `v${currentVersion.value}`);
 
-/// Beta- / UnStable- 前缀的 release 属于测试版更新
+/// 测试版身份优先读 GitHub prerelease 标志；旧 Release 继续兼容 tag 前缀 / SemVer 后缀。
 const isBetaRelease = computed(() => {
   const tag = latest.value?.tagName?.toLowerCase() ?? "";
-  return tag.startsWith("beta-") || tag.startsWith("unstable-");
+  return (
+    latest.value?.isPrerelease === true ||
+    latest.value?.version?.includes("-") === true ||
+    tag.startsWith("beta-") ||
+    tag.startsWith("unstable-")
+  );
 });
 
-/// 强制更新：Safe-tag 或 major 升位（后端已把 major 的 priority 提升为 safe）
+/// 强制更新只由显式 safe 决定；major 不再自动升级为强制。
 const isRequired = computed(() => latest.value?.priority === "safe");
+const isImportant = computed(() => latest.value?.priority === "important");
 const isDismissable = computed(() => !isRequired.value);
+const priorityClass = computed(() =>
+  isRequired.value ? "required" : isImportant.value ? "important" : "optional",
+);
+const priorityIcon = computed(() =>
+  isRequired.value
+    ? "ri-shield-check-line"
+    : isImportant.value
+      ? "ri-error-warning-line"
+      : "ri-information-line",
+);
 
 /**
  * 强制更新在「有新版本 / 安装中」两个阶段不给退路。
@@ -121,7 +137,11 @@ const hideBack = computed(
 );
 
 const priorityLabel = computed(() =>
-  isRequired.value ? t("update.prioritySafe") : t("update.priorityOptional"),
+  isRequired.value
+    ? t("update.prioritySafe")
+    : isImportant.value
+      ? t("update.priorityImportant")
+      : t("update.priorityOptional"),
 );
 
 const bumpKindLabel = computed(() => {
@@ -129,6 +149,7 @@ const bumpKindLabel = computed(() => {
   if (bump === "major") return t("update.bumpMajor");
   if (bump === "minor") return t("update.bumpMinor");
   if (bump === "patch") return t("update.bumpPatch");
+  if (bump === "prerelease") return t("update.bumpPrerelease");
   return "";
 });
 
@@ -137,8 +158,29 @@ const bumpHint = computed(() => {
   if (bump === "major") return t("update.bumpMajorHint");
   if (bump === "minor") return t("update.bumpMinorHint");
   if (bump === "patch") return t("update.bumpPatchHint");
+  if (bump === "prerelease") return t("update.bumpPrereleaseHint");
   return "";
 });
+
+/// update-policy.json 的标题 / 说明按当前界面语言选择；缺失时回退到内置重要更新文案。
+function localizedPolicyText(map?: Record<string, string> | null): string {
+  if (!map) return "";
+  const current = String(locale.value);
+  return (
+    map[current] ??
+    (current.startsWith("zh") ? map["zh-CN"] : map["en-US"]) ??
+    map["en-US"] ??
+    map["zh-CN"] ??
+    Object.values(map)[0] ??
+    ""
+  );
+}
+const policyTitle = computed(() => localizedPolicyText(latest.value?.policy?.title));
+const policyMessage = computed(
+  () =>
+    localizedPolicyText(latest.value?.policy?.message) ||
+    (isImportant.value ? t("update.importantDefaultMessage") : ""),
+);
 
 /// 更新说明：Release body 以 Markdown 渲染（安全渲染器，见 utils/markdown.ts）
 const renderedBody = computed(() =>
@@ -235,7 +277,10 @@ const footerVisible = computed(
 );
 const footerHint = computed(() => {
   if (phase.value === "downloading") return t("update.cancelHint");
-  if (phase.value === "found" && isDismissable.value) return t("update.remindLaterHint");
+  if (phase.value === "found") {
+    if (isImportant.value) return t("update.importantRemindHint");
+    if (isDismissable.value) return t("update.remindLaterHint");
+  }
   return "";
 });
 
@@ -472,13 +517,17 @@ onMounted(async () => {
           <!-- ── 有新版本 ── -->
           <template v-else-if="phase === 'found'">
             <div class="up-chips">
-              <span class="up-chip" :class="isRequired ? 'required' : 'optional'">
-                <i :class="isRequired ? 'ri-shield-check-line' : 'ri-information-line'" aria-hidden="true"></i>
+              <span class="up-chip" :class="priorityClass">
+                <i :class="priorityIcon" aria-hidden="true"></i>
                 {{ priorityLabel }}
               </span>
               <span v-if="bumpKindLabel" class="up-chip bump">{{ bumpKindLabel }}</span>
               <span v-if="isBetaRelease" class="up-chip beta">{{ t("update.betaTag") }}</span>
             </div>
+            <section v-if="policyTitle || policyMessage" class="up-policy" :class="priorityClass">
+              <p v-if="policyTitle" class="up-policy-title">{{ policyTitle }}</p>
+              <p v-if="policyMessage" class="up-policy-message">{{ policyMessage }}</p>
+            </section>
 
             <!-- 版本对比：本页的主角，字号压过下面每一行 -->
             <div class="up-versions">
@@ -1038,6 +1087,33 @@ onMounted(async () => {
   color: var(--warn);
   background: var(--warn-tint);
   border-color: var(--warn-line);
+}
+.up-chip.important {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* update-policy.json 的维护者说明：强烈提醒，但不是红色安全阻断。 */
+.up-policy {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 6px 6px 0;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.up-policy-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.up-policy-message {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.65;
 }
 
 /* ── 版本对比 ── */

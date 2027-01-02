@@ -721,7 +721,12 @@
         "title": "更新失败",
         "hint": "查看下面的技术细节，或稍后重试。"
       }
-    }
+    },
+    "priorityImportant": "重要更新",
+    "bumpPrerelease": "预发布阶段更新",
+    "bumpPrereleaseHint": "测试版阶段变化，或升级为同核心正式版",
+    "importantRemindHint": "强烈建议尽快更新。选择稍后后，下次启动仍会提醒。",
+    "importantDefaultMessage": "此版本包含重要更新，强烈建议尽快安装。"
   },
   "dialog": {
     "convRunningTitle": "转换仍在进行",
