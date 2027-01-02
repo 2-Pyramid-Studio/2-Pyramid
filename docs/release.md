@@ -7,7 +7,7 @@
 1. **legal 复核** —— `legal/*.md` 与 `legal/en/*.md` 是否仍与实现一致：
    依赖变动（`THIRD-PARTY-NOTICES.md`）、联网/采集行为（`PRIVACY.md`）、生效日期。
    *本版若无新依赖、无新增联网行为，也要在提交信息或 CHANGELOG 里写明"已复核，无变化"。*
-2. **CHANGELOG** —— 把 `[Unreleased]` 段整理为 `[x.y.z] - 日期（BUILD nnnnn）`；BUILD 号按项目约定显式推进（最近几版为 22000 / 22010 / 22020 / 22030），不是固定 +1。
+2. **CHANGELOG** —— 把 `[Unreleased]` 段整理为 `[规范版本] - 日期（BUILD 分组码）`；2.210 起 BUILD 由版本自动派生，不再人工递增。
 3. **README** —— 版本徽章、功能章节、已知限制是否与现状一致。
 4. **版本号一键设置 + 守门** —— 用脚本改，别手改（散落在 10 处，手工必漏）：
 
@@ -20,12 +20,12 @@
    覆盖范围：主程序 `package.json` / `src-tauri/tauri.conf.json` / `src-tauri/Cargo.toml`、
    **安装器 `installer-app/package.json` / `installer-app/src-tauri/tauri.conf.json` / `installer-app/src-tauri/Cargo.toml`**、
    `tools/msix/package-identity.json`（`x.y.z.0`）、`README.md` 版本徽章、两个 `Cargo.lock` 的 crate 版本；
-   `--changelog` 会把 `[Unreleased]` 改为 `[x.y.z] - 日期（BUILD 下一个值）`；脚本按当前 `BUILD` +1 计算，最近几版用的是三位约定（22000 / 22010 / 22020 / 22030），发布前需手动核对标题里的 BUILD。
+   `version.json` 是规范 SemVer 单一真源，支持 `x.y.z-beta.N`；`--write` 同时更新 Python PEP 440、MSIX 核心数值与官方 Direct / GitHub Actions 的派生 BUILD。完整规则见 [version-build-spec.md](./version-build-spec.md)。
 
    > ⚠️ **installer-app 那三处最容易漏**：更新程序界面的「更新程序 · vX」、覆盖更新的「更新到 X」、以及**控制面板登记的已安装版本**都取自
    > `installer-app` 的 `CARGO_PKG_VERSION`，漏改会让安装包显示成旧版本。
    > **`tools/build_release.py` 已内置 `--check` 守门**：任一处不一致会直接中止构建，不会产出错版安装包。
-5. 先提交上述改动，**再**构建（构建只读 `BUILD`，不会递增编号；版本号与 `Cargo.lock` 的 crate 版本由第 4 步一并改好）。
+5. 先提交上述改动，**再**构建。`BUILD` 是只读派生标识，构建脚本不再改写它；Direct 与 Store、Actions 与 Local 分别使用不同编码。
 
 ## 二、构建与校验
 
@@ -33,7 +33,8 @@
 npm run buildrelease      # EXE 安装器 + .sha256 + MSIX（Store 用）
 ```
 
-- `BUILD` 应当是**提交里那个值**（构建只读不写）。发布前确认它已按项目约定显式推进（不是固定 +1）；要推进就用 `tools/bump_build.py`，别指望编译去改它。
+- `python tools/versioning.py show` 显示当前版本、BUILD 分组码 / 整数、渠道与格式映射；GitHub Actions 发布为 Direct / Actions，本机构建自动标 Local 并生成 `build-info.json`。
+- 工具链固定：Rust 1.92.0（`rust-toolchain.toml`）、Node 22.20.0（`.nvmrc`）、npm 10.9.3（`packageManager`）、runner `windows-2022`。
 - 发布版二进制冒烟：`release\staging\2-pyramid.exe --analyze <包>` 与 `--convert <小包>`。
 - 哈希一致性：本地 `*.sha256` 必须与 GitHub 计算的 digest 相同（`gh release view --json assets`）。
 - 合并门禁：发布提交应先通过 PR 合并；确认 `master` 最新提交的 CI `test` 检查为绿色，再创建 Tag/Release。CI 说明见 [ci.md](./ci.md)。
@@ -42,18 +43,20 @@ npm run buildrelease      # EXE 安装器 + .sha256 + MSIX（Store 用）
 ## 三、发布 GitHub Release
 
 ```powershell
-gh release create Stable-x.y.z `
-  "release\2-Pyramid-Installer-x.y.z.exe" `
-  "release\2-Pyramid-Installer-x.y.z.exe.sha256" `
+gh release create 2.210.0-beta.1 `
+  "release\2-Pyramid-Installer-2.210.0-beta.1.exe" `
+  "release\2-Pyramid-Installer-2.210.0-beta.1.exe.sha256" `
   update-policy.json `
-  --title "2-Pyramid Stable x.y.z-BUILDnnnnn" `
-  --notes-file <notes.md> --verify-tag --latest
+  "release\build-info.json" `
+  --title "2-Pyramid 2.210.0-beta.1 (BUILD 22100.01.01.1)" `
+  --notes-file <notes.md> --verify-tag --prerelease
 ```
 
-- 资产**发 EXE + `.sha256` + `update-policy.json`**（应用内更新器默认强制校验，哈希不匹配一律拒绝；校验文件不可用时用户可显式选择跳过，仅当次有效）；**MSIX 不进 Releases**。旧客户端会忽略额外的策略 JSON。
+- 新规范 tag：普通版直接使用 `<规范 SemVer>`，不加 `v`；含 `-beta.N` 自动 prerelease；`Safe-` 只保留给紧急强制更新。旧 `Stable-` / `Beta-` / `UnStable-` 前缀不再签发。
+- 资产**发 EXE + `.sha256` + `update-policy.json` + `build-info.json`**；新更新器优先走 `https://dl.2pyr.win`，并生成 GitHub Artifact Attestation。**MSIX 不进 Releases**，旧客户端会忽略额外 JSON。
 - 每版发布前必须更新根目录 `update-policy.json` 的 `appliesBelow` 为本版版本；`python tools/check_update_policy.py update-policy.json --version x.y.z` 会校验，发布工作流也会自动执行并上传。
 - `level=important` 表示强烈建议、启动直接进入更新页但允许稍后且下次启动继续提醒；`safe` 不可跳过；`optional` 为普通可选。优先级只升不降，旧 `Safe-*` tag 仍强制。
-- 标题格式：`2-Pyramid Stable x.y.z-BUILDnnnnn`；tag：`Stable-x.y.z`。
+- 标题格式：`2-Pyramid <规范版本> (BUILD BASE.STAGE.VARIANT.ORIGIN)`；`2.210.0-beta.1` 为 `22100.01.01.1`，`2.210.0` 为 `22100.99.01.1`。
 - 发版后必须用**匿名**接口确认更新器能看到它：
 
 ```powershell

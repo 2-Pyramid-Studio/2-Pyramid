@@ -17,7 +17,7 @@ concurrency:
 jobs:
   test:
     name: test
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 30
     defaults:
       run:
@@ -30,11 +30,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "22.20.0"
           cache: npm
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.92.0"
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2

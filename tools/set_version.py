@@ -28,9 +28,9 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+import versioning
 
-SEMVER_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+ROOT = Path(__file__).resolve().parent.parent
 
 # ── 版本号所在位置 ────────────────────────────────────────────────
 JSON_VERSION_FILES = [
@@ -127,7 +127,7 @@ def _msix_write(text: str, old: str, new: str):
 
 
 def _readme_read(text: str):
-    m = re.search(r"badge/version-(\d+\.\d+\.\d+)-", text)
+    m = re.search(r"badge/version-(.+?)-007bff", text)
     return m.group(1) if m else None
 
 
@@ -169,16 +169,18 @@ def targets() -> list[Target]:
 
 
 def canonical_version() -> str | None:
-    path = ROOT / "package.json"
     try:
-        return json.loads(path.read_text(encoding="utf-8"))["version"]
+        return versioning.load_product_version(ROOT / versioning.VERSION_FILE.name)
     except Exception:
         return None
 
 
 def _expected_for(target: Target, version: str):
     if target.path.name == "package-identity.json":
-        return f"{version}.0"
+        parsed = versioning.parse_version(version)
+        return f"{parsed.major}.{parsed.minor}.{parsed.patch}.0"
+    if target.path.name == "pyproject.toml":
+        return versioning.pep440(version)
     return version
 
 
@@ -186,7 +188,7 @@ def cmd_check(quiet: bool = False) -> int:
     """校验所有位置与 package.json 一致；返回进程退出码。"""
     version = canonical_version()
     if not version:
-        print("✗ 无法读取 package.json 的 version")
+        print("✗ 无法读取 version.json 的 product")
         return 1
 
     problems = []
@@ -199,8 +201,24 @@ def cmd_check(quiet: bool = False) -> int:
         if not ok:
             problems.append((t.label, actual, expected))
 
+    # 单一真源本身与官方 Direct / GitHub Actions BUILD 也必须一致。
+    try:
+        source_raw = json.loads((ROOT / "version.json").read_text(encoding="utf-8")).get("product")
+    except Exception:
+        source_raw = None
+    rows.append(("version.json", source_raw, version, source_raw == version))
+    if source_raw != version:
+        problems.append(("version.json", source_raw, version))
+
+    official = versioning.derive_build(version, "direct", "actions")
+    expected_build = str(official["build"])
+    build_raw = (ROOT / BUILD_FILE).read_text(encoding="utf-8").strip() if (ROOT / BUILD_FILE).exists() else None
+    rows.append((f"BUILD（{official['grouped']}）", build_raw, expected_build, build_raw == expected_build))
+    if build_raw != expected_build:
+        problems.append((f"BUILD（{official['grouped']}）", build_raw, expected_build))
+
     if not quiet:
-        print(f"版本基准（package.json）: {version}\n")
+        print(f"版本基准（version.json）: {version}\n")
         width = max(len(r[0]) for r in rows)
         for label, actual, expected, ok in rows:
             mark = "✓" if ok else "✗"
@@ -225,16 +243,26 @@ def cmd_check(quiet: bool = False) -> int:
 
 
 def cmd_set(new_version: str, write: bool, changelog: bool) -> int:
-    if not SEMVER_RE.match(new_version):
-        print(f"✗ '{new_version}' 不是合法 semver（MAJOR.MINOR.PATCH）")
+    if not versioning.is_valid_version(new_version):
+        print(f"✗ '{new_version}' 不是合法 SemVer（MAJOR.MINOR.PATCH[-beta.N]）")
+        return 2
+    try:
+        official = versioning.derive_build(new_version, "direct", "actions")
+    except ValueError as exc:
+        print(f"✗ {exc}")
         return 2
 
     version = canonical_version()
     if version is None:
-        print("✗ 无法读取 package.json 的 version")
+        print("✗ 无法读取 version.json 的 product")
         return 2
 
     print(f"版本：{version} → {new_version}（{'写入' if write else '干跑'}）\n")
+    if write:
+        versioning.write_product_version(new_version)
+        (ROOT / BUILD_FILE).write_text(str(official["build"]) + "\n", encoding="utf-8")
+        print(f"  ✓ version.json → {new_version}")
+        print(f"  ✓ BUILD → {official['build']}（{official['grouped']}，Direct / GitHub Actions）")
 
     changed = 0
     for t in targets():
@@ -257,7 +285,7 @@ def cmd_set(new_version: str, write: bool, changelog: bool) -> int:
 
     if changelog:
         cl = ROOT / CHANGELOG
-        next_build = read_build() + 1
+        next_build = official["build"]
         today = _dt.date.today().isoformat()
         text = cl.read_text(encoding="utf-8")
         if re.search(rf"(?m)^## \[{re.escape(new_version)}\]", text):
@@ -299,7 +327,7 @@ def main() -> int:
         pass
 
     parser = argparse.ArgumentParser(
-        description="2-Pyramid 版本号一站式设置 / 校验（七处 + 两个 Cargo.lock + README 徽章）",
+        description="2-Pyramid 版本号设置 / 校验（version.json 单一真源 + manifests + 派生 BUILD）",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )

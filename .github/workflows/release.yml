@@ -1,25 +1,24 @@
 name: Release
 
-# 触发：推送带**渠道前缀**的 tag。前缀是更新器的协议（`src-tauri/src/updater.rs` 的 `parse_tag`）：
-# `Safe-` 强制安装、`Stable-` 稳定通道、`UnStable-` / `Beta-` 测试通道、无前缀按普通处理。
-# 不能只写 `v*`，否则渠道会错。发布是显式动作：版本号、CHANGELOG、news 文件就绪后才打 tag。
+# 新规范：普通发布直接使用规范 SemVer tag（如 2.210.0-beta.1 / 2.210.0），不加 v；
+# `Safe-` 仅保留为紧急强制更新优先级，不是普通渠道。旧前缀只由更新器兼容读取。
 on:
   push:
     tags:
-      - 'Stable-*'
+      - '[0-9]*'
       - 'Safe-*'
-      - 'Beta-*'
-      - 'UnStable-*'
 
 # 创建 Release 需要写权限；默认的 GITHUB_TOKEN 是只读的。
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   release:
     # 必须 Windows：这是 Windows 桌面应用，NSIS 目标与 installer-app
     # 都只能在 Windows 上编。
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
 
@@ -30,25 +29,20 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $tag = $env:GITHUB_REF_NAME
 
-          # 渠道前缀 → 版本号。与 updater.rs 的 parse_tag 保持同一套规则，
-          # 两处不一致就会出现「tag 说是 Beta，更新器当成 Stable」。
-          $prefix = ($tag -split '-')[0]
-          $version = $tag.Substring($prefix.Length + 1)
-
-          if ([string]::IsNullOrWhiteSpace($version)) {
-            throw "无法从 tag '$tag' 解析出版本号"
+          if ($tag -match '^Safe-(.+)$') {
+            $version = $Matches[1]
+            $isForce = $true
+          } elseif ($tag -match '^[0-9]+\.[0-9]+\.[0-9]+') {
+            $version = $tag
+            $isForce = $false
+          } else {
+            throw "只接受 <SemVer> 或 Safe-<SemVer> tag，收到: $tag"
           }
-
-          # Safe-/Stable-/UnStable-/Beta- 是渠道前缀；其余按无前缀处理，
-          # 与 updater 的 strip_v 行为一致（去掉前导 v）。
-          $channel = switch ($prefix) {
-            'Safe'     { 'Safe' }
-            'Stable'   { 'Stable' }
-            'UnStable' { 'Beta' }
-            'Beta'     { 'Beta' }
-            default    { 'Stable' }
+          if ($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$') {
+            throw "tag 去掉前缀后不是合法 SemVer: $version"
           }
-          $isBeta = $channel -eq 'Beta'
+          $isBeta = $version.Contains('-')
+          $channel = if ($isBeta) { 'Beta' } elseif ($isForce) { 'Safe' } else { 'Stable' }
 
           $news = "docs/news-$version.md"
           if (-not (Test-Path $news)) {
@@ -59,19 +53,23 @@ jobs:
             exit 1
           }
 
-          # 标题格式来自 docs/release.md 的发布清单：
-          #     --title "2-Pyramid Stable x.y.z-BUILDnnnnn"
-          # BUILD 取自仓库文件（构建只读不写），所以这里读到的就是产物里的编号。
-          $build = (Get-Content BUILD -Raw).Trim()
-          $product = if ($isBeta) { "2-Pyramid Beta $version-BUILD$build" }
-                     else         { "2-Pyramid Stable $version-BUILD$build" }
+          # 规范 BUILD 由版本 + VARIANT + ORIGIN 自动派生；Release 永远使用官方
+          # Direct / GitHub Actions 编码，不再从可变 BUILD 文件猜。
+          $metaLines = python tools/versioning.py show --version $version --variant direct --origin actions
+          if ($LASTEXITCODE -ne 0) { throw "versioning.py 无法派生 BUILD（$version）" }
+          $vm = ($metaLines -join "`n") | ConvertFrom-Json
+          $build = [string]$vm.build
+          $buildGrouped = [string]$vm.grouped
+          $product = "2-Pyramid $version (BUILD $buildGrouped)"
 
           "version=$version" >> $env:GITHUB_OUTPUT
           "channel=$channel" >> $env:GITHUB_OUTPUT
           "is_beta=$($isBeta.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "news=$news" >> $env:GITHUB_OUTPUT
           "title=$product" >> $env:GITHUB_OUTPUT
-          Write-Host "tag=$tag  版本=$version  渠道=$channel  BUILD=$build"
+          "build=$build" >> $env:GITHUB_OUTPUT
+          "build_grouped=$buildGrouped" >> $env:GITHUB_OUTPUT
+          Write-Host "tag=$tag  版本=$version  渠道=$channel  BUILD=$buildGrouped ($build)"
           Write-Host "标题=$product"
           Write-Host "news=$news（$((Get-Item $news).Length) 字节）"
 
@@ -91,10 +89,12 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22.20.0'
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.92.0"
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -136,17 +136,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # --skip-msix：MSIX 需要 Windows SDK 的 makeappx，且由商店侧签名，签名材料不该上运行器；
-          # 远程只出 EXE，MSIX 在本地用同一条流水线打（不加 --skip-msix）。
-          # 不加 --bump：BUILD 取自仓库里提交的值（构建只读不写），CI 的 EXE 与本地 MSIX 编号才一致。
-          # 渠道前缀决定构建参数：Beta-* 必须走 --beta，产出
-          # 2-Pyramid-Installer-{version}-beta.{BUILD}.exe（独立注册表与标识，可与正式版并存）；
-          # Stable-* / Safe-* 继续构建正式通道安装包。
-          if ('${{ steps.meta.outputs.is_beta }}' -eq 'true') {
-            python tools/build_release.py --skip-msix --beta
-          } else {
-            python tools/build_release.py --skip-msix
-          }
+          # --skip-msix：Store MSIX 不进 CI，由本地商店流水线打。
+          # 渠道、VARIANT、ORIGIN 与 BUILD 全部自动派生：GitHub Actions 下为
+          # Direct / GitHub Actions；规范 SemVer 含 -beta.N 时自动走 Beta 注册表与标识。
+          python tools/build_release.py --skip-msix
           if ($LASTEXITCODE -ne 0) { throw "构建失败（exit $LASTEXITCODE）" }
         env:
           CI: true
@@ -156,7 +149,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # 资产发 EXE + .sha256（更新器强制校验后者）+ update-policy.json（更新优先级策略）；
+          # 资产发 EXE + .sha256（更新器强制校验后者）+ update-policy.json（更新优先级策略）
+          # + build-info.json（工具链与实际构建溯源）；MSIX 不进 Releases。
           # MSIX 不进 Releases。旧客户端会直接忽略多出来的 JSON 资产。
           $files = @()
           $files += Get-ChildItem release -Filter "2-Pyramid-Installer-*.exe" -ErrorAction SilentlyContinue
@@ -165,9 +159,10 @@ jobs:
           # 只挑这一版的，避免把历史产物一起传上去
           $files = $files | Where-Object { $_.Name -like "*${{ steps.meta.outputs.version }}*" }
           $files += Get-Item "update-policy.json"
+          $files += Get-Item "release/build-info.json"
 
-          if ($files.Count -lt 3) {
-            Write-Host "::error::release/ 下没找到这一版的安装包、校验文件与更新策略（需要 3 个，找到 $($files.Count) 个）"
+          if ($files.Count -lt 4) {
+            Write-Host "::error::release/ 下没找到这一版的安装包、校验文件、更新策略与构建溯源（需要 4 个，找到 $($files.Count) 个）"
             Write-Host "release/ 内容："
             Get-ChildItem release -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.Name)" }
             exit 1
@@ -176,6 +171,15 @@ jobs:
           $files | ForEach-Object { Write-Host "  产物：$($_.Name)  $([math]::Round($_.Length/1MB,2)) MB" }
           # GITHUB_OUTPUT 要求 `name=value`；gh release create 用空格分隔接收
           "paths=$($files.FullName -join ' ')" >> $env:GITHUB_OUTPUT
+
+      - name: 生成构建来源证明（GitHub Artifact Attestation）
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            release/2-Pyramid-Installer-${{ steps.meta.outputs.version }}.exe
+            release/2-Pyramid-Installer-${{ steps.meta.outputs.version }}.exe.sha256
+            release/build-info.json
+            update-policy.json
 
       - name: 创建 GitHub Release
         shell: pwsh
@@ -198,8 +202,7 @@ jobs:
             '--notes-file', "${{ steps.meta.outputs.news }}",
             '--verify-tag'
           )
-          # 稳定版标 latest；测试版标 prerelease。
-          # 这与 updater 的 is_test_tag（认 UnStable-/Beta-）是同一套语义。
+          # 稳定版标 latest；规范 SemVer prerelease 标 prerelease。
           if ("${{ steps.meta.outputs.is_beta }}" -eq 'true') {
             $ghArgs += '--prerelease'
           } else {
@@ -215,9 +218,12 @@ jobs:
           @"
           ### 已发布 ${{ steps.meta.outputs.title }}
 
-          - tag：``${{ github.ref_name }}``（渠道前缀 ${{ steps.meta.outputs.channel }}）
+          - tag：``${{ github.ref_name }}``（渠道 ${{ steps.meta.outputs.channel }}）
           - 正文：``${{ steps.meta.outputs.news }}``
-          - 资产：安装包 EXE 与 ``.sha256``（应用内更新器默认强制校验后者，拿不到校验文件时用户可显式跳过）
+          - BUILD：``${{ steps.meta.outputs.build_grouped }}``（整数 ``${{ steps.meta.outputs.build }}``）
+          - 资产：安装包 EXE、``.sha256``、``update-policy.json``、``build-info.json``
+          - 下载：更新器优先走 ``https://dl.2pyr.win``；旧客户端继续直连 GitHub 官方 Release
+          - 来源证明：GitHub Artifact Attestation 已随构建生成，可用 ``gh attestation verify`` 核验
 
           **MSIX 不在本工作流内**，也不进 Releases —— 它需要 Windows SDK 的 makeappx，
           商店包由商店侧签名。本地用同一条流水线打：``python tools/build_release.py --skip-installer``

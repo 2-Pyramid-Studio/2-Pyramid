@@ -541,6 +541,18 @@ async fn fetch_releases() -> Result<Vec<GitHubRelease>, UpdateError> {
 const UPDATE_POLICY_ASSET: &str = "update-policy.json";
 const UPDATE_POLICY_SCHEMA: u32 = 1;
 const UPDATE_POLICY_MAX_BYTES: usize = 16 * 1024;
+const DOWNLOAD_ACCELERATOR: &str = "https://dl.2pyr.win";
+const OFFICIAL_RELEASE_PREFIX: &str =
+    "https://github.com/2-Pyramid-Studio/2-Pyramid/releases/download/";
+
+/// 官方 Release 资产优先走 Cloudflare Worker（Custom Domain + immutable 边缘缓存）。
+/// 非官方/旧格式 URL 原样返回，仍由白名单与 GitHub 官方域兜底。
+fn preferred_download_url(url: &str) -> String {
+    match url.strip_prefix(OFFICIAL_RELEASE_PREFIX) {
+        Some(rest) => format!("{DOWNLOAD_ACCELERATOR}/releases/download/{rest}"),
+        None => url.to_string(),
+    }
+}
 
 fn parse_update_policy(raw: &[u8]) -> Result<UpdatePolicy, UpdateError> {
     if raw.len() > UPDATE_POLICY_MAX_BYTES {
@@ -606,7 +618,8 @@ fn resolve_policy(
 }
 
 async fn fetch_update_policy(asset: &AssetInfo) -> Result<UpdatePolicy, UpdateError> {
-    if !is_allowed_download_url(&asset.browser_download_url) {
+    let url = preferred_download_url(&asset.browser_download_url);
+    if !is_allowed_download_url(&url) {
         return Err(UpdateError::new(
             UpdateErrorKind::Blocked,
             "update-policy.json 不在受信任的 GitHub 下载域",
@@ -619,7 +632,7 @@ async fn fetch_update_policy(asset: &AssetInfo) -> Result<UpdatePolicy, UpdateEr
         ));
     }
     let resp = reqwest::Client::new()
-        .get(&asset.browser_download_url)
+        .get(&url)
         .header(USER_AGENT, "2-Pyramid-Updater/2.0")
         .send()
         .await
@@ -628,7 +641,7 @@ async fn fetch_update_policy(asset: &AssetInfo) -> Result<UpdatePolicy, UpdateEr
         return Err(UpdateError::from_status(
             "fetch update policy",
             resp.status(),
-            &asset.browser_download_url,
+            &url,
         ));
     }
     let bytes = resp
@@ -746,11 +759,17 @@ async fn check_github_releases(channel: &str, current_version: &str) -> Result<U
 /// 把用户引向任意域名。（镜像源已停用，故白名单同步收掉其域名。）
 fn is_allowed_download_url(url: &str) -> bool {
     match reqwest::Url::parse(url) {
-        Ok(u) => u.host_str().map(|h| {
-            h == "github.com"
-                || h.ends_with(".github.com")
-                || h == "objects.githubusercontent.com"
-        }).unwrap_or(false),
+        Ok(u) => {
+            if u.scheme() != "https" {
+                return false;
+            }
+            u.host_str().map(|h| {
+                h == "github.com"
+                    || h.ends_with(".github.com")
+                    || h == "objects.githubusercontent.com"
+                    || h == "dl.2pyr.win"
+            }).unwrap_or(false)
+        }
         Err(_) => false,
     }
 }
@@ -810,23 +829,25 @@ fn find_sha256_asset<'a>(
 
 /// 下载并解析 .sha256 文件（小文件，上限 4KB）。
 async fn fetch_expected_sha256(url: &str) -> Result<String, UpdateError> {
-    if !is_allowed_download_url(url) {
+    let original_url = url;
+    let url = preferred_download_url(url);
+    if !is_allowed_download_url(&url) {
         // 域名不在白名单 = 有东西试图把校验文件指到别处。这是安全事件，
         // 归 Blocked 而不是「取不到校验文件」—— 后者允许用户跳过。
         return Err(UpdateError::new(
             UpdateErrorKind::Blocked,
-            format!("校验文件域名不在白名单: {}", url),
+            format!("校验文件域名不在白名单: {}", original_url),
         ));
     }
     let client = reqwest::Client::new();
     let resp = client
-        .get(url)
+        .get(&url)
         .header(USER_AGENT, "2-Pyramid-Updater/2.0")
         .send()
         .await
         .map_err(|e| UpdateError::from_reqwest("fetch sha256", e))?;
     if !resp.status().is_success() {
-        return Err(UpdateError::from_status("fetch sha256", resp.status(), url));
+        return Err(UpdateError::from_status("fetch sha256", resp.status(), &url));
     }
     let bytes = resp
         .bytes()
@@ -894,8 +915,9 @@ async fn download_installer(
 ) -> Result<String, UpdateError> {
     let (asset, strict_name) = find_windows_asset(release)?;
 
-    // 1. 下载域名白名单校验（镜像响应可能伪造下载地址）
-    if !is_allowed_download_url(&asset.browser_download_url) {
+    // 1. 下载域名白名单校验（使用 dl.2pyr.win 加速域；非官方/非白名单地址拒绝）
+    let download_url = preferred_download_url(&asset.browser_download_url);
+    if !is_allowed_download_url(&download_url) {
         return Err(UpdateError::new(
             UpdateErrorKind::Blocked,
             format!("安装包域名不在白名单，已拒绝下载: {}", asset.browser_download_url),
@@ -973,7 +995,7 @@ async fn download_installer(
         crate::log_info!("cleared previous partial installer: {}", file_path_str);
     }
 
-    crate::log_info!("downloading {} ({} bytes)", asset.browser_download_url, asset.size);
+    crate::log_info!("downloading {} ({} bytes)", download_url, asset.size);
 
     // 请求还没发出去就已被取消：别把几十 MB 白下一遍
     if CANCEL_REQUESTED.load(Ordering::SeqCst) {
@@ -985,7 +1007,7 @@ async fn download_installer(
 
     let client = reqwest::Client::new();
     let mut resp = client
-        .get(&asset.browser_download_url)
+        .get(&download_url)
         .header(USER_AGENT, "2-Pyramid-Updater/2.0")
         .send()
         .await
@@ -998,7 +1020,7 @@ async fn download_installer(
         return Err(UpdateError::from_status(
             "download installer",
             resp.status(),
-            &asset.browser_download_url,
+            &download_url,
         ));
     }
 
@@ -1388,14 +1410,38 @@ mod tests {
         assert!(is_allowed_download_url(
             "https://objects.githubusercontent.com/github-production-release-asset/x"
         ));
+        assert!(is_allowed_download_url(
+            "https://dl.2pyr.win/releases/download/Stable-2.209.1/2-Pyramid-Installer-2.209.1.exe"
+        ));
         // 子域放行（GitHub 的下载会跳到 objects.githubusercontent.com 这类子域）
         assert!(is_allowed_download_url("https://api.github.com/x"));
         // 其它域名一律拒 —— 包括形似域名（evil-github.com 不是 .github.com）
         assert!(!is_allowed_download_url("https://evil.com/a.exe"));
         assert!(!is_allowed_download_url("https://evil-github.com/a.exe"));
         assert!(!is_allowed_download_url("https://github.com.evil.net/a.exe"));
+        assert!(!is_allowed_download_url("https://dl.2pyr.win.evil.com/a.exe"));
+        assert!(!is_allowed_download_url("http://dl.2pyr.win/a.exe"));
         assert!(!is_allowed_download_url("file:///C:/a.exe"));
         assert!(!is_allowed_download_url("not a url"));
+    }
+
+    #[test]
+    fn official_assets_prefer_cloudflare_worker() {
+        assert_eq!(
+            preferred_download_url(
+                "https://github.com/2-Pyramid-Studio/2-Pyramid/releases/download/v2.210.0-beta.1/2-Pyramid-Installer-2.210.0-beta.1.exe"
+            ),
+            "https://dl.2pyr.win/releases/download/v2.210.0-beta.1/2-Pyramid-Installer-2.210.0-beta.1.exe"
+        );
+        assert_eq!(
+            preferred_download_url(
+                "https://github.com/2-Pyramid-Studio/2-Pyramid/releases/download/v2.210.0/update-policy.json"
+            ),
+            "https://dl.2pyr.win/releases/download/v2.210.0/update-policy.json"
+        );
+        // 不属于本仓库官方 Release 路径的 URL 原样保留，随后仍要被白名单校验。
+        let other = "https://github.com/other/repo/releases/download/v1/a.exe";
+        assert_eq!(preferred_download_url(other), other);
     }
 
     #[test]
@@ -1648,6 +1694,10 @@ mod tests {
             ("2.210.0-beta.1".to_string(), UpdatePriority::Optional)
         );
         assert_eq!(
+            parse_tag("2.210.0-beta.1"),
+            ("2.210.0-beta.1".to_string(), UpdatePriority::Optional)
+        );
+        assert_eq!(
             parse_tag("Safe-2.211.0-beta.2"),
             ("2.211.0-beta.2".to_string(), UpdatePriority::Safe)
         );
@@ -1660,6 +1710,7 @@ mod tests {
         assert!(!release_in_channel("master", "v2.210.0-beta.1", true, "2.210.0-beta.1"));
         assert!(!release_in_channel("master", "v2.210.0-beta.1", false, "2.210.0-beta.1"));
         assert!(release_in_channel("unstable", "v2.210.0-beta.1", true, "2.210.0-beta.1"));
+        assert!(release_in_channel("unstable", "2.210.0-beta.1", true, "2.210.0-beta.1"));
         assert!(release_in_channel("both", "Beta-2.0.1", true, "2.0.1"));
     }
 }

@@ -2,6 +2,10 @@
   "name": "2-pyramid",
   "private": true,
   "version": "2.209.1",
+  "packageManager": "npm@10.9.3",
+  "engines": {
+    "node": ">=22.20.0 <23"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

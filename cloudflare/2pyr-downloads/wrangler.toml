@@ -1,0 +1,10 @@
+name = "2pyr-downloads"
+main = "src/index.js"
+compatibility_date = "2026-12-20"
+workers_dev = false
+preview_urls = false
+
+# Custom Domain: Wrangler creates / binds the DNS record in the 2pyr.win zone.
+routes = [
+  { pattern = "dl.2pyr.win", custom_domain = true }
+]

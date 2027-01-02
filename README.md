@@ -111,7 +111,7 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 | `python tools/build_release.py --skip-msix` / `--sign-msix` | 跳过 MSIX / 签名 MSIX（sideload 测试） |
 | `npm run bump:build:show` / `bump:build:set` | 查看 / 手动设置 BUILD 构建号 |
 
-> 构建号说明：`BUILD` 是**提交里的一个值**，构建只读不写。CI 出的 EXE 与本地出的 MSIX 因此编号一致 —— 它们是同一个版本的两半，编号不同就无法回答「这个 MSIX 对应哪次构建」。要推进编号用 `tools/bump_build.py`，和版本号一样是显式动作。
+> 构建号说明（2.210 规范）：`version.json` 是规范 SemVer 单一真源；`BUILD` 由 `tools/versioning.py` 自动派生为 `BASE.STAGE.VARIANT.ORIGIN`（Direct / Store × GitHub Actions / Local），不再手工递增或由 Cargo 构建脚本改写。`python tools/set_version.py <版本> --write` 会同步 manifests、Python PEP 440、MSIX 数值身份与官方 BUILD，`--check` 校验全部 17 处。
 
 ### 🔄 更新机制
 
@@ -119,10 +119,9 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 
 | Tag 前缀 | 含义 | 可见通道 |
 |---|---|---|
-| `Safe-{版本}` | 重要安全更新（强制提醒） | 全部 |
-| `Stable-{版本}` | 稳定版 | 稳定通道 / 全部 |
-| `v{版本}` | 稳定版（无前缀） | 稳定通道 / 全部 |
-| `UnStable-{版本}` / `Beta-{版本}` | 测试版更新 | 测试通道 / 全部 |
+| `{规范 SemVer}` | 正式版（无 prerelease）或测试版（`-beta.N`），tag 不加 `v` | 由版本 prerelease 与 GitHub prerelease 决定 |
+| `Safe-{正式版}` | 紧急强制安全更新（不是普通渠道） | 全部 |
+| `Stable-` / `UnStable-` / `Beta-` | 历史旧前缀，只读兼容 | 不再签发新版本 |
 
 更新通道为三态：**稳定版**（仅稳定发布）/ **测试版**（仅测试发布）/ **全部**（同时接受两个通道的更新内容，取最高版本）。
 更新源：**仅 GitHub 官方**——第三方镜像 `cdn.5eggpack.top` 已于 2026-10 **彻底移除**（镜像作者停止维护），设置里不再有「更新源」选项，也没有测速 / 切换入口。
@@ -137,10 +136,10 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 
 `update-policy.json` 是独立 Release 资产，**旧客户端会忽略它**，继续按旧 tag 前缀与旧规则识别本次更新；新客户端在策略缺失、损坏、超出版本范围或下载失败时也回退旧解析。优先级只能由策略升级、不能被降级；`major` 只在显式策略/tag 要求时强制。`release.yml` 会校验该文件并随 EXE、`.sha256` 一起上传。
 
-> 发布工作流只由 `Safe-` / `Stable-` / `Beta-` / `UnStable-` 四个前缀触发；无前缀的 `v{版本}` 不在触发列表里（更新器仍能解析这类 tag，但不会自动构建）。
+> 2.210 起发布工作流由数字开头的 SemVer tag 与 `Safe-*` 触发；版本号、BUILD、渠道、Beta 注册表标识全部自动派生。旧前缀 Release 由更新器保留读取。
 
 发版要求：
-1. Release 附带 `.exe` 安装包（自研安装器）、**同名 `.sha256` 校验文件**（`build_release.py` 自动生成）与 `update-policy.json`。**哈希不匹配一律拒绝**；`.sha256` 缺失或拉取失败时默认同样拒绝，用户可在界面上**显式选择跳过校验**继续安装（仅当次有效、不记忆、记入日志，且安装包文件名不符版本号时不允许跳过）；
+1. Release 附带 `.exe` 安装包（自研安装器）、**同名 `.sha256` 校验文件**（`build_release.py` 自动生成）、`update-policy.json` 与 `build-info.json`（实际工具链 / 变体 / 来源）；新更新器优先从 `https://dl.2pyr.win` 下载，构建由 GitHub Artifact Attestation 证明。**哈希不匹配一律拒绝**；`.sha256` 缺失或拉取失败时默认同样拒绝，用户可在界面上**显式选择跳过校验**继续安装（仅当次有效、不记忆、记入日志，且安装包文件名不符版本号时不允许跳过）；
 2. 应用内更新时，更新器以 `--from-app` 拉起安装器的**覆盖更新向导**（保留用户数据、锁定原安装目录），而不是全新安装流程；
 3. 走 Microsoft Store 时另附 `release/2-Pyramid-{版本}.msix`（`build_release.py` 默认产出，可用 `--skip-msix` 跳过）。
 
@@ -384,10 +383,9 @@ In-app update checks read this repository's Releases (official GitHub API only).
 
 | Tag prefix | Meaning | Visible to |
 |---|---|---|
-| `Safe-{version}` | Important security update | All channels |
-| `Stable-{version}` | Stable | Stable / Both |
-| `v{version}` | Stable (no prefix) | Stable / Both |
-| `UnStable-{version}` / `Beta-{version}` | Test / Beta update | Test / Both |
+| `{canonical SemVer}` | Stable (no prerelease) or Beta (`-beta.N`); no `v` prefix | Routed by SemVer prerelease + GitHub prerelease |
+| `Safe-{stable version}` | Emergency forced security update (not a normal channel) | All |
+| `Stable-` / `UnStable-` / `Beta-` | Legacy prefixes, read-only compatibility | No new releases issued with these |
 
 The update channel has three states: **Stable** (stable releases only) / **Pre-Release** (test releases only) / **Both** (accepts updates from both channels at once, highest version wins).
 Update source: **official GitHub only** — the third-party mirror `cdn.5eggpack.top` was **fully removed in 2026-10** (its maintainer stopped maintaining it); Settings no longer offers an update-source option, speed test or switch.
@@ -402,10 +400,10 @@ Since 2.209.1 the updater also reads the Release asset `update-policy.json` as a
 
 `update-policy.json` is a separate Release asset. **Older clients ignore it** and keep reading the old tag prefixes and rules. New clients also fall back to legacy parsing if the policy is missing, malformed, out of its `appliesBelow` range, or fails to download. Policy can only escalate priority, never downgrade it; a major bump is mandatory only when an explicit policy or tag says so. `release.yml` validates the file and uploads it with the EXE and `.sha256`.
 
-> The release workflow is triggered only by the `Safe-` / `Stable-` / `Beta-` / `UnStable-` prefixes; an unprefixed `v{version}` is not in the trigger list (the updater can still parse such tags, but no build is started).
+> Since 2.210 the release workflow is triggered by numeric SemVer tags and `Safe-*`; version, BUILD, channel and Beta installer identity are derived automatically. Legacy prefix releases stay readable by the updater.
 
 Release requirements:
-1. Attach the `.exe` installer, a **matching `.sha256` file** (`build_release.py` writes it) and `update-policy.json`. **A hash mismatch is always refused**; a missing or unfetchable checksum is refused by default, but the user may **explicitly opt to skip verification** for that one download (not remembered, logged, and not permitted when the installer filename does not match the release version);
+1. Attach the `.exe` installer, a **matching `.sha256` file** (`build_release.py` writes it), `update-policy.json` and `build-info.json` (actual toolchain / variant / origin). New updaters prefer `https://dl.2pyr.win`; builds are covered by GitHub Artifact Attestation. **A hash mismatch is always refused**; a missing or unfetchable checksum is refused by default, but the user may **explicitly opt to skip verification** for that one download (not remembered, logged, and not permitted when the installer filename does not match the release version);
 2. For in-app updates the updater launches the installer with `--from-app`, which opens the **overwrite-update wizard** (keeps user data, locks the existing install dir) instead of the fresh-install flow;
 3. For Microsoft Store, attach `release/2-Pyramid-{version}.msix` as well (produced by default; skip with `--skip-msix`).
 
