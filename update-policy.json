@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "level": "optional",
-  "appliesBelow": "2.210.0-beta.2",
+  "level": "important",
+  "appliesBelow": "2.210.0",
   "title": {
-    "zh-CN": "2.210.0-beta.2：版本与构建规范预览",
-    "en-US": "2.210.0-beta.2: version and build governance preview"
+    "zh-CN": "2.210.0 正式版：强烈建议更新",
+    "en-US": "2.210.0 stable: upgrade strongly recommended"
   },
   "message": {
-    "zh-CN": "本测试版使用规范 SemVer tag、按版本与构建来源自动派生的十位 BUILD，并优先从 dl.2pyr.win 下载官方资产。beta.2 修正了官方构建溯源与 Worker 资产白名单，请用本版验证。",
-    "en-US": "This beta uses canonical SemVer tags, ten-digit BUILD derived from version and build origin, and dl.2pyr.win for official downloads. beta.2 fixes official build provenance and the Worker JSON asset allowlist."
+    "zh-CN": "2.210.0 已正式发布：版本与构建来源统一治理，官方下载优先走 dl.2pyr.win 边缘缓存，并随发布提供构建来源证明。强烈建议从旧版升级，以获得更可靠、可核验的更新与交付链路。你可以稍后处理，但下次启动时仍会提醒；资源包转换仍完全在本地进行。",
+    "en-US": "2.210.0 is now stable: versions and build origins are governed by one pipeline, official downloads prefer dl.2pyr.win edge caching, and releases carry build provenance. We strongly recommend upgrading from older versions for a more reliable, verifiable update and delivery pipeline. You can postpone for now, but the reminder returns on the next launch. Resource pack conversion remains fully local."
   }
 }

@@ -17,9 +17,10 @@ Examples:
 ```text
 https://dl.2pyr.win/latest
 https://dl.2pyr.win/beta
-https://dl.2pyr.win/releases/download/Stable-2.209.1/2-Pyramid-Installer-2.209.1.exe
-https://dl.2pyr.win/releases/download/Stable-2.209.1/2-Pyramid-Installer-2.209.1.exe.sha256
-https://dl.2pyr.win/releases/download/Stable-2.209.1/update-policy.json
+https://dl.2pyr.win/releases/download/2.210.0/2-Pyramid-Installer-2.210.0.exe
+https://dl.2pyr.win/releases/download/2.210.0/2-Pyramid-Installer-2.210.0.exe.sha256
+https://dl.2pyr.win/releases/download/2.210.0/update-policy.json
+https://dl.2pyr.win/releases/download/2.210.0/build-info.json
 ```
 
 ## Design
@@ -46,7 +47,7 @@ npx wrangler deploy --config wrangler.toml
 curl -I https://dl.2pyr.win/health
 curl -I https://dl.2pyr.win/latest
 curl -I https://dl.2pyr.win/beta
-curl -I https://dl.2pyr.win/releases/download/Stable-2.209.1/2-Pyramid-Installer-2.209.1.exe
+curl -I https://dl.2pyr.win/releases/download/2.210.0/2-Pyramid-Installer-2.210.0.exe
 ```
 
 The first asset request returns `x-2pyr-cache: MISS`, subsequent edge-cached requests return `HIT`. Downloaded bytes must match the release `.sha256`.
