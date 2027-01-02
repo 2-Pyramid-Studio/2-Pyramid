@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "level": "important",
-  "appliesBelow": "2.209.1",
+  "level": "optional",
+  "appliesBelow": "2.210.0-beta.1",
   "title": {
-    "zh-CN": "重要更新：升级到 2.209.1",
-    "en-US": "Important update: upgrade to 2.209.1"
+    "zh-CN": "2.210.0-beta.1：版本与构建规范预览",
+    "en-US": "2.210.0-beta.1: version and build governance preview"
   },
   "message": {
-    "zh-CN": "2.209.1 包含新的更新协议，可识别重要更新与预发布版本。旧版客户端仍可按普通更新安装此版本；安装后，后续重要更新会获得更醒目的提醒。",
-    "en-US": "2.209.1 brings the new update protocol with support for important updates and prerelease versions. Older clients can still install this release as a normal optional update; once installed, future important updates receive a much more prominent reminder."
+    "zh-CN": "本测试版开始使用规范 SemVer tag、按版本与构建来源自动派生的十位 BUILD，并优先从 dl.2pyr.win 下载官方资产。升级后，后续重要更新会继续通过更新策略提醒。",
+    "en-US": "This beta starts using canonical SemVer tags, ten-digit BUILD derived from version and build origin, and dl.2pyr.win for official downloads. Future important updates continue to use the update policy."
   }
 }

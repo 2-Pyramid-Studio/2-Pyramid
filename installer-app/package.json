@@ -1,7 +1,7 @@
 {
   "name": "2pyr-installer-app",
   "private": true,
-  "version": "2.209.1",
+  "version": "2.210.0-beta.1",
   "license": "MIT",
   "type": "module",
   "scripts": {
