@@ -59,7 +59,7 @@ Customizable background and UI motion
 ## Additional license terms
 
 ```
-This software is provided under the MIT License (Copyright © 2025–2026 2-Pyramid Studio). You may use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, subject to including the copyright and permission notice in all copies or substantial portions.
+This software is provided under the MIT License (Copyright © 2025–2027 2-Pyramid Studio). You may use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, subject to including the copyright and permission notice in all copies or substantial portions.
 
 Additional notes (they do not reduce or limit the MIT rights above; if anything conflicts, MIT controls):
 1. When using, converting, or distributing Minecraft resource packs, you are responsible for complying with the Mojang Studios / Microsoft EULA and terms of use, and with the original pack authors' licenses.

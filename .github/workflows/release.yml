@@ -81,6 +81,14 @@ jobs:
           # 版本号散落在 10 处，tag 与 package.json 不一致说明漏改了某一步（installer-app 那三处最容易漏）。
           python tools/set_version.py --check
 
+      - name: 校验 update-policy.json
+        shell: pwsh
+        run: |
+          # 新客户端读取这份独立资产决定 important / safe 强度；旧客户端会忽略它。
+          # appliesBelow 必须等于本次发布版本，防止忘记更新而把旧策略带到新版本。
+          python tools/check_update_policy.py update-policy.json --version "${{ steps.meta.outputs.version }}"
+          if ($LASTEXITCODE -ne 0) { throw "update-policy.json 校验失败" }
+
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -148,16 +156,18 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # 资产**只发 EXE + .sha256**（更新器强制校验后者）；MSIX 不进 Releases。
+          # 资产发 EXE + .sha256（更新器强制校验后者）+ update-policy.json（更新优先级策略）；
+          # MSIX 不进 Releases。旧客户端会直接忽略多出来的 JSON 资产。
           $files = @()
           $files += Get-ChildItem release -Filter "2-Pyramid-Installer-*.exe" -ErrorAction SilentlyContinue
           $files += Get-ChildItem release -Filter "2-Pyramid-Installer-*.exe.sha256" -ErrorAction SilentlyContinue
 
           # 只挑这一版的，避免把历史产物一起传上去
           $files = $files | Where-Object { $_.Name -like "*${{ steps.meta.outputs.version }}*" }
+          $files += Get-Item "update-policy.json"
 
-          if ($files.Count -lt 2) {
-            Write-Host "::error::release/ 下没找到这一版的安装包与校验文件（需要 2 个，找到 $($files.Count) 个）"
+          if ($files.Count -lt 3) {
+            Write-Host "::error::release/ 下没找到这一版的安装包、校验文件与更新策略（需要 3 个，找到 $($files.Count) 个）"
             Write-Host "release/ 内容："
             Get-ChildItem release -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.Name)" }
             exit 1

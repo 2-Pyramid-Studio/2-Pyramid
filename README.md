@@ -57,7 +57,7 @@
 - **界面动画** — 页面切换交叉淡入淡出 + 模糊衔接；设置可选开启 / 跟随系统 / 关闭；速率三档作用于完整页切换
 - **深度定制 UI** — 自定义背景（自动提取主题色）、玻璃 / 磨砂控件皮肤、浅色 / 深色 / 跟随系统三档主题、中英双语
 - **自研安装器** — 无需管理员权限的 HKCU 安装，OOBE 分步向导，可选桌面 / 开始菜单快捷方式；应用内更新时进入覆盖更新流（锁定原目录、保留用户数据）；重装时安装目录自动对齐现有位置
-- **智能更新** — 独立更新页（下载速度 / 剩余时间、失败可直接重试）；按 major.minor.patch 判定：major 与 `Safe-*` 强制更新，minor / patch 可选
+- **智能更新** — 独立更新页（下载速度 / 剩余时间、失败可直接重试）；按完整 SemVer 2.0.0 比较（含 `beta.N` 预发布与同核心转正）；默认可选，`update-policy.json` 可设 `important`（强烈建议、启动直接提醒、稍后仍会在下次启动继续）或 `safe`（不可跳过），旧 `Safe-*` tag 继续强制；major 不再自动升级为强制
 - **日志脱敏** — 导出日志（会话日志或磁盘日志）默认自动隐藏 Windows 用户名、机器名、IP、邮箱、API Key/token，并把包路径目录压成 `<path>\文件名`；仅导出文件脱敏，可在开发者选项中关闭
 - **Beta 双渠道** — 正式版与 Beta 版可并存安装（独立注册表、独立目录、Beta 标识），`betabuild` 一键构建
 
@@ -127,10 +127,20 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 更新通道为三态：**稳定版**（仅稳定发布）/ **测试版**（仅测试发布）/ **全部**（同时接受两个通道的更新内容，取最高版本）。
 更新源：**仅 GitHub 官方**——第三方镜像 `cdn.5eggpack.top` 已于 2026-10 **彻底移除**（镜像作者停止维护），设置里不再有「更新源」选项，也没有测速 / 切换入口。
 
+自 2.209.1 起，更新器还读取 Release 附带的 `update-policy.json` 作为**更新优先级策略**：
+
+| level | 含义 | 界面行为 |
+|---|---|---|
+| `optional` | 普通可选更新（缺省） | 启动时轻提示，可稍后 |
+| `important` | 重要更新：更新协议、兼容性迁移等强烈建议升级的情况 | 启动时直接进入更新页并展示维护者说明；可稍后，但下次启动继续提醒，不能永久跳过 |
+| `safe` | 强制更新（严重安全事件） | 不可跳过；旧 `Safe-*` tag 仍保持最高优先级 |
+
+`update-policy.json` 是独立 Release 资产，**旧客户端会忽略它**，继续按旧 tag 前缀与旧规则识别本次更新；新客户端在策略缺失、损坏、超出版本范围或下载失败时也回退旧解析。优先级只能由策略升级、不能被降级；`major` 只在显式策略/tag 要求时强制。`release.yml` 会校验该文件并随 EXE、`.sha256` 一起上传。
+
 > 发布工作流只由 `Safe-` / `Stable-` / `Beta-` / `UnStable-` 四个前缀触发；无前缀的 `v{版本}` 不在触发列表里（更新器仍能解析这类 tag，但不会自动构建）。
 
 发版要求：
-1. Release 附带 `.exe` 安装包（自研安装器）及**同名 `.sha256` 校验文件**（`build_release.py` 自动生成）。**哈希不匹配一律拒绝**；`.sha256` 缺失或拉取失败时默认同样拒绝，用户可在界面上**显式选择跳过校验**继续安装（仅当次有效、不记忆、记入日志，且安装包文件名不符版本号时不允许跳过）；
+1. Release 附带 `.exe` 安装包（自研安装器）、**同名 `.sha256` 校验文件**（`build_release.py` 自动生成）与 `update-policy.json`。**哈希不匹配一律拒绝**；`.sha256` 缺失或拉取失败时默认同样拒绝，用户可在界面上**显式选择跳过校验**继续安装（仅当次有效、不记忆、记入日志，且安装包文件名不符版本号时不允许跳过）；
 2. 应用内更新时，更新器以 `--from-app` 拉起安装器的**覆盖更新向导**（保留用户数据、锁定原安装目录），而不是全新安装流程；
 3. 走 Microsoft Store 时另附 `release/2-Pyramid-{版本}.msix`（`build_release.py` 默认产出，可用 `--skip-msix` 跳过）。
 
@@ -312,7 +322,7 @@ cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml
 - **Interface motion** — Crossfade page swaps with soft blur; settings for on / follow system / off; speed tiers scale the full page transition
 - **Deep UI customization** — Custom background with auto theme color, glass / frosted control skins, light / dark / follow-system themes, zh / en
 - **Self-owned installer** — No-admin HKCU install, OOBE wizard, optional desktop / start-menu shortcuts; in-app updates enter an overwrite-update flow (locks the original dir, keeps user data); install dir auto-aligns to the existing location on reinstall
-- **Smart updates** — A dedicated update page (download speed / ETA, one-click retry on failure); compared by major.minor.patch: major and `Safe-*` force the update; minor / patch are optional
+- **Smart updates** — A dedicated update page (download speed / ETA, one-click retry on failure); full SemVer 2.0.0 precedence (including `beta.N` prereleases and graduation to the matching stable release). Updates are optional by default; `update-policy.json` may set `important` (strongly recommended, opens the update page at startup, returns on next launch if postponed) or `safe` (non-dismissable). Legacy `Safe-*` tags stay mandatory; major bumps no longer escalate to mandatory automatically
 - **Redacted log export** — exporting logs (session or on-disk) hides the Windows user name, machine name, IPs, e-mails and API keys/tokens, and collapses pack paths to `<path>\file.ext`; only the exported file is redacted, and it can be turned off in developer options
 - **Beta channel** — Stable and Beta installs coexist (separate registry, directory and badges); built with `betabuild`
 
@@ -382,10 +392,20 @@ In-app update checks read this repository's Releases (official GitHub API only).
 The update channel has three states: **Stable** (stable releases only) / **Pre-Release** (test releases only) / **Both** (accepts updates from both channels at once, highest version wins).
 Update source: **official GitHub only** — the third-party mirror `cdn.5eggpack.top` was **fully removed in 2026-10** (its maintainer stopped maintaining it); Settings no longer offers an update-source option, speed test or switch.
 
+Since 2.209.1 the updater also reads the Release asset `update-policy.json` as an **update priority policy**:
+
+| level | Meaning | UI behaviour |
+|---|---|---|
+| `optional` | Ordinary optional update (default) | Light startup toast; may be postponed |
+| `important` | Important update: protocol or compatibility migration that is strongly recommended | Opens the update page at startup with the maintainer's note; may be postponed, but returns on the next launch and cannot be permanently ignored |
+| `safe` | Mandatory update (critical security) | Cannot be skipped; legacy `Safe-*` tags keep highest priority |
+
+`update-policy.json` is a separate Release asset. **Older clients ignore it** and keep reading the old tag prefixes and rules. New clients also fall back to legacy parsing if the policy is missing, malformed, out of its `appliesBelow` range, or fails to download. Policy can only escalate priority, never downgrade it; a major bump is mandatory only when an explicit policy or tag says so. `release.yml` validates the file and uploads it with the EXE and `.sha256`.
+
 > The release workflow is triggered only by the `Safe-` / `Stable-` / `Beta-` / `UnStable-` prefixes; an unprefixed `v{version}` is not in the trigger list (the updater can still parse such tags, but no build is started).
 
 Release requirements:
-1. Attach the `.exe` installer plus a **matching `.sha256` file** (`build_release.py` writes it). **A hash mismatch is always refused**; a missing or unfetchable checksum is refused by default, but the user may **explicitly opt to skip verification** for that one download (not remembered, logged, and not permitted when the installer filename does not match the release version);
+1. Attach the `.exe` installer, a **matching `.sha256` file** (`build_release.py` writes it) and `update-policy.json`. **A hash mismatch is always refused**; a missing or unfetchable checksum is refused by default, but the user may **explicitly opt to skip verification** for that one download (not remembered, logged, and not permitted when the installer filename does not match the release version);
 2. For in-app updates the updater launches the installer with `--from-app`, which opens the **overwrite-update wizard** (keeps user data, locks the existing install dir) instead of the fresh-install flow;
 3. For Microsoft Store, attach `release/2-Pyramid-{version}.msix` as well (produced by default; skip with `--skip-msix`).
 
@@ -537,7 +557,7 @@ cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml
 
 ## License / 许可
 
-[MIT](./LICENSE) © 2025–2026 2-Pyramid Studio
+[MIT](./LICENSE) © 2025–2027 2-Pyramid Studio
 
 使用可执行程序时另见 [EULA](./legal/EULA.md) 与 [DISCLAIMER](./legal/DISCLAIMER.md)。请同时遵守 Minecraft EULA 与资源包原作者授权。
 

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "level": "important",
+  "appliesBelow": "2.209.1",
+  "title": {
+    "zh-CN": "重要更新：升级到 2.209.1",
+    "en-US": "Important update: upgrade to 2.209.1"
+  },
+  "message": {
+    "zh-CN": "2.209.1 包含新的更新协议，可识别重要更新与预发布版本。旧版客户端仍可按普通更新安装此版本；安装后，后续重要更新会获得更醒目的提醒。",
+    "en-US": "2.209.1 brings the new update protocol with support for important updates and prerelease versions. Older clients can still install this release as a normal optional update; once installed, future important updates receive a much more prominent reminder."
+  }
+}

@@ -10,16 +10,25 @@ export interface ReleaseInfo {
   publishedAt: string;
   htmlUrl: string;
   assets: Array<{ name: string; browserDownloadUrl: string; size: number; contentType: string }>;
-  priority: "safe" | "optional";
+  priority: "safe" | "important" | "optional";
   isPrerelease: boolean;
+  policy?: UpdatePolicy | null;
 }
 
-export type VersionBumpKind = "none" | "patch" | "minor" | "major";
+export interface UpdatePolicy {
+  schema: number;
+  level: "safe" | "important" | "optional";
+  appliesBelow?: string | null;
+  title?: Record<string, string>;
+  message?: Record<string, string>;
+}
+
+export type VersionBumpKind = "none" | "prerelease" | "patch" | "minor" | "major";
 
 export interface UpdateCheckResult {
   hasUpdate: boolean;
   currentVersion: string;
-  /** major.minor.patch 升高位：none | patch | minor | major */
+  /** 规范 SemVer：同核心 prerelease 变更 → prerelease，核心升高位 → patch/minor/major */
   bumpKind: VersionBumpKind;
   latest: ReleaseInfo | null;
 }
@@ -281,14 +290,14 @@ export function useUpdater() {
 
   async function checkStartupUpdate(): Promise<{
     hasUpdate: boolean;
-    /** "safe" = 强制（Safe-tag 或 major）；"optional" = 用户自愿 */
-    priority: "safe" | "optional";
+    /** "safe" = 强制；"important" = 强烈建议、下次启动继续提醒；"optional" = 普通轻提示 */
+    priority: "safe" | "important" | "optional";
     result: UpdateCheckResult | null;
   }> {
     try {
       const channel = await getChannel();
       const result = await checkForUpdate(channel);
-      // 后端已按 bump 覆盖 priority：Safe-tag / major → safe，其余 optional
+      // 后端合并旧 tag 优先级与 update-policy.json；返回值只会是三者之一。
       const priority = result.latest?.priority ?? "optional";
       return {
         hasUpdate: result.hasUpdate,

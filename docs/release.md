@@ -45,11 +45,14 @@ npm run buildrelease      # EXE 安装器 + .sha256 + MSIX（Store 用）
 gh release create Stable-x.y.z `
   "release\2-Pyramid-Installer-x.y.z.exe" `
   "release\2-Pyramid-Installer-x.y.z.exe.sha256" `
+  update-policy.json `
   --title "2-Pyramid Stable x.y.z-BUILDnnnnn" `
   --notes-file <notes.md> --verify-tag --latest
 ```
 
-- 资产**只发 EXE + `.sha256`**（应用内更新器默认强制校验，哈希不匹配一律拒绝；校验文件不可用时用户可显式选择跳过，仅当次有效）；**MSIX 不进 Releases**。
+- 资产**发 EXE + `.sha256` + `update-policy.json`**（应用内更新器默认强制校验，哈希不匹配一律拒绝；校验文件不可用时用户可显式选择跳过，仅当次有效）；**MSIX 不进 Releases**。旧客户端会忽略额外的策略 JSON。
+- 每版发布前必须更新根目录 `update-policy.json` 的 `appliesBelow` 为本版版本；`python tools/check_update_policy.py update-policy.json --version x.y.z` 会校验，发布工作流也会自动执行并上传。
+- `level=important` 表示强烈建议、启动直接进入更新页但允许稍后且下次启动继续提醒；`safe` 不可跳过；`optional` 为普通可选。优先级只升不降，旧 `Safe-*` tag 仍强制。
 - 标题格式：`2-Pyramid Stable x.y.z-BUILDnnnnn`；tag：`Stable-x.y.z`。
 - 发版后必须用**匿名**接口确认更新器能看到它：
 

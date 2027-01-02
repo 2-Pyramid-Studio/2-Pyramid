@@ -326,9 +326,9 @@ async function doStartupCheck() {
     const r = await checkStartupUpdate();
     if (!r.hasUpdate || !r.result) return;
     updateResult.value = r.result;
-    // Safe-tag / major：启动时直接进更新页（强制更新的主操作在那里）；
-    // minor/patch 只轻提示，点提示条才进页面 —— 启动就被拽走一屏太粗暴。
-    if (r.priority === "safe") {
+    // Safe 与重要更新启动时直接进更新页：前者不可跳过，后者可以稍后但下次启动继续提醒。
+    // 普通更新只轻提示，点提示条才进页面 —— 启动就被拽走一屏太粗暴。
+    if (r.priority === "safe" || r.priority === "important") {
       openUpdatePage(r.result);
     } else {
       showToast("optional", r.result.latest?.version ?? "");

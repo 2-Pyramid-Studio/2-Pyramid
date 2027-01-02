@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+### Added
+
+- **更新优先级 `important` 与 `update-policy.json`**：Release 新增独立的机器可读更新策略资产，支持 `optional` / `important` / `safe` 三档。`important` 会在启动时直接进入更新页并显示维护者标题与说明，可以「稍后提醒」，但下次启动继续提醒、不能永久忽略；`safe` 仍不可跳过。策略只能提升不能降低优先级，缺失、损坏、超出 `appliesBelow` 或下载失败时完整回退旧解析。
+- **更新器完整 SemVer 2.0.0 解析与旧协议兼容**：按规范比较核心版本、预发布标识符与同核心转正（`beta.1 < beta.2 < beta.10 < 正式版`），build metadata 不参与排序；继续识别 `Safe-` / `Stable-` / `UnStable-` / `Beta-` / `v` tag、旧安装包命名与 `master` / `unstable` / `both` 通道值。新增 `prerelease` 更新级别与对应界面标签。
+- **发布策略门禁**：新增 `tools/check_update_policy.py`；`release.yml` 在构建前校验策略版本范围，并把 `update-policy.json` 随 EXE 与 `.sha256` 一并发布。旧客户端会直接忽略该额外资产。
+
+### Changed
+
+- **更新强制策略**：`major` 升位不再自动升级为 `Safe`；是否强制只由显式 `Safe-*` tag 或更新策略决定。`important` 与普通更新在启动检查时直接进入更新页，`safe` 保持不可跳过。
+- **版权年份**：`LICENSE`、README、商店文案中的版权年份统一为 2025–2027。
+
 ## [2.209.0] - 2027-01-01（BUILD 22090）
 
 > Beta 测试版（`Beta-2.209.0`，测试更新通道）。本版无新增依赖、联网行为、数据采集或权限变更；legal 文档复核无实质变化。
