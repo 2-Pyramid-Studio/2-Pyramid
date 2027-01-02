@@ -5,6 +5,9 @@ pub struct AppConfig {
     pub palette: Option<serde_json::Value>,
     pub overlay_history: Option<serde_json::Value>,
     pub update_channel: Option<String>,
+    /// 更新资产下载线路："auto"（默认，优先加速节点并自动回退）、
+    /// "accelerator"（仅 dl.2pyr.win）或 "github"（仅官方直连）。
+    pub update_download_source: Option<String>,
     pub initialized: Option<bool>,
     pub user_name: Option<String>,
     pub notification_enabled: Option<bool>,
@@ -673,6 +676,21 @@ mod tests {
         // 顺带确认别的键没被解析失败连带清空
         assert_eq!(cfg.performance_mode.as_deref(), Some("performance"));
         assert_eq!(cfg.theme_mode.as_deref(), Some("dark"));
+    }
+
+    #[test]
+    fn update_download_source_survives_config_round_trip() {
+        let old: AppConfig = serde_json::from_str(r#"{"update_channel":"master"}"#)
+            .expect("旧配置没有下载源字段也必须可读");
+        assert_eq!(old.update_download_source, None, "缺省由运行时解析为 auto");
+
+        let cfg = AppConfig {
+            update_download_source: Some("github".to_string()),
+            ..AppConfig::default()
+        };
+        let raw = serde_json::to_string(&cfg).expect("serialize");
+        let back: AppConfig = serde_json::from_str(&raw).expect("deserialize");
+        assert_eq!(back.update_download_source.as_deref(), Some("github"));
     }
 
     /// 前端 camelCase / 旧 snake_case 都要能被 patch 接收——少了 alias 不会报错，

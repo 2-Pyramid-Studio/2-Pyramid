@@ -94,6 +94,19 @@ const channelLabel = computed(() => {
   if (channel.value === "both") return t("update.channelBoth");
   return t("update.channelStable");
 });
+const downloadSourceLabel = computed(() =>
+  session.source === "accelerator"
+    ? t("update.sourceAccelerator")
+    : t("update.sourceGithub"),
+);
+const downloadSourceText = computed(() =>
+  session.sourceFallback
+    ? t("update.sourceFallback")
+    : t("update.sourceUsing", { source: downloadSourceLabel.value }),
+);
+const downloadSourceIcon = computed(() =>
+  session.source === "accelerator" ? "ri-cloud-line" : "ri-github-fill",
+);
 const versionTag = computed(() => `v${currentVersion.value}`);
 
 /// 测试版身份优先读 GitHub prerelease 标志；旧 Release 继续兼容 tag 前缀 / SemVer 后缀。
@@ -609,6 +622,14 @@ onMounted(async () => {
                 </template>
               </div>
               <p v-else class="up-progress-meta up-verifying-note">{{ t("update.verifyingDesc") }}</p>
+              <p
+                v-if="session.source"
+                class="up-progress-meta up-source-line"
+                :class="{ fallback: session.sourceFallback }"
+              >
+                <i :class="downloadSourceIcon" aria-hidden="true"></i>
+                {{ downloadSourceText }}
+              </p>
 
               <p v-if="session.skippedSha" class="up-warn-line">
                 <i class="ri-error-warning-line" aria-hidden="true"></i>
@@ -1375,6 +1396,9 @@ onMounted(async () => {
 }
 .up-progress-meta i { font-style: normal; color: var(--ink-3); }
 .up-progress-meta.up-verifying-note { color: var(--ink-2); font-variant-numeric: normal; }
+.up-progress-meta.up-source-line { margin-top: 6px; font-variant-numeric: normal; }
+.up-source-line.fallback { color: color-mix(in srgb, var(--warn) 84%, var(--ink)); }
+.up-source-line.fallback i { color: inherit; }
 .up-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; }
 
 /*

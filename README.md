@@ -124,7 +124,7 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 | `Stable-` / `UnStable-` / `Beta-` | 历史旧前缀，只读兼容 | 不再签发新版本 |
 
 更新通道为三态：**稳定版**（仅稳定发布）/ **测试版**（仅测试发布）/ **全部**（同时接受两个通道的更新内容，取最高版本）。
-更新源：**仅 GitHub 官方**——第三方镜像 `cdn.5eggpack.top` 已于 2026-10 **彻底移除**（镜像作者停止维护），设置里不再有「更新源」选项，也没有测速 / 切换入口。
+更新下载源只使用**本项目的官方线路**：`dl.2pyr.win`（项目自建 Cloudflare Workers 加速节点）与 GitHub 官方 Release。默认「自动」优先加速节点，失败或长时间无数据时回退 GitHub 直连并从头重新校验；也可在设置中固定「自动 / 加速节点 / GitHub 直连」。第三方镜像 `cdn.5eggpack.top` 已于 2026-10 **彻底移除**（镜像作者停止维护）；这一版不做自动测速。
 
 自 2.209.1 起，更新器还读取 Release 附带的 `update-policy.json` 作为**更新优先级策略**：
 
@@ -139,7 +139,7 @@ npm run 2pyr       # Tauri dev 模式（Rust 后端 + Vite 前端）
 > 2.210 起发布工作流由数字开头的 SemVer tag 与 `Safe-*` 触发；版本号、BUILD、渠道、Beta 注册表标识全部自动派生。旧前缀 Release 由更新器保留读取。
 
 发版要求：
-1. Release 附带 `.exe` 安装包（自研安装器）、**同名 `.sha256` 校验文件**（`build_release.py` 自动生成）、`update-policy.json` 与 `build-info.json`（实际工具链 / 变体 / 来源）；新更新器优先从 `https://dl.2pyr.win` 下载，构建由 GitHub Artifact Attestation 证明。**哈希不匹配一律拒绝**；`.sha256` 缺失或拉取失败时默认同样拒绝，用户可在界面上**显式选择跳过校验**继续安装（仅当次有效、不记忆、记入日志，且安装包文件名不符版本号时不允许跳过）；
+1. Release 附带 `.exe` 安装包（自研安装器）、**同名 `.sha256` 校验文件**（`build_release.py` 自动生成）、`update-policy.json` 与 `build-info.json`（实际工具链 / 变体 / 来源）；新更新器默认自动优先从 `https://dl.2pyr.win` 下载，连接失败、HTTP 错误或长时间无数据时回退 GitHub 官方直连并从头重新校验；设置中也可固定选择「自动 / 加速节点 / GitHub 直连」。构建由 GitHub Artifact Attestation 证明。**哈希不匹配一律拒绝**；`.sha256` 缺失或拉取失败时默认同样拒绝，用户可在界面上**显式选择跳过校验**继续安装（仅当次有效、不记忆、记入日志，且安装包文件名不符版本号时不允许跳过）；
 2. 应用内更新时，更新器以 `--from-app` 拉起安装器的**覆盖更新向导**（保留用户数据、锁定原安装目录），而不是全新安装流程；
 3. 走 Microsoft Store 时另附 `release/2-Pyramid-{版本}.msix`（`build_release.py` 默认产出，可用 `--skip-msix` 跳过）。
 
@@ -340,7 +340,7 @@ cargo check --workspace --bins --manifest-path src-tauri/Cargo.toml
 - **Folder output never overwrites an existing directory**: a same-name directory is rejected instead of deleted; rename it or pick another output directory before re-converting. Bedrock targets (`.mcpack`) do not support folder output.
 - **ZIP bytes are not a stable fingerprint**: with the highest DEFLATE level the compressed bytes may differ between versions even though every entry's content is identical; `--pack-diff --strict` will report this as a byte-level difference — expected behaviour.
 - **Release builds log Warn / Error only**: Info-level logs (conversion progress and OKAY details) are not written in release builds; enable **Settings → Developer Mode** first if you need full logs for a bug report.
-- **Update checks reach the network**: official GitHub only (the former third-party mirror is retired and has been removed). Conversion itself is fully offline.
+- **Update checks reach the network**: GitHub Releases API for version metadata, and official update assets from the project's Cloudflare Workers accelerator or GitHub Releases. The former third-party mirror is retired and removed. Conversion itself is fully offline.
 
 ### 🚀 Quick Start
 
@@ -388,7 +388,7 @@ In-app update checks read this repository's Releases (official GitHub API only).
 | `Stable-` / `UnStable-` / `Beta-` | Legacy prefixes, read-only compatibility | No new releases issued with these |
 
 The update channel has three states: **Stable** (stable releases only) / **Pre-Release** (test releases only) / **Both** (accepts updates from both channels at once, highest version wins).
-Update source: **official GitHub only** — the third-party mirror `cdn.5eggpack.top` was **fully removed in 2026-10** (its maintainer stopped maintaining it); Settings no longer offers an update-source option, speed test or switch.
+Update downloads use only **the project's official routes**: `dl.2pyr.win` (our Cloudflare Workers accelerator) and GitHub Releases. The default Auto mode prefers the accelerator, falls back to direct GitHub on failure or a stalled body, and restarts verification from zero; Settings also offer fixed Auto / Accelerator / GitHub routes. The third-party mirror `cdn.5eggpack.top` was **fully removed in 2026-10** (its maintainer stopped maintaining it). This version does not include automatic speed testing.
 
 Since 2.209.1 the updater also reads the Release asset `update-policy.json` as an **update priority policy**:
 
@@ -403,7 +403,7 @@ Since 2.209.1 the updater also reads the Release asset `update-policy.json` as a
 > Since 2.210 the release workflow is triggered by numeric SemVer tags and `Safe-*`; version, BUILD, channel and Beta installer identity are derived automatically. Legacy prefix releases stay readable by the updater.
 
 Release requirements:
-1. Attach the `.exe` installer, a **matching `.sha256` file** (`build_release.py` writes it), `update-policy.json` and `build-info.json` (actual toolchain / variant / origin). New updaters prefer `https://dl.2pyr.win`; builds are covered by GitHub Artifact Attestation. **A hash mismatch is always refused**; a missing or unfetchable checksum is refused by default, but the user may **explicitly opt to skip verification** for that one download (not remembered, logged, and not permitted when the installer filename does not match the release version);
+1. Attach the `.exe` installer, a **matching `.sha256` file** (`build_release.py` writes it), `update-policy.json` and `build-info.json` (actual toolchain / variant / origin). New updaters default to automatic: try `https://dl.2pyr.win` first, fall back to direct GitHub on connection/HTTP failure or a stalled body, and restart verification from byte zero. Settings also offer fixed Auto / Accelerator / GitHub routes. Builds are covered by GitHub Artifact Attestation. **A hash mismatch is always refused**; a missing or unfetchable checksum is refused by default, but the user may **explicitly opt to skip verification** for that one download (not remembered, logged, and not permitted when the installer filename does not match the release version);
 2. For in-app updates the updater launches the installer with `--from-app`, which opens the **overwrite-update wizard** (keeps user data, locks the existing install dir) instead of the fresh-install flow;
 3. For Microsoft Store, attach `release/2-Pyramid-{version}.msix` as well (produced by default; skip with `--skip-msix`).
 

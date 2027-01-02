@@ -59,6 +59,15 @@ export interface UpdateError {
   detail: string;
 }
 
+/** 本次实际使用的下载线路；策略 auto 由后端解析，不会出现在该事件中。 */
+export type DownloadSource = "accelerator" | "github";
+
+export interface DownloadSourceEvent {
+  source: DownloadSource;
+  /** 自动模式下首选加速节点失败，已改用 GitHub 直连并从零重新下载。 */
+  fallback: boolean;
+}
+
 /**
  * 把 invoke 的 rejection 归一成 UpdateError。
  *
@@ -116,6 +125,10 @@ export interface DownloadSession {
   skippedSha: boolean;
   /** 用户已点取消，等后端在中途停下 */
   cancelRequested: boolean;
+  /** 本次实际线路；尚未收到后端事件时为 null */
+  source: DownloadSource | null;
+  /** 当前线路是否是自动回退后的 GitHub 直连 */
+  sourceFallback: boolean;
   /** 下载完成后安装包的绝对路径 */
   path: string;
   error: UpdateError | null;
@@ -130,11 +143,14 @@ const session = reactive<DownloadSession>({
   startedAt: 0,
   skippedSha: false,
   cancelRequested: false,
+  source: null,
+  sourceFallback: false,
   path: "",
   error: null,
 });
 
 let unlistenProgress: UnlistenFn | null = null;
+let unlistenSource: UnlistenFn | null = null;
 let listenInFlight: Promise<void> | null = null;
 /** 上一次采样点（不进 reactive：每 512KB 一次的事件不需要驱动渲染） */
 let lastBytes = 0;
@@ -181,21 +197,54 @@ function applyProgress(downloaded: number, total: number) {
   }
 }
 
+/**
+ * 后端每开始一条实际线路就发一次（首选 / 自动回退）。
+ * 回退时上一轮字节已经作废，必须把进度、速度和校验态一起复位；
+ * 否则从前一份文件的 100% 停在新线路的 0% 上，界面会卡在「正在校验」。
+ */
+function applySource(event: DownloadSourceEvent) {
+  if (event.source !== "accelerator" && event.source !== "github") return;
+  session.source = event.source;
+  session.sourceFallback = event.fallback === true;
+  session.phase = "downloading";
+  session.downloaded = 0;
+  session.total = 0;
+  session.rate = 0;
+  lastBytes = 0;
+  lastAt = performance.now();
+}
+
 async function ensureProgressListener() {
-  if (!tauriIsAvailable() || unlistenProgress) return;
+  if (!tauriIsAvailable() || (unlistenProgress && unlistenSource)) return;
   if (listenInFlight) return listenInFlight;
   listenInFlight = (async () => {
-    try {
-      unlistenProgress = await listen<{ downloaded: number; total: number }>(
-        "update-download-progress",
-        (event) => applyProgress(event.payload.downloaded, event.payload.total),
-      );
-    } catch {
-      // 订阅失败不该让下载失败：进度条只是反馈，后端仍在正常收字节
-      unlistenProgress = null;
+    if (!unlistenProgress) {
+      try {
+        unlistenProgress = await listen<{ downloaded: number; total: number }>(
+          "update-download-progress",
+          (event) => applyProgress(event.payload.downloaded, event.payload.total),
+        );
+      } catch {
+        // 订阅失败不该让下载失败：进度条只是反馈，后端仍在正常收字节
+        unlistenProgress = null;
+      }
+    }
+    if (!unlistenSource) {
+      try {
+        unlistenSource = await listen<DownloadSourceEvent>(
+          "update-download-source",
+          (event) => applySource(event.payload),
+        );
+      } catch {
+        unlistenSource = null;
+      }
     }
   })();
-  return listenInFlight;
+  try {
+    await listenInFlight;
+  } finally {
+    listenInFlight = null;
+  }
 }
 
 /** 重试前复位：把上一轮的数字与错误清掉，否则新的一轮会从 47% 开始 */
@@ -208,6 +257,8 @@ export function resetDownloadSession() {
   session.startedAt = 0;
   session.skippedSha = false;
   session.cancelRequested = false;
+  session.source = null;
+  session.sourceFallback = false;
   session.path = "";
   session.error = null;
   lastBytes = 0;
@@ -237,6 +288,8 @@ async function beginDownload(
   session.startedAt = Date.now();
   session.skippedSha = skip;
   session.cancelRequested = false;
+  session.source = null;
+  session.sourceFallback = false;
   session.path = "";
   session.error = null;
   lastBytes = 0;

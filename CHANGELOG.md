@@ -1,3 +1,10 @@
+## [Unreleased]
+
+### Added
+
+- **更新下载源三档与自动回退**：设置 → 版本设置新增「更新下载源」（自动 / 加速节点 / GitHub 直连），持久化到 `settings.json` 并从下一次下载生效。自动（默认）优先 `dl.2pyr.win`，建连失败、HTTP 错误、读取超时或内容校验失败时自动改用 GitHub 官方直连，从零重新下载并使用同一个 Release 的期望 SHA-256 校验；取消、磁盘错误、白名单拒绝不会触发回退。下载页显示本次实际线路，回退时明确提示并复位进度。
+- **更新隐私说明与发布文档**：准确披露 `dl.2pyr.win`（Cloudflare Workers）与 GitHub 官方域、手动下载源选择及自动回退行为，移除“更新源固定且没有选项”的旧表述。
+
 ## [2.210.0] - 2027-01-02（BUILD 2210099011）
 
 > 2.210.0 是 2.210 版本与构建治理规范的第一个正式稳定版，由 beta.1 / beta.2 验证后转正；Direct / GitHub Actions BUILD 为 `22100.99.01.1`（`2210099011`）。
@@ -5,7 +12,7 @@
 ### Changed
 
 - **版本、构建与交付规范正式转正**：`version.json` 作为唯一版本真源，经 `set_version.py` 同步 19 处版本位置并派生十位 BUILD；正式版与 Beta 直接使用裸 SemVer tag 并自动分流，旧 `Stable-` / `Beta-` / `UnStable-` / `v` tag 与旧通道值仍兼容读取。固定 Rust 1.92.0、Node 22.20.0、npm 10.9.3 与 windows-2022，`build-info.json` 记录工具链、提交与源码干净状态，Release 附 GitHub Artifact Attestation。
-- **官方下载启用新链路**：更新器与官网优先使用 `dl.2pyr.win` 的 Cloudflare 边缘缓存交付安装包、`.sha256`、`update-policy.json` 与 `build-info.json`；缓存不可用时回退官方 GitHub 源，SHA-256 校验与 HTTPS 白名单保持不变。
+- **官方下载启用新链路**：更新器与官网优先使用 `dl.2pyr.win` 的 Cloudflare 边缘缓存交付安装包、`.sha256`、`update-policy.json` 与 `build-info.json`；SHA-256 校验与 HTTPS 白名单保持不变。（下载源选项与自动回退随后在 `[Unreleased]` 中补齐。）
 - **强烈建议从旧版升级**：本版 `update-policy.json` 使用 `level: important`、`appliesBelow: 2.210.0`。支持策略的旧版（含 2.209.1 桥接版）会在启动时进入更新页并显示维护者说明，允许稍后但下次启动继续提醒；更旧客户端忽略该附加资产，继续按原规则获取更新。`Safe-` 仍只用于维护者显式标记的紧急强制更新。
 
 ## [2.210.0-beta.2] - 2027-01-02（BUILD 22100.02.01.1）

@@ -384,6 +384,14 @@
       "unstable": "Pre-Release",
       "both": "Both"
     },
+    "updateDownloadSource": {
+      "label": "Update download source",
+      "desc": "Route for installers and checksum files. Auto tries dl.2pyr.win first and falls back to GitHub direct on failure; takes effect on the next download",
+      "searchDesc": "Auto, accelerator, or direct GitHub",
+      "auto": "Auto",
+      "accelerator": "Accelerator",
+      "github": "GitHub"
+    },
     "autoCheckUpdate": {
       "label": "Check for updates on launch",
       "desc": "Automatically check GitHub Releases at startup; turn off to only check manually in Settings",
@@ -603,6 +611,10 @@
     "channelStable": "Stable channel",
     "channelUnstable": "Test channel",
     "channelBoth": "Both channels",
+    "sourceAccelerator": "dl.2pyr.win accelerator",
+    "sourceGithub": "GitHub direct",
+    "sourceUsing": "Download route: {source}",
+    "sourceFallback": "Accelerator failed; retrying via GitHub direct",
     "checking": "Checking for updates…",
     "connecting": "Querying the GitHub release list",
     "checkAgain": "Check again",
